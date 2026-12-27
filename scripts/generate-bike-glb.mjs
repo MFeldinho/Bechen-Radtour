@@ -196,10 +196,17 @@ function writeGlb(parts, dest) {
   const align4 = (n) => (n + 3) & ~3;
 
   for (const part of parts) {
-    const pos = new Float32Array(part.mesh.positions);
-    const idx = part.mesh.indices.length > 65535
-      ? new Uint32Array(part.mesh.indices)
-      : new Uint16Array(part.mesh.indices);
+    const arcgisPositions = [];
+    for (let i = 0; i < part.mesh.positions.length; i += 3) {
+      // Y-up / +Z vorne → ArcGIS: X rechts, Y vorne, Z oben
+      arcgisPositions.push(part.mesh.positions[i], part.mesh.positions[i + 2], part.mesh.positions[i + 1]);
+    }
+    const flipped = [];
+    for (let i = 0; i < part.mesh.indices.length; i += 3) {
+      flipped.push(part.mesh.indices[i], part.mesh.indices[i + 2], part.mesh.indices[i + 1]);
+    }
+    const pos = new Float32Array(arcgisPositions);
+    const idx = flipped.length > 65535 ? new Uint32Array(flipped) : new Uint16Array(flipped);
     const posBytes = Buffer.from(pos.buffer);
     const idxBytes = Buffer.from(idx.buffer);
 
@@ -227,10 +234,10 @@ function writeGlb(parts, dest) {
 
     const min = [Infinity, Infinity, Infinity];
     const max = [-Infinity, -Infinity, -Infinity];
-    for (let i = 0; i < part.mesh.positions.length; i += 3) {
+    for (let i = 0; i < arcgisPositions.length; i += 3) {
       for (let k = 0; k < 3; k++) {
-        min[k] = Math.min(min[k], part.mesh.positions[i + k]);
-        max[k] = Math.max(max[k], part.mesh.positions[i + k]);
+        min[k] = Math.min(min[k], arcgisPositions[i + k]);
+        max[k] = Math.max(max[k], arcgisPositions[i + k]);
       }
     }
 

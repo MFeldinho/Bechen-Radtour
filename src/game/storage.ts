@@ -1,4 +1,4 @@
-import { STORAGE_KEY } from "./constants";
+import { MUTE_STORAGE_KEY, STORAGE_KEY } from "./constants";
 
 export interface CheckpointSave {
   collected: string[];
@@ -34,8 +34,14 @@ export function saveCollected(
   storage.setItem(STORAGE_KEY, JSON.stringify(payload));
 }
 
-export function resetCollected(
-  storage: Pick<Storage, "removeItem"> | null = globalThis.localStorage,
-): void {
+export function resetCollected(storage: Pick<Storage, "removeItem"> | null = globalThis.localStorage): void {
   storage?.removeItem(STORAGE_KEY);
+}
+
+export function loadMuted(storage: Pick<Storage, "getItem"> | null = globalThis.localStorage): boolean {
+  return storage?.getItem(MUTE_STORAGE_KEY) === "1";
+}
+
+export function saveMuted(muted: boolean, storage: Pick<Storage, "setItem"> | null = globalThis.localStorage): void {
+  storage?.setItem(MUTE_STORAGE_KEY, muted ? "1" : "0");
 }

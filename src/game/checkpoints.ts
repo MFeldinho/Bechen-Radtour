@@ -1,41 +1,69 @@
+import { POIS } from "./pois";
+
 export interface Checkpoint {
   id: string;
+  poiId: string;
   name: string;
   lon: number;
   lat: number;
   heightOffsetM: number;
   radiusM: number;
   aerial: boolean;
+  points: number;
+}
+
+function poiById(id: string) {
+  const poi = POIS.find((item) => item.id === id);
+  if (!poi) {
+    throw new Error(`POI fehlt: ${id}`);
+  }
+  return poi;
+}
+
+function pair(poiId: string, groundName: string, airName: string, groundPoints: number, airPoints: number): Checkpoint[] {
+  const poi = poiById(poiId);
+  return [
+    {
+      id: `cp-${poiId}`,
+      poiId,
+      name: groundName,
+      lon: poi.lon,
+      lat: poi.lat,
+      heightOffsetM: 2.2,
+      radiusM: 16,
+      aerial: false,
+      points: groundPoints,
+    },
+    {
+      id: `air-${poiId}`,
+      poiId,
+      name: airName,
+      lon: poi.lon,
+      lat: poi.lat,
+      heightOffsetM: 85,
+      radiusM: 28,
+      aerial: true,
+      points: airPoints,
+    },
+  ];
 }
 
 export const CHECKPOINTS: Checkpoint[] = [
-  { id: "cp-esel", name: "Eselplatz", lon: 7.20993, lat: 51.04052, heightOffsetM: 2, radiusM: 18, aerial: false },
-  { id: "cp-kirche", name: "Kirchhof", lon: 7.20823, lat: 51.04073, heightOffsetM: 2, radiusM: 20, aerial: false },
-  { id: "cp-schule", name: "Schulweg", lon: 7.21217, lat: 51.04143, heightOffsetM: 2, radiusM: 22, aerial: false },
-  { id: "cp-bauer", name: "Bäckerei Bauer", lon: 7.20976, lat: 51.03998, heightOffsetM: 2, radiusM: 16, aerial: false },
-  { id: "cp-dhunn", name: "Dhünnbalkon", lon: 7.20831, lat: 51.04101, heightOffsetM: 2, radiusM: 16, aerial: false },
-  { id: "cp-maternus", name: "Maternuskapelle", lon: 7.21141, lat: 51.03465, heightOffsetM: 2, radiusM: 18, aerial: false },
-  { id: "cp-sport", name: "Sportplatz", lon: 7.228, lat: 51.04463, heightOffsetM: 2, radiusM: 28, aerial: false },
-  { id: "cp-feuerwehr", name: "Feuerwehr", lon: 7.21197, lat: 51.04173, heightOffsetM: 2, radiusM: 18, aerial: false },
-  { id: "air-mitte", name: "Luft: Ortsmitte", lon: 7.2099, lat: 51.0403, heightOffsetM: 90, radiusM: 36, aerial: true },
-  { id: "air-kirche", name: "Luft: Kirchturm", lon: 7.20823, lat: 51.04073, heightOffsetM: 120, radiusM: 40, aerial: true },
-  { id: "air-sport", name: "Luft: Sportplatz", lon: 7.2275, lat: 51.0444, heightOffsetM: 110, radiusM: 42, aerial: true },
-  { id: "air-nord", name: "Luft: Bechen Nord", lon: 7.2145, lat: 51.0462, heightOffsetM: 140, radiusM: 45, aerial: true },
+  ...pair("esel", "Bechener Esel", "Luft: Bechener Esel", 250, 400),
+  ...pair("antonius", "St. Antonius Einsiedler", "Luft: Kirchturm", 250, 400),
+  ...pair("dorfmitte", "Dorfmitte Bechen", "Luft: Dorfmitte", 250, 400),
+  ...pair("grundschule", "Kath. Grundschule Bechen", "Luft: Grundschule", 250, 400),
+  ...pair("feuerwehr", "Feuerwehr Bechen", "Luft: Feuerwehr", 250, 400),
+  ...pair("koeln-sued", "Kölner Straße Süd", "Luft: Kölner Straße Süd", 250, 400),
 ];
 
-export function distanceMeters(
-  lon1: number,
-  lat1: number,
-  lon2: number,
-  lat2: number,
-): number {
+export function distanceMeters(lon1: number, lat1: number, lon2: number, lat2: number): number {
   const r = 6371000;
   const p1 = (lat1 * Math.PI) / 180;
   const p2 = (lat2 * Math.PI) / 180;
   const dp = ((lat2 - lat1) * Math.PI) / 180;
   const dl = ((lon2 - lon1) * Math.PI) / 180;
-  const a =
-    Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+  const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
   return 2 * r * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
@@ -71,4 +99,27 @@ export function collectNearby(
     }
   }
   return gained;
+}
+
+export function nextOpenCheckpoint(collected: ReadonlySet<string>, lon: number, lat: number): Checkpoint | null {
+  let best: Checkpoint | null = null;
+  let bestDist = Number.POSITIVE_INFINITY;
+  for (const checkpoint of CHECKPOINTS) {
+    if (collected.has(checkpoint.id)) {
+      continue;
+    }
+    const dist = distanceMeters(lon, lat, checkpoint.lon, checkpoint.lat);
+    if (dist < bestDist) {
+      best = checkpoint;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
+export function headingToCheckpoint(lon: number, lat: number, checkpoint: Checkpoint): number {
+  const dEast = (checkpoint.lon - lon) * Math.cos((lat * Math.PI) / 180);
+  const dNorth = checkpoint.lat - lat;
+  const deg = (Math.atan2(dEast, dNorth) * 180) / Math.PI;
+  return (deg + 360) % 360;
 }
