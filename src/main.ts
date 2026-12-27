@@ -152,7 +152,7 @@ async function boot(): Promise<void> {
     lastMode = ride.mode;
     lastAirborne = ride.airborne;
 
-    if (!collectArmed && Math.hypot(ride.x, ride.z - 11) > 4) {
+    if (!collectArmed && Math.hypot(ride.x - 5, ride.z - 24) > 4) {
       collectArmed = true;
     }
     const gained = collectArmed ? collectNearby(collected, ride.lon, ride.lat, ride.height, groundHeight) : [];

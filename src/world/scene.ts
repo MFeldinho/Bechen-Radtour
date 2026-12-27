@@ -21,8 +21,8 @@ export interface GameWorld {
 }
 
 export function createRenderer(container: HTMLElement): THREE.WebGLRenderer {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
   renderer.setSize(container.clientWidth, container.clientHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -39,7 +39,7 @@ export function buildWorld(container: HTMLElement, data: WorldData): GameWorld {
   const renderer = createRenderer(container);
   const camera = new THREE.PerspectiveCamera(62, container.clientWidth / Math.max(1, container.clientHeight), 0.1, 4000);
   const textures = createWorldTextures();
-  const terrain = createTerrain(data.elevation, textures);
+  const terrain = createTerrain(data.elevation, textures, data.areas);
   scene.add(terrain.mesh);
   scene.add(createAreas(data.areas, terrain.sample, textures));
   scene.add(createRoads(data.roads, terrain.sample, textures));
@@ -50,7 +50,7 @@ export function buildWorld(container: HTMLElement, data: WorldData): GameWorld {
   scene.add(createRamps(terrain.sample));
   const checkpoints = createCheckpoints(terrain.sample);
   scene.add(checkpoints.group);
-  const sky = createSky(scene);
+  const sky = createSky(scene, terrain.sample);
 
   const onResize = () => {
     const width = container.clientWidth;

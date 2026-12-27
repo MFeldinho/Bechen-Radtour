@@ -30,51 +30,58 @@ function addDonkey(root: THREE.Group, x: number, y: number, z: number, textures:
   pedestal.castShadow = true;
   donkey.add(pedestal);
 
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.52, 0.42), hide);
-  body.position.set(0, 1.34, 0);
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.95, 6, 10), hide);
+  body.rotation.z = Math.PI / 2;
+  body.position.set(-0.02, 1.38, 0);
   body.castShadow = true;
   donkey.add(body);
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), hide);
-  belly.scale.set(1.5, 0.85, 0.8);
-  belly.position.set(-0.05, 1.28, 0);
-  donkey.add(belly);
 
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.55, 8), hide);
-  neck.position.set(0.62, 1.62, 0);
-  neck.rotation.z = -0.85;
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 0.62, 8), hide);
+  neck.position.set(0.58, 1.68, 0);
+  neck.rotation.z = -0.95;
   donkey.add(neck);
 
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.28, 0.24), hide);
-  head.position.set(0.98, 1.86, 0);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), hide);
+  head.scale.set(1.35, 0.85, 0.8);
+  head.position.set(0.98, 1.92, 0);
   donkey.add(head);
-  const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.18), hide);
-  muzzle.position.set(1.28, 1.76, 0);
+  const muzzle = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.16), hide);
+  muzzle.position.set(1.28, 1.82, 0);
   donkey.add(muzzle);
 
   for (const side of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.85, 6), hide);
-    ear.position.set(0.86, 2.42, side * 0.13);
-    ear.rotation.z = side * 0.12;
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.95, 7), hide);
+    ear.position.set(0.86, 2.52, side * 0.12);
+    ear.rotation.z = side * 0.18;
     donkey.add(ear);
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.62, 6), new THREE.MeshStandardMaterial({ color: 0xc4a090, roughness: 0.7 }));
+    inner.position.set(0.86, 2.46, side * 0.12);
+    donkey.add(inner);
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), dark);
-    eye.position.set(1.16, 1.9, side * 0.1);
+    eye.position.set(1.12, 1.96, side * 0.12);
     donkey.add(eye);
   }
 
-  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.02, 0.42, 6), hide);
-  tail.position.set(-0.62, 1.28, 0);
-  tail.rotation.z = 0.8;
+  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.015, 0.55, 6), hide);
+  tail.position.set(-0.72, 1.22, 0);
+  tail.rotation.z = 0.95;
   donkey.add(tail);
+  const tailTuft = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 8), hide);
+  tailTuft.position.set(-0.92, 1.02, 0);
+  donkey.add(tailTuft);
 
   for (const [lx, lz] of [
-    [-0.3, -0.16],
-    [-0.3, 0.16],
-    [0.3, -0.16],
-    [0.3, 0.16],
+    [-0.32, -0.15],
+    [-0.32, 0.15],
+    [0.34, -0.15],
+    [0.34, 0.15],
   ] as const) {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.58, 6), hide);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.62, 7), hide);
     leg.position.set(lx, 0.98, lz);
     donkey.add(leg);
+    const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.075, 0.08, 7), dark);
+    hoof.position.set(lx, 0.68, lz);
+    donkey.add(hoof);
   }
   root.add(donkey);
 

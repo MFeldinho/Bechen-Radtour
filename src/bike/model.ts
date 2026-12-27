@@ -15,7 +15,14 @@ function tube(length: number, radius: number, material: THREE.Material): THREE.M
 function createWheel(rubber: THREE.Material, metal: THREE.Material): THREE.Group {
   const wheel = new THREE.Group();
   const spinner = new THREE.Group();
-  const tire = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.055, 10, 22), rubber);
+  const tire = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.062, 10, 22), rubber);
+  for (let i = 0; i < 16; i++) {
+    const knob = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.035), rubber);
+    const ang = (i / 16) * Math.PI * 2;
+    knob.position.set(Math.cos(ang) * 0.39, Math.sin(ang) * 0.39, 0);
+    knob.rotation.z = ang;
+    spinner.add(knob);
+  }
   tire.castShadow = true;
   const rim = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.016, 8, 22), metal);
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.012, 16), metal);
@@ -88,10 +95,14 @@ export function createBike(): BikeRig {
   const chainStay = tube(0.5, 0.018, darkMat);
   chainStay.position.set(0, 0.4, 0.28);
   chainStay.rotation.x = 1.35;
-  const fork = tube(0.5, 0.02, darkMat);
-  fork.position.set(0, 0.58, -0.5);
-  fork.rotation.x = 0.22;
-  lean.add(down, top, seatTube, chainStay, fork);
+  const forkL = tube(0.52, 0.018, darkMat);
+  forkL.position.set(-0.05, 0.58, -0.5);
+  forkL.rotation.x = 0.22;
+  const forkR = forkL.clone();
+  forkR.position.x = 0.05;
+  const crown = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.06), darkMat);
+  crown.position.set(0, 0.82, -0.46);
+  lean.add(down, top, seatTube, chainStay, forkL, forkR, crown);
 
   const bars = tube(0.52, 0.016, darkMat);
   bars.rotation.z = Math.PI / 2;
@@ -150,15 +161,27 @@ export function createBike(): BikeRig {
   visor.position.set(0, 0.64, -0.27);
   rider.add(hips, torso, pack, head, helmet, visor);
 
-  const armL = tube(0.34, 0.035, cloth);
-  armL.position.set(-0.16, 0.34, -0.22);
-  armL.rotation.x = 1.05;
-  armL.rotation.z = 0.25;
-  const armR = tube(0.34, 0.035, cloth);
-  armR.position.set(0.16, 0.34, -0.22);
-  armR.rotation.x = 1.05;
-  armR.rotation.z = -0.25;
-  rider.add(armL, armR);
+  const glove = new THREE.MeshStandardMaterial({ color: 0x1b1f24, roughness: 0.55 });
+  const makeArm = (side: number) => {
+    const arm = new THREE.Group();
+    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 8), cloth);
+    shoulder.position.set(side * 0.18, 0.48, -0.06);
+    const upper = tube(0.28, 0.042, cloth);
+    upper.position.set(side * 0.26, 0.36, -0.18);
+    upper.rotation.x = 0.95;
+    upper.rotation.z = side * 0.55;
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), cloth);
+    elbow.position.set(side * 0.32, 0.22, -0.32);
+    const lower = tube(0.26, 0.036, cloth);
+    lower.position.set(side * 0.3, 0.12, -0.44);
+    lower.rotation.x = 1.2;
+    lower.rotation.z = side * 0.12;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), glove);
+    hand.position.set(side * 0.28, 0.01, -0.56);
+    arm.add(shoulder, upper, elbow, lower, hand);
+    return arm;
+  };
+  rider.add(makeArm(-1), makeArm(1));
 
   const thighL = new THREE.Group();
   const thighR = new THREE.Group();

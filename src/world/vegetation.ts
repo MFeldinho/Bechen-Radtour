@@ -46,7 +46,7 @@ export function scatterTrees(
   for (const area of plantable) {
     const bounds = areaBounds(area.pts);
     const dense = area.kind === "forest" || area.kind === "wood" || area.kind === "scrub";
-    const step = dense ? 10 : 16;
+    const step = dense ? 7.2 : 13;
     const seed0 = hashString(`${area.kind}:${area.pts[0]?.[0] ?? 0}`);
     for (let z = bounds.minZ; z <= bounds.maxZ; z += step) {
       for (let x = bounds.minX; x <= bounds.maxX; x += step) {
@@ -56,9 +56,9 @@ export function scatterTrees(
         if (nearRoad(jx, jz, road.index, road.samples)) continue;
         if (insideBuilding(jx, jz, house.index, house.buildings)) continue;
         if (Math.hypot(jx, jz) < 14) continue;
-        const chance = dense ? 0.78 : 0.34;
+        const chance = dense ? 0.92 : 0.48;
         if (hashString(`${jx.toFixed(1)}:${jz.toFixed(1)}`) > chance) continue;
-        const pine = dense && hashString(`${jz}:${jx}`) > 0.62;
+        const pine = dense && hashString(`${jz}:${jx}`) > 0.55;
         trees.push({
           x: jx,
           y: sample(jx, jz),
@@ -67,9 +67,42 @@ export function scatterTrees(
           yaw: seed0 * Math.PI * 2,
           kind: pine ? "pine" : "leaf",
         });
-        if (trees.length >= 1600) {
+        if (trees.length >= 4300) {
           return trees;
         }
+      }
+    }
+  }
+
+  for (const feature of roads) {
+    if (!["primary", "secondary", "tertiary", "residential", "unclassified"].includes(feature.type)) continue;
+    let traveled = 0;
+    for (let i = 1; i < feature.pts.length; i++) {
+      const a = feature.pts[i - 1]!;
+      const b = feature.pts[i]!;
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      const len = Math.hypot(dx, dz) || 1;
+      traveled += len;
+      if (traveled < 16) continue;
+      traveled = 0;
+      const nx = -dz / len;
+      const nz = dx / len;
+      for (const side of [-1, 1] as const) {
+        const jx = b[0] + nx * 8.2 * side;
+        const jz = b[1] + nz * 8.2 * side;
+        if (nearRoad(jx, jz, road.index, road.samples)) continue;
+        if (insideBuilding(jx, jz, house.index, house.buildings)) continue;
+        if (hashString(`${jx.toFixed(1)}:${jz.toFixed(1)}:lane`) > 0.55) continue;
+        trees.push({
+          x: jx,
+          y: sample(jx, jz),
+          z: jz,
+          scale: 0.8 + hashString(`${jx}:lane`) * 0.4,
+          yaw: hashString(`${jz}:yaw`) * Math.PI * 2,
+          kind: hashString(`${jx}:pine`) > 0.7 ? "pine" : "leaf",
+        });
+        if (trees.length >= 4300) return trees;
       }
     }
   }
@@ -102,30 +135,57 @@ export function createVegetation(
   const leafTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, Math.max(1, leaves.length));
   const pineTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, Math.max(1, pines.length));
 
-  const canopyGeo = new THREE.IcosahedronGeometry(1.55, 1);
-  canopyGeo.translate(0, 3.15, 0);
+  const canopyGeo = new THREE.IcosahedronGeometry(1.15, 1);
+  canopyGeo.translate(0, 2.95, 0);
   const canopyMat = new THREE.MeshStandardMaterial({ color: 0x3f7a32, roughness: 0.86 });
   const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, Math.max(1, leaves.length));
+  const canopyGeoB = new THREE.IcosahedronGeometry(1.05, 1);
+  canopyGeoB.translate(0.85, 3.45, 0.25);
+  const canopyMatB = new THREE.MeshStandardMaterial({ color: 0x4d8a38, roughness: 0.84 });
+  const canopiesB = new THREE.InstancedMesh(canopyGeoB, canopyMatB, Math.max(1, leaves.length));
+  const canopyGeoC = new THREE.IcosahedronGeometry(0.9, 1);
+  canopyGeoC.translate(-0.8, 3.65, -0.3);
+  const canopyMatC = new THREE.MeshStandardMaterial({ color: 0x356c2c, roughness: 0.86 });
+  const canopiesC = new THREE.InstancedMesh(canopyGeoC, canopyMatC, Math.max(1, leaves.length));
 
-  const pineGeo = new THREE.ConeGeometry(1.35, 4.4, 7);
-  pineGeo.translate(0, 3.3, 0);
+  const pineGeo = new THREE.ConeGeometry(1.45, 3.2, 7);
+  pineGeo.translate(0, 2.7, 0);
   const pineMat = new THREE.MeshStandardMaterial({ color: 0x2b5a34, roughness: 0.88 });
   const pineTops = new THREE.InstancedMesh(pineGeo, pineMat, Math.max(1, pines.length));
+  const pineGeoB = new THREE.ConeGeometry(1.05, 2.6, 7);
+  pineGeoB.translate(0, 4.15, 0);
+  const pineTopsB = new THREE.InstancedMesh(pineGeoB, pineMat, Math.max(1, pines.length));
+  const pineGeoC = new THREE.ConeGeometry(0.7, 2.1, 7);
+  pineGeoC.translate(0, 5.35, 0);
+  const pineTopsC = new THREE.InstancedMesh(pineGeoC, pineMat, Math.max(1, pines.length));
 
   leaves.forEach((tree, i) => {
     setInstance(leafTrunks, i, tree.x, tree.y, tree.z, tree.scale, tree.yaw);
     setInstance(canopies, i, tree.x, tree.y, tree.z, tree.scale, tree.yaw);
+    setInstance(canopiesB, i, tree.x, tree.y, tree.z, tree.scale, tree.yaw);
+    setInstance(canopiesC, i, tree.x, tree.y, tree.z, tree.scale, tree.yaw);
   });
   pines.forEach((tree, i) => {
     setInstance(pineTrunks, i, tree.x, tree.y, tree.z, tree.scale, tree.yaw);
     setInstance(pineTops, i, tree.x, tree.y, tree.z, tree.scale, tree.yaw);
+    setInstance(pineTopsB, i, tree.x, tree.y, tree.z, tree.scale, tree.yaw);
+    setInstance(pineTopsC, i, tree.x, tree.y, tree.z, tree.scale, tree.yaw);
   });
 
-  for (const mesh of [leafTrunks, pineTrunks, canopies, pineTops]) {
-    mesh.castShadow = true;
+  const leafMeshes = [leafTrunks, canopies, canopiesB, canopiesC];
+  const pineMeshes = [pineTrunks, pineTops, pineTopsB, pineTopsC];
+  for (const mesh of leafMeshes) {
+    mesh.castShadow = false;
     mesh.receiveShadow = true;
     mesh.instanceMatrix.needsUpdate = true;
-    mesh.count = mesh === leafTrunks || mesh === canopies ? leaves.length : pines.length;
+    mesh.count = leaves.length;
+    root.add(mesh);
+  }
+  for (const mesh of pineMeshes) {
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.count = pines.length;
     root.add(mesh);
   }
   return root;

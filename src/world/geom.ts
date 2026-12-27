@@ -49,8 +49,77 @@ export class MeshAccum {
     const i1 = this.addVertex(bx, by, bz, nx, ny, nz, uScale, 0);
     const i2 = this.addVertex(cx, cy, cz, nx, ny, nz, uScale, vScale);
     const i3 = this.addVertex(dx, dy, dz, nx, ny, nz, 0, vScale);
+    if (ny < 0) {
+      this.addTriangle(i0, i2, i1);
+      this.addTriangle(i0, i3, i2);
+    } else {
+      this.addTriangle(i0, i1, i2);
+      this.addTriangle(i0, i2, i3);
+    }
+  }
+
+  addTri(
+    ax: number,
+    ay: number,
+    az: number,
+    bx: number,
+    by: number,
+    bz: number,
+    cx: number,
+    cy: number,
+    cz: number,
+  ): void {
+    const ux = bx - ax;
+    const uy = by - ay;
+    const uz = bz - az;
+    const vx = cx - ax;
+    const vy = cy - ay;
+    const vz = cz - az;
+    let nx = uy * vz - uz * vy;
+    let ny = uz * vx - ux * vz;
+    let nz = ux * vy - uy * vx;
+    const len = Math.hypot(nx, ny, nz) || 1;
+    nx /= len;
+    ny /= len;
+    nz /= len;
+    const i0 = this.addVertex(ax, ay, az, nx, ny, nz, 0, 0);
+    const i1 = this.addVertex(bx, by, bz, nx, ny, nz, 1, 0);
+    const i2 = this.addVertex(cx, cy, cz, nx, ny, nz, 0.5, 1);
     this.addTriangle(i0, i1, i2);
-    this.addTriangle(i0, i2, i3);
+  }
+
+  addTriangleFacingUp(
+    ax: number,
+    ay: number,
+    az: number,
+    bx: number,
+    by: number,
+    bz: number,
+    cx: number,
+    cy: number,
+    cz: number,
+  ): void {
+    const ux = bx - ax;
+    const uy = by - ay;
+    const uz = bz - az;
+    const vx = cx - ax;
+    const vy = cy - ay;
+    const vz = cz - az;
+    let nx = uy * vz - uz * vy;
+    let ny = uz * vx - ux * vz;
+    let nz = ux * vy - uy * vx;
+    const len = Math.hypot(nx, ny, nz) || 1;
+    nx /= len;
+    ny /= len;
+    nz /= len;
+    const i0 = this.addVertex(ax, ay, az, nx, ny, nz, 0, 0);
+    const i1 = this.addVertex(bx, by, bz, nx, ny, nz, 1, 0);
+    const i2 = this.addVertex(cx, cy, cz, nx, ny, nz, 0.5, 1);
+    if (ny < 0) {
+      this.addTriangle(i0, i2, i1);
+    } else {
+      this.addTriangle(i0, i1, i2);
+    }
   }
 
   isEmpty(): boolean {

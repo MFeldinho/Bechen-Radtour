@@ -6,9 +6,9 @@ export interface SkyRig {
   update: (x: number, z: number) => void;
 }
 
-export function createSky(scene: THREE.Scene): SkyRig {
+export function createSky(scene: THREE.Scene, sample: (x: number, z: number) => number): SkyRig {
   scene.background = new THREE.Color(0x7eb6e8);
-  scene.fog = new THREE.Fog(0xb9d4ea, 220, 1750);
+  scene.fog = new THREE.Fog(0xb9d4ea, 280, 1900);
 
   const hemi = new THREE.HemisphereLight(0xd7ecff, 0x6b7a4a, 0.72);
   scene.add(hemi);
@@ -31,23 +31,27 @@ export function createSky(scene: THREE.Scene): SkyRig {
     new THREE.SphereGeometry(18, 16, 16),
     new THREE.MeshBasicMaterial({ color: 0xfff4c8 }),
   );
-  sunDisc.position.set(420, 380, 180);
+  sunDisc.position.set(420, 520, 180);
   group.add(sunDisc);
 
   const cloudMat = new THREE.MeshStandardMaterial({
     color: 0xf7fbff,
     roughness: 1,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.82,
   });
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 11; i++) {
     const cloud = new THREE.Group();
-    for (let k = 0; k < 4; k++) {
-      const puff = new THREE.Mesh(new THREE.SphereGeometry(16 + (k % 3) * 5, 10, 10), cloudMat);
-      puff.position.set(k * 14 - 18, (k % 2) * 4, (k - 1.5) * 8);
+    for (let k = 0; k < 5; k++) {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(18 + (k % 3) * 6, 10, 10), cloudMat);
+      puff.position.set(k * 16 - 24, (k % 2) * 5, (k - 2) * 9);
       cloud.add(puff);
     }
-    cloud.position.set(-700 + i * 180, 210 + (i % 3) * 18, -500 + (i % 4) * 220);
+    const cx = -900 + i * 190;
+    const cz = -700 + (i % 5) * 280;
+    const ground = sample(cx, cz);
+    const lift = 340 + (i % 4) * 35;
+    cloud.position.set(cx, ground + lift, cz);
     group.add(cloud);
   }
   scene.add(group);

@@ -7,6 +7,7 @@ import {
   START_HEADING_DEG,
   START_LAT,
   START_LON,
+  START_OFFSET_X,
   START_OFFSET_Z,
 } from "./constants";
 import { headingToVector, localToLonLat, lonLatToLocal, wrapHeading } from "./coords";
@@ -68,12 +69,13 @@ const LAUNCH_SPEED = 5.4;
 
 export function createRideState(groundHeight = FALLBACK_GROUND_M): RideState {
   const local = lonLatToLocal(START_LON, START_LAT);
+  const x = local.x + START_OFFSET_X;
   const z = local.z + START_OFFSET_Z;
-  const geo = localToLonLat(local.x, z);
+  const geo = localToLonLat(x, z);
   return {
     lon: geo.lon,
     lat: geo.lat,
-    x: local.x,
+    x,
     z,
     height: groundHeight + GROUND_CLEARANCE_M,
     headingDeg: START_HEADING_DEG,

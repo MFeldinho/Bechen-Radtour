@@ -1,7 +1,8 @@
 export const START_LON = 7.209935;
 export const START_LAT = 51.040517;
-export const START_HEADING_DEG = 336;
-export const START_OFFSET_Z = 11;
+export const START_HEADING_DEG = 18;
+export const START_OFFSET_X = 5;
+export const START_OFFSET_Z = 24;
 export const START_NAME = "Bechener Esel / Kölner Straße";
 
 export const CENTER_LAT = 51.040517;

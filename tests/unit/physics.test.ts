@@ -125,10 +125,10 @@ describe("Fahrphysik", () => {
     state = stepRide(state, input, 0.05, 228);
     input.reset = true;
     state = stepRide(state, input, 0.05, 228);
-    expect(state.lon).toBeCloseTo(START_LON, 4);
+    expect(state.lon).toBeCloseTo(START_LON, 3);
     expect(state.lat).toBeCloseTo(START_LAT, 3);
-    expect(state.x).toBeCloseTo(0, 5);
-    expect(state.z).toBeCloseTo(11, 5);
+    expect(state.x).toBeCloseTo(5, 5);
+    expect(state.z).toBeCloseTo(24, 5);
     expect(state.headingDeg).toBeCloseTo(START_HEADING_DEG, 5);
     expect(state.speedMps).toBe(0);
   });

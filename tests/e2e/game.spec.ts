@@ -84,7 +84,7 @@ test("nimmt visuelle Screenshots auf", async ({ page }, testInfo) => {
   await waitUntilReady(page);
   await page.waitForTimeout(800);
   if (testInfo.project.name === "desktop") {
-    await page.screenshot({ path: "/opt/cursor/artifacts/desktop-boden-esel.png", fullPage: true });
+    await page.screenshot({ path: "/opt/cursor/artifacts/desktop-boden-esel-v2.png", timeout: 120_000 });
     await page.keyboard.press("f");
     await page.keyboard.down("w");
     await page.keyboard.down("e");
@@ -92,8 +92,8 @@ test("nimmt visuelle Screenshots auf", async ({ page }, testInfo) => {
     await page.keyboard.up("e");
     await page.keyboard.up("w");
     await expect(page.getByTestId("mode")).toHaveText("Flug");
-    await page.screenshot({ path: "/opt/cursor/artifacts/desktop-flug-bechen.png", fullPage: true });
+    await page.screenshot({ path: "/opt/cursor/artifacts/desktop-flug-bechen-v2.png", timeout: 120_000 });
   } else {
-    await page.screenshot({ path: "/opt/cursor/artifacts/handy-boden-menue.png", fullPage: true });
+    await page.screenshot({ path: "/opt/cursor/artifacts/handy-boden-menue-v2.png", timeout: 120_000 });
   }
 });
