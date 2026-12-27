@@ -15,6 +15,10 @@ test("startet die App und zeigt das HUD", async ({ page }) => {
 test("schaltet POIs um und setzt Checkpoints zurück", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("status")).not.toHaveText("Lade 3D-Mesh von Geobasis NRW …");
+  const menu = page.getByTestId("menu-toggle");
+  if (await menu.isVisible()) {
+    await menu.click();
+  }
   const toggle = page.getByTestId("poi-toggle");
   await expect(toggle).toHaveText("Orte ausblenden");
   await toggle.click();
@@ -45,4 +49,11 @@ test("zeigt Touch-Steuerung auf dem Handy", async ({ page }, testInfo) => {
   await expect(page.getByTestId("touch-controls")).toBeVisible();
   await expect(page.getByTestId("joystick")).toBeVisible();
   await expect(page.getByTestId("btn-fly")).toBeVisible();
+  await expect(page.getByTestId("menu-toggle")).toBeVisible();
+  await expect(page.getByTestId("menu-panel")).toBeHidden();
+  await page.getByTestId("menu-toggle").click();
+  await expect(page.getByTestId("menu-panel")).toBeVisible();
+  const box = await page.getByTestId("menu-panel").boundingBox();
+  expect(box).toBeTruthy();
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
 });

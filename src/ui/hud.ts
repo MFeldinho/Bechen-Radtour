@@ -37,7 +37,8 @@ export function createHud(root: HTMLElement): HudHandles {
         </div>
       </header>
       <div class="compass" data-testid="compass">N</div>
-      <aside class="panel">
+      <button type="button" class="menu-toggle" data-testid="menu-toggle" aria-expanded="false">Menü</button>
+      <aside class="panel" data-testid="menu-panel">
         <button type="button" data-testid="poi-toggle">Orte ausblenden</button>
         <button type="button" data-testid="checkpoint-reset">Checkpoints zurücksetzen</button>
         <label>
@@ -64,7 +65,7 @@ export function createHud(root: HTMLElement): HudHandles {
           <button type="button" data-testid="btn-reset">Start</button>
         </div>
       </div>
-      <footer class="credits">Geobasis NRW 3D-Mesh · OSM · dl-de/zero-2-0</footer>
+      <footer class="credits">Geobasis NRW DOP & 3D-Mesh · OSM · dl-de/zero-2-0</footer>
     </div>
   `;
 
@@ -77,6 +78,26 @@ export function createHud(root: HTMLElement): HudHandles {
   const flashEl = root.querySelector("[data-testid=flash]") as HTMLElement;
   const poiToggle = root.querySelector("[data-testid=poi-toggle]") as HTMLButtonElement;
   const flyOnly = [...root.querySelectorAll(".fly-only")] as HTMLElement[];
+  const menuToggle = root.querySelector("[data-testid=menu-toggle]") as HTMLButtonElement;
+  const panel = root.querySelector("[data-testid=menu-panel]") as HTMLElement;
+  const mobileQuery = window.matchMedia("(max-width: 767px)");
+  const syncMenu = () => {
+    const mobile = mobileQuery.matches;
+    menuToggle.hidden = !mobile;
+    if (!mobile) {
+      panel.classList.add("open");
+      menuToggle.setAttribute("aria-expanded", "true");
+    } else if (!panel.classList.contains("open")) {
+      menuToggle.setAttribute("aria-expanded", "false");
+    }
+  };
+  menuToggle.addEventListener("click", () => {
+    const open = panel.classList.toggle("open");
+    menuToggle.setAttribute("aria-expanded", open ? "true" : "false");
+    menuToggle.textContent = open ? "Schließen" : "Menü";
+  });
+  mobileQuery.addEventListener("change", syncMenu);
+  syncMenu();
 
   return {
     setStatus(text: string) {

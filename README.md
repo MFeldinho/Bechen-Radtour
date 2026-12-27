@@ -29,6 +29,7 @@ Links liegt der virtuelle Joystick (Lenken und Gas). Rechts: Turbo, Fliegen, im 
 ## Datenquellen und Lizenzen
 
 - **3D-Mesh:** Geobasis NRW, I3S SceneServer `https://www.gis.nrw.de/geobasis/3D_mesh/SceneServer` (Layer `0`, EPSG:25832, Höhe DHHN2016). Lizenz: [Datenlizenz Deutschland – Zero – Version 2.0](https://www.govdata.de/dl-de/zero-2-0). Die App transformiert die UTM-Kacheln clientseitig nach WGS84, weil CesiumJS I3S sonst nur EPSG:4326 akzeptiert.
+- **Luftbilder:** Geobasis NRW Digitale Orthophotos über WMS `https://www.wms.nrw.de/geobasis/wms_nw_dop`, Layer `nw_dop_rgb` (10 cm). Bei Ladefehlern fällt die App auf OpenStreetMap zurück.
 - **Untergrundkarte:** © [OpenStreetMap](https://www.openstreetmap.org/copyright)-Mitwirkende.
 - **Ortsmarken:** Koordinaten aus OpenStreetMap / Nominatim, Stand der Recherche Dezember 2026.
 - **CesiumJS:** Apache License 2.0. Es wird **kein** Cesium-Ion-Token verwendet.

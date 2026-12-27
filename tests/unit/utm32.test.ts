@@ -12,6 +12,16 @@ describe("UTM32 für Bechen", () => {
     expect(geo.lat).toBeCloseTo(51.0402, 5);
   });
 
+  it("wandelt echte Bechen-UTM-Koordinaten nach WGS84", () => {
+    const geo = utm32ToLonLat(374400, 5655800);
+    expect(geo.lat).toBeGreaterThan(51.03);
+    expect(geo.lat).toBeLessThan(51.05);
+    expect(geo.lon).toBeGreaterThan(7.20);
+    expect(geo.lon).toBeLessThan(7.22);
+    expect(geo.lat).toBeCloseTo(51.04, 2);
+    expect(geo.lon).toBeCloseTo(7.21, 2);
+  });
+
   it("trifft den I3S-Root grob in NRW", () => {
     const geo = utm32ToLonLat(406005.86, 5699008.85);
     expect(geo.lat).toBeGreaterThan(50);

@@ -7,6 +7,7 @@ import {
   addCheckpointEntities,
   addPoiEntities,
   createViewer,
+  enableDopImagery,
   loadBechenMesh,
   markCheckpointCollected,
   sampleGroundHeight,
@@ -40,7 +41,8 @@ let lastTime = performance.now();
 let groundHeight = 226.7;
 
 async function boot(): Promise<void> {
-  const viewer = await createViewer(document.querySelector("#cesiumContainer") as HTMLElement);
+  const viewer = createViewer(document.querySelector("#cesiumContainer") as HTMLElement);
+  void enableDopImagery(viewer);
   const bike = createBicycle(viewer);
   const poiEntities = addPoiEntities(viewer);
   const checkpointEntities = addCheckpointEntities(viewer);

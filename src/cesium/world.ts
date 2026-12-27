@@ -8,14 +8,34 @@ export interface WorldStatus {
   meshError: string | null;
 }
 
-export async function createViewer(container: HTMLElement): Promise<Cesium.Viewer> {
-  Cesium.Ion.defaultAccessToken = "";
-
-  const imagery = new Cesium.UrlTemplateImageryProvider({
+function createOsmProvider(): Cesium.UrlTemplateImageryProvider {
+  return new Cesium.UrlTemplateImageryProvider({
     url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
     credit: "© OpenStreetMap-Mitwirkende",
     maximumLevel: 19,
   });
+}
+
+async function probeDop(): Promise<boolean> {
+  const url =
+    "https://www.wms.nrw.de/geobasis/wms_nw_dop?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap" +
+    "&LAYERS=nw_dop_rgb&STYLES=&CRS=EPSG:4326&BBOX=51.03,7.20,51.05,7.22" +
+    "&WIDTH=64&HEIGHT=64&FORMAT=image/jpeg";
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(url, { signal: controller.signal, mode: "cors" });
+    const type = response.headers.get("content-type") ?? "";
+    return response.ok && type.startsWith("image/");
+  } catch {
+    return false;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+export function createViewer(container: HTMLElement): Cesium.Viewer {
+  Cesium.Ion.defaultAccessToken = "";
 
   const viewer = new Cesium.Viewer(container, {
     animation: false,
@@ -28,7 +48,7 @@ export async function createViewer(container: HTMLElement): Promise<Cesium.Viewe
     fullscreenButton: false,
     infoBox: false,
     selectionIndicator: false,
-    baseLayer: new Cesium.ImageryLayer(imagery),
+    baseLayer: new Cesium.ImageryLayer(createOsmProvider()),
     terrainProvider: new Cesium.EllipsoidTerrainProvider(),
     skyBox: false,
     contextOptions: {
@@ -48,7 +68,28 @@ export async function createViewer(container: HTMLElement): Promise<Cesium.Viewe
   if (viewer.cesiumWidget.creditContainer instanceof HTMLElement) {
     viewer.cesiumWidget.creditContainer.style.display = "none";
   }
+
   return viewer;
+}
+
+export async function enableDopImagery(viewer: Cesium.Viewer): Promise<boolean> {
+  const dopOk = await probeDop();
+  if (!dopOk) {
+    return false;
+  }
+  viewer.imageryLayers.addImageryProvider(
+    new Cesium.WebMapServiceImageryProvider({
+      url: "https://www.wms.nrw.de/geobasis/wms_nw_dop",
+      layers: "nw_dop_rgb",
+      parameters: {
+        transparent: true,
+        format: "image/jpeg",
+      },
+      credit: "Geobasis NRW DOP",
+      enablePickFeatures: false,
+    }),
+  );
+  return true;
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
