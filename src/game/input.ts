@@ -1,0 +1,64 @@
+import { emptyInput, type RideInput } from "./physics";
+
+export class InputController {
+  private keys = new Set<string>();
+  private flyLatch = false;
+  private resetLatch = false;
+  touchThrottle = 0;
+  touchSteer = 0;
+  touchTurbo = false;
+  touchClimb = 0;
+  touchFly = false;
+  touchReset = false;
+
+  constructor() {
+    window.addEventListener("keydown", this.onKeyDown);
+    window.addEventListener("keyup", this.onKeyUp);
+  }
+
+  dispose(): void {
+    window.removeEventListener("keydown", this.onKeyDown);
+    window.removeEventListener("keyup", this.onKeyUp);
+  }
+
+  private onKeyDown = (event: KeyboardEvent): void => {
+    const key = event.key.toLowerCase();
+    if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key) || event.code === "Space") {
+      event.preventDefault();
+    }
+    this.keys.add(key);
+    if (event.code === "Space") {
+      this.keys.add(" ");
+    }
+  };
+
+  private onKeyUp = (event: KeyboardEvent): void => {
+    this.keys.delete(event.key.toLowerCase());
+    if (event.code === "Space") {
+      this.keys.delete(" ");
+    }
+  };
+
+  sample(): RideInput {
+    const input = emptyInput();
+    const up = this.keys.has("w") || this.keys.has("arrowup");
+    const down = this.keys.has("s") || this.keys.has("arrowdown");
+    const left = this.keys.has("a") || this.keys.has("arrowleft");
+    const right = this.keys.has("d") || this.keys.has("arrowright");
+    input.throttle = (up ? 1 : 0) + (down ? -1 : 0) + this.touchThrottle;
+    input.steer = (right ? 1 : 0) + (left ? -1 : 0) + this.touchSteer;
+    input.turbo = this.keys.has("shift") || this.touchTurbo;
+    input.climb =
+      (this.keys.has("e") ? 1 : 0) + (this.keys.has("q") ? -1 : 0) + this.touchClimb;
+
+    const flyPressed = this.keys.has("f") || this.keys.has(" ") || this.touchFly;
+    input.toggleFly = flyPressed && !this.flyLatch;
+    this.flyLatch = flyPressed;
+
+    const resetPressed = this.keys.has("r") || this.touchReset;
+    input.reset = resetPressed && !this.resetLatch;
+    this.resetLatch = resetPressed;
+    this.touchReset = false;
+    return input;
+  }
+}
