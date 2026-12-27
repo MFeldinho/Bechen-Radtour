@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { mkdirSync } from "node:fs";
 
 function attachErrorGuards(page: import("@playwright/test").Page): string[] {
   const errors: string[] = [];
@@ -8,7 +9,7 @@ function attachErrorGuards(page: import("@playwright/test").Page): string[] {
       return;
     }
     const text = msg.text();
-    if (/Failed to load resource|net::ERR|CORS|gis\.nrw\.de|wms\.nrw\.de|js\.arcgis\.com|IntegratedMeshLayer|LayerViewManager/i.test(text)) {
+    if (/Failed to load resource|net::ERR/i.test(text)) {
       return;
     }
     errors.push(text);
@@ -16,23 +17,27 @@ function attachErrorGuards(page: import("@playwright/test").Page): string[] {
   return errors;
 }
 
+async function waitUntilReady(page: import("@playwright/test").Page): Promise<void> {
+  await expect(page.getByTestId("hud")).toBeVisible();
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 45_000 });
+  await expect(page.locator("body")).toHaveAttribute("data-bike-ready", "1", { timeout: 45_000 });
+  await expect(page.getByTestId("status")).toContainText("Gute Fahrt", { timeout: 45_000 });
+}
+
 test("startet die App und zeigt das HUD", async ({ page }) => {
   const errors = attachErrorGuards(page);
   await page.goto("/");
-  await expect(page.getByTestId("hud")).toBeVisible();
+  await waitUntilReady(page);
   await expect(page.getByRole("heading", { name: "Bechen Radtour" })).toBeVisible();
   await expect(page.getByTestId("speed")).toContainText("km/h");
   await expect(page.getByTestId("checkpoints")).toContainText("/ 12");
-  await expect(page.getByTestId("scene")).toBeVisible();
-  await expect(page.locator("#viewDiv canvas")).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator("body")).toHaveAttribute("data-bike-ready", "1", { timeout: 30_000 });
-  await expect(page.locator("body")).toHaveAttribute("data-checkpoints-ready", "1");
+  await expect(page.getByTestId("minimap")).toBeVisible();
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
 test("setzt Checkpoints zurück", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator("body")).toHaveAttribute("data-bike-ready", "1", { timeout: 30_000 });
+  await waitUntilReady(page);
   const menu = page.getByTestId("menu-toggle");
   if (await menu.isVisible()) {
     await menu.click({ force: true });
@@ -45,7 +50,7 @@ test("setzt Checkpoints zurück", async ({ page }) => {
 
 test("nimmt Tastatursteuerung an", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator("#viewDiv canvas")).toBeVisible({ timeout: 30_000 });
+  await waitUntilReady(page);
   await page.keyboard.down("w");
   await page.waitForTimeout(700);
   await page.keyboard.up("w");
@@ -61,6 +66,7 @@ test("nimmt Tastatursteuerung an", async ({ page }) => {
 test("zeigt Touch-Steuerung auf dem Handy", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile", "nur Mobile");
   await page.goto("/");
+  await waitUntilReady(page);
   await expect(page.getByTestId("touch-controls")).toBeVisible();
   await expect(page.getByTestId("joystick")).toBeVisible();
   await expect(page.getByTestId("btn-fly")).toBeVisible();
@@ -70,4 +76,24 @@ test("zeigt Touch-Steuerung auf dem Handy", async ({ page }, testInfo) => {
   await page.getByTestId("menu-toggle").click({ force: true });
   await expect(page.getByTestId("menu-panel")).toBeVisible();
   await expect(page.getByTestId("checkpoint-reset")).toBeVisible();
+});
+
+test("nimmt visuelle Screenshots auf", async ({ page }, testInfo) => {
+  mkdirSync("/opt/cursor/artifacts", { recursive: true });
+  await page.goto("/");
+  await waitUntilReady(page);
+  await page.waitForTimeout(800);
+  if (testInfo.project.name === "desktop") {
+    await page.screenshot({ path: "/opt/cursor/artifacts/desktop-boden-esel.png", fullPage: true });
+    await page.keyboard.press("f");
+    await page.keyboard.down("w");
+    await page.keyboard.down("e");
+    await page.waitForTimeout(3500);
+    await page.keyboard.up("e");
+    await page.keyboard.up("w");
+    await expect(page.getByTestId("mode")).toHaveText("Flug");
+    await page.screenshot({ path: "/opt/cursor/artifacts/desktop-flug-bechen.png", fullPage: true });
+  } else {
+    await page.screenshot({ path: "/opt/cursor/artifacts/handy-boden-menue.png", fullPage: true });
+  }
 });

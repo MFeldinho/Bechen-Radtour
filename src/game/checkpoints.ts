@@ -1,3 +1,4 @@
+import { lonLatToLocal } from "./coords";
 import { POIS } from "./pois";
 
 export interface Checkpoint {
@@ -6,6 +7,8 @@ export interface Checkpoint {
   name: string;
   lon: number;
   lat: number;
+  x: number;
+  z: number;
   heightOffsetM: number;
   radiusM: number;
   aerial: boolean;
@@ -22,6 +25,7 @@ function poiById(id: string) {
 
 function pair(poiId: string, groundName: string, airName: string, groundPoints: number, airPoints: number): Checkpoint[] {
   const poi = poiById(poiId);
+  const local = lonLatToLocal(poi.lon, poi.lat);
   return [
     {
       id: `cp-${poiId}`,
@@ -29,6 +33,8 @@ function pair(poiId: string, groundName: string, airName: string, groundPoints: 
       name: groundName,
       lon: poi.lon,
       lat: poi.lat,
+      x: local.x,
+      z: local.z,
       heightOffsetM: 2.2,
       radiusM: 16,
       aerial: false,
@@ -40,6 +46,8 @@ function pair(poiId: string, groundName: string, airName: string, groundPoints: 
       name: airName,
       lon: poi.lon,
       lat: poi.lat,
+      x: local.x,
+      z: local.z,
       heightOffsetM: 85,
       radiusM: 28,
       aerial: true,

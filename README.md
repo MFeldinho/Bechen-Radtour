@@ -1,14 +1,14 @@
 # Bechen Radtour
 
-Actionreiches 3D-Fahrradspiel durch **Bechen (51515 Kürten, Bergisches Land)**. Die App läuft komplett im Browser, ohne laufende Serverkosten und ohne API-Key. Hosting ist für GitHub Pages unter [https://mfeldinho.github.io/Bechen-Radtour/](https://mfeldinho.github.io/Bechen-Radtour/) gedacht.
+Realistisch-natürliches 3D-Mountainbike-Spiel durch **Bechen (51515 Kürten, Bergisches Land)**. Die Welt umfasst den echten **4-km-Durchmesser rund um den Bechener Esel** (`51.040517, 7.209935`). Die App läuft komplett im Browser, ohne laufende Serverkosten und ohne externe Karten- oder GIS-Server. Hosting ist für GitHub Pages unter [https://mfeldinho.github.io/Bechen-Radtour/](https://mfeldinho.github.io/Bechen-Radtour/) gedacht.
 
-Das echte **Geobasis-NRW-3D-Mesh** wird nativ mit `@arcgis/core` geladen (`IntegratedMeshLayer`, I3S 1.7, EPSG:25832).
+Die 3D-Welt wird mit **Three.js** aus lokal gespeicherten OpenStreetMap- und EU-DEM-Daten aufgebaut.
 
 ## Spielanleitung
 
-Du startest am **Bechener Esel / Kölner Straße**. Fahre auf Straßenniveau durch Bechen, sammle leuchtende Checkpoint-Ringe und wechsle optional in den Flugmodus. Boden- und Luft-Checkpoints liegen exakt an den verifizierten Ortskoordinaten.
+Du startest am **Bechener Esel / Kölner Straße**. Fahre auf Straßenniveau durch Bechen, springe über Holz-/Erd-Rampen, sammle leuchtende Checkpoint-Ringe und wechsle optional in den Flugmodus. Boden- und Luft-Checkpoints liegen exakt an den verifizierten Ortskoordinaten.
 
-Punkte und Kombo steigen, wenn du Ringe zügig hintereinander einsammelst. Ein Richtungspfeil zeigt zum nächsten offenen Checkpoint.
+Punkte und Kombo steigen, wenn du Ringe zügig hintereinander einsammelst. Sprünge geben Airtime-Bonus. Ein Richtungspfeil und die Minimap zeigen zum nächsten offenen Checkpoint.
 
 ## Steuerung
 
@@ -16,12 +16,12 @@ Punkte und Kombo steigen, wenn du Ringe zügig hintereinander einsammelst. Ein R
 
 | Taste | Aktion |
 | --- | --- |
-| `W` / `↑` | Beschleunigen (normal bis ca. 30 km/h) |
+| `W` / `↑` | Beschleunigen (normal bis ca. 35 km/h) |
 | `S` / `↓` | Bremsen, im Stand rückwärts |
 | `A` / `←` | Nach links drehen (auch im Stand) |
 | `D` / `→` | Nach rechts drehen (auch im Stand) |
-| `Shift` | Turbo bis ca. 60 km/h, mit aufladbarer Turbo-Leiste |
-| `Leertaste` oder `F` | Flugmodus ein/aus (Start immer am Boden) |
+| `Shift` | Turbo bis ca. 65 km/h, mit aufladbarer Turbo-Leiste |
+| `Leertaste` oder `F` | Flugmodus ein/aus |
 | `E` / `Q` | Im Flug steigen / sinken |
 | `R` | Zurück zum Startpunkt Bechener Esel |
 
@@ -40,16 +40,14 @@ Jeder Ort hat einen Boden-Ring und einen Luft-Ring senkrecht darüber:
 - Freiwillige Feuerwehr Löschzug Bechen: `51.041733, 7.211968`
 - Kölner Straße Süd: `51.028751, 7.206772`
 
-Die WGS84-Koordinaten stammen aus OpenStreetMap / Nominatim und werden nach EPSG:25832 (UTM 32N) umgerechnet.
-
 ## Datenquellen und Lizenzen
 
-- **3D-Mesh:** Geobasis NRW, I3S SceneServer `https://www.gis.nrw.de/geobasis/3D_mesh/SceneServer` (IntegratedMesh, EPSG:25832, `vcsWkid` 7837). Lizenz: [Datenlizenz Deutschland – Zero – Version 2.0](https://www.govdata.de/dl-de/zero-2-0).
-- **Luftbilder:** optionaler WMS-Fallback `https://www.wms.nrw.de/geobasis/wms_nw_dop`, Layer `nw_dop_rgb`.
+- **Straßen, Gebäude und Flächen:** © [OpenStreetMap](https://www.openstreetmap.org/copyright)-Mitwirkende, lokale Meterkoordinaten um den Bechener Esel.
+- **Höhenrelief:** EU-DEM (European Digital Elevation Model), 10×10-Stützraster für den 4×4-km-Ausschnitt, bilinear interpoliert.
 - **Ortsmarken:** Koordinaten aus OpenStreetMap / Nominatim, Stand Dezember 2026.
-- **@arcgis/core:** Esri ArcGIS Maps SDK for JavaScript. Es wird **kein** API-Key und keine Esri-Basemap verwendet.
+- **Three.js:** MIT-Lizenz. Es werden keine externen Kartenkacheln, kein CesiumJS und kein ArcGIS zur Laufzeit geladen.
 
-Wenn die NRW-Server nicht erreichbar sind, bleibt die Szene mit Fallback-Boden, Fahrrad, Checkpoints und Steuerung spielbar. Der Mesh-Status steht im Menü.
+Die Weltdatei liegt unter `public/data/bechen-world-data.json` und wird über `import.meta.env.BASE_URL + 'data/bechen-world-data.json'` geladen.
 
 ## Lokale Entwicklung
 

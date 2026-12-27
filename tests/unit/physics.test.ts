@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { START_HEADING_DEG, START_LAT, START_LON } from "../../src/game/constants";
 import { createRideState, emptyInput, speedKmh, stepRide } from "../../src/game/physics";
+import { JUMP_RAMPS } from "../../src/game/ramps";
 
 describe("Fahrphysik", () => {
-  it("beschleunigt vorwärts und rollt aus", () => {
+  it("fährt vorwärts nach Norden, wenn der Kurs 0° ist", () => {
     let state = createRideState(228);
-    const startNorthing = state.northing;
-    const startEasting = state.easting;
+    const startZ = state.z;
+    const startX = state.x;
     state.headingDeg = 0;
     const input = emptyInput();
     input.throttle = 1;
@@ -14,8 +15,8 @@ describe("Fahrphysik", () => {
       state = stepRide(state, input, 0.05, 228);
     }
     expect(state.speedMps).toBeGreaterThan(4);
-    expect(state.northing).toBeGreaterThan(startNorthing);
-    expect(state.easting).toBeCloseTo(startEasting, 0);
+    expect(state.z).toBeLessThan(startZ);
+    expect(state.x).toBeCloseTo(startX, 0);
     input.throttle = 0;
     const fast = state.speedMps;
     for (let i = 0; i < 30; i++) {
@@ -43,6 +44,20 @@ describe("Fahrphysik", () => {
     expect(right.headingDeg).toBeLessThan(20);
   });
 
+  it("bewegt sich bei Linkskurve nach Westen", () => {
+    let state = createRideState(228);
+    state.headingDeg = 0;
+    const input = emptyInput();
+    input.throttle = 1;
+    input.steer = -1;
+    for (let i = 0; i < 30; i++) {
+      state = stepRide(state, input, 0.05, 228);
+    }
+    expect(state.headingDeg).toBeGreaterThan(180);
+    expect(state.headingDeg).toBeLessThan(350);
+    expect(state.x).toBeLessThan(-1);
+  });
+
   it("macht Turbo schneller als Normalfahrt und lädt die Leiste wieder auf", () => {
     const base = emptyInput();
     base.throttle = 1;
@@ -55,7 +70,7 @@ describe("Fahrphysik", () => {
     }
     expect(turbo.speedMps).toBeGreaterThan(normal.speedMps);
     expect(speedKmh(turbo)).toBeGreaterThan(speedKmh(normal));
-    expect(speedKmh(normal)).toBeLessThanOrEqual(31);
+    expect(speedKmh(normal)).toBeLessThanOrEqual(36);
     expect(turbo.turboCharge).toBeLessThan(1);
 
     const coast = emptyInput();
@@ -81,6 +96,28 @@ describe("Fahrphysik", () => {
     expect(state.height).toBeGreaterThan(startHeight + 5);
   });
 
+  it("hebt an einer Sprungrampe ab und landet wieder", () => {
+    const ramp = JUMP_RAMPS[0]!;
+    let state = createRideState(228);
+    state.x = ramp.x;
+    state.z = ramp.z;
+    state.headingDeg = ramp.headingDeg;
+    state.speedMps = 9;
+    const input = emptyInput();
+    input.throttle = 1;
+    let launched = false;
+    for (let i = 0; i < 40; i++) {
+      state = stepRide(state, input, 0.05, { groundHeight: 228, ramps: JUMP_RAMPS });
+      if (state.airborne) launched = true;
+    }
+    expect(launched).toBe(true);
+    for (let i = 0; i < 80; i++) {
+      state = stepRide(state, emptyInput(), 0.05, { groundHeight: 228, ramps: JUMP_RAMPS });
+    }
+    expect(state.airborne).toBe(false);
+    expect(state.height).toBeLessThan(232);
+  });
+
   it("setzt mit R auf den Start am Bechener Esel zurück", () => {
     let state = createRideState(228);
     const input = emptyInput();
@@ -88,8 +125,10 @@ describe("Fahrphysik", () => {
     state = stepRide(state, input, 0.05, 228);
     input.reset = true;
     state = stepRide(state, input, 0.05, 228);
-    expect(state.lon).toBeCloseTo(START_LON, 5);
-    expect(state.lat).toBeCloseTo(START_LAT, 5);
+    expect(state.lon).toBeCloseTo(START_LON, 4);
+    expect(state.lat).toBeCloseTo(START_LAT, 3);
+    expect(state.x).toBeCloseTo(0, 5);
+    expect(state.z).toBeCloseTo(11, 5);
     expect(state.headingDeg).toBeCloseTo(START_HEADING_DEG, 5);
     expect(state.speedMps).toBe(0);
   });

@@ -21,6 +21,21 @@ export function applyCollect(state: ScoreState, basePoints: number, nowMs: numbe
   };
 }
 
+export function applyAirBonus(state: ScoreState, airTime: number, nowMs: number): { state: ScoreState; gained: number } {
+  if (airTime < 0.35) {
+    return { state, gained: 0 };
+  }
+  const gained = Math.round(80 + airTime * 140);
+  return {
+    gained,
+    state: {
+      points: state.points + gained,
+      combo: state.combo,
+      lastCollectMs: state.lastCollectMs || nowMs,
+    },
+  };
+}
+
 export function decayCombo(state: ScoreState, nowMs: number): ScoreState {
   if (state.combo > 0 && nowMs - state.lastCollectMs > 8000) {
     return { ...state, combo: 0 };

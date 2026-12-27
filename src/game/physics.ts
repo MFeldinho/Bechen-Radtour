@@ -7,8 +7,10 @@ import {
   START_HEADING_DEG,
   START_LAT,
   START_LON,
+  START_OFFSET_Z,
 } from "./constants";
-import { lonLatToUtm32, utm32ToLonLat } from "../geo/utm32";
+import { headingToVector, localToLonLat, lonLatToLocal, wrapHeading } from "./coords";
+import { findRampAt, JUMP_RAMPS, launchFromRamp, rampSurfaceHeight, type JumpRamp } from "./ramps";
 
 export type RideMode = "ground" | "fly";
 
@@ -24,8 +26,8 @@ export interface RideInput {
 export interface RideState {
   lon: number;
   lat: number;
-  easting: number;
-  northing: number;
+  x: number;
+  z: number;
   height: number;
   headingDeg: number;
   pitchDeg: number;
@@ -35,30 +37,44 @@ export interface RideState {
   turbo: boolean;
   turboCharge: number;
   wheelAngle: number;
+  crankAngle: number;
   leanDeg: number;
   flyBlend: number;
+  airborne: boolean;
+  airTime: number;
+  suspension: number;
+  lastRampId: string | null;
+}
+
+export interface StepContext {
+  groundHeight: number;
+  ramps?: readonly JumpRamp[];
 }
 
 const MAX_GROUND = MAX_GROUND_KMH / 3.6;
 const MAX_GROUND_TURBO = MAX_TURBO_KMH / 3.6;
 const MAX_REVERSE = -4.2;
-const MAX_FLY = 22;
-const MAX_FLY_TURBO = 34;
-const ACCEL = 12.5;
+const MAX_FLY = 24;
+const MAX_FLY_TURBO = 36;
+const ACCEL = 13.2;
 const BRAKE = 16;
 const DRAG = 2.1;
 const STEER_RATE = 92;
 const FLY_CLIMB = 16;
 const TURBO_DRAIN = 0.28;
 const TURBO_RECHARGE = 0.16;
+const GRAVITY = 18.5;
+const LAUNCH_SPEED = 5.4;
 
 export function createRideState(groundHeight = FALLBACK_GROUND_M): RideState {
-  const utm = lonLatToUtm32(START_LON, START_LAT);
+  const local = lonLatToLocal(START_LON, START_LAT);
+  const z = local.z + START_OFFSET_Z;
+  const geo = localToLonLat(local.x, z);
   return {
-    lon: START_LON,
-    lat: START_LAT,
-    easting: utm.easting,
-    northing: utm.northing,
+    lon: geo.lon,
+    lat: geo.lat,
+    x: local.x,
+    z,
     height: groundHeight + GROUND_CLEARANCE_M,
     headingDeg: START_HEADING_DEG,
     pitchDeg: 0,
@@ -68,8 +84,13 @@ export function createRideState(groundHeight = FALLBACK_GROUND_M): RideState {
     turbo: false,
     turboCharge: 1,
     wheelAngle: 0,
+    crankAngle: 0,
     leanDeg: 0,
     flyBlend: 0,
+    airborne: false,
+    airTime: 0,
+    suspension: 0,
+    lastRampId: null,
   };
 }
 
@@ -84,27 +105,66 @@ export function emptyInput(): RideInput {
   };
 }
 
-function wrapHeading(deg: number): number {
-  let value = deg % 360;
-  if (value < 0) value += 360;
-  return value;
-}
-
 function syncGeo(state: RideState): void {
-  const geo = utm32ToLonLat(state.easting, state.northing);
+  const geo = localToLonLat(state.x, state.z);
   state.lon = geo.lon;
   state.lat = geo.lat;
 }
 
 function moveHorizontal(state: RideState, dt: number): void {
-  const heading = (state.headingDeg * Math.PI) / 180;
+  const dir = headingToVector(state.headingDeg);
   const meters = state.speedMps * dt;
-  state.easting += Math.sin(heading) * meters;
-  state.northing += Math.cos(heading) * meters;
+  state.x += dir.x * meters;
+  state.z += dir.z * meters;
   syncGeo(state);
 }
 
-export function stepRide(prev: RideState, input: RideInput, dt: number, groundHeight: number): RideState {
+function applyTurbo(state: RideState, input: RideInput, dt: number): void {
+  const wantsTurbo = input.turbo && state.turboCharge > 0.02;
+  state.turbo = wantsTurbo;
+  if (wantsTurbo && input.throttle > 0) {
+    state.turboCharge = Math.max(0, state.turboCharge - TURBO_DRAIN * dt);
+  } else {
+    state.turboCharge = Math.min(1, state.turboCharge + TURBO_RECHARGE * dt);
+  }
+}
+
+function stepGroundDrive(state: RideState, throttle: number, steer: number, dt: number): void {
+  const maxSpeed = state.turbo ? MAX_GROUND_TURBO : MAX_GROUND;
+  if (throttle > 0) {
+    state.speedMps += ACCEL * throttle * (state.turbo ? 1.7 : 1) * dt;
+  } else if (throttle < 0) {
+    if (state.speedMps > 0.4) {
+      state.speedMps -= BRAKE * dt;
+    } else {
+      state.speedMps += ACCEL * throttle * 0.55 * dt;
+    }
+  } else {
+    const drag = DRAG * dt * Math.sign(state.speedMps || 1);
+    if (Math.abs(state.speedMps) <= Math.abs(drag)) {
+      state.speedMps = 0;
+    } else {
+      state.speedMps -= drag;
+    }
+  }
+  state.speedMps = Math.max(MAX_REVERSE, Math.min(maxSpeed, state.speedMps));
+  const standing = Math.abs(state.speedMps) < 0.2;
+  const steerFactor = standing ? 1 : Math.min(1, Math.abs(state.speedMps) / 3.2);
+  const direction = standing ? 1 : Math.sign(state.speedMps || 1);
+  state.headingDeg = wrapHeading(state.headingDeg + steer * STEER_RATE * steerFactor * direction * dt);
+  state.leanDeg += (-steer * 18 * steerFactor - state.leanDeg) * Math.min(1, 8 * dt);
+}
+
+export function stepRide(
+  prev: RideState,
+  input: RideInput,
+  dt: number,
+  groundHeightOrCtx: number | StepContext,
+): RideState {
+  const ctx: StepContext =
+    typeof groundHeightOrCtx === "number" ? { groundHeight: groundHeightOrCtx } : groundHeightOrCtx;
+  const groundHeight = ctx.groundHeight;
+  const ramps = ctx.ramps ?? JUMP_RAMPS;
   const state: RideState = { ...prev };
   const clampedDt = Math.min(Math.max(dt, 0), 0.05);
 
@@ -115,53 +175,19 @@ export function stepRide(prev: RideState, input: RideInput, dt: number, groundHe
   if (input.toggleFly) {
     if (state.mode === "ground") {
       state.mode = "fly";
+      state.airborne = false;
       state.verticalSpeedMps = 7;
     } else {
       state.mode = "ground";
     }
   }
 
-  const wantsTurbo = input.turbo && state.turboCharge > 0.02;
-  state.turbo = wantsTurbo;
-  if (wantsTurbo && input.throttle > 0) {
-    state.turboCharge = Math.max(0, state.turboCharge - TURBO_DRAIN * clampedDt);
-  } else {
-    state.turboCharge = Math.min(1, state.turboCharge + TURBO_RECHARGE * clampedDt);
-  }
-
+  applyTurbo(state, input, clampedDt);
   const throttle = Math.max(-1, Math.min(1, input.throttle));
   const steer = Math.max(-1, Math.min(1, input.steer));
+  state.suspension = Math.max(0, state.suspension - clampedDt * 3.4);
 
-  if (state.mode === "ground") {
-    const maxSpeed = state.turbo ? MAX_GROUND_TURBO : MAX_GROUND;
-    if (throttle > 0) {
-      state.speedMps += ACCEL * throttle * (state.turbo ? 1.7 : 1) * clampedDt;
-    } else if (throttle < 0) {
-      if (state.speedMps > 0.4) {
-        state.speedMps -= BRAKE * clampedDt;
-      } else {
-        state.speedMps += ACCEL * throttle * 0.55 * clampedDt;
-      }
-    } else {
-      const drag = DRAG * clampedDt * Math.sign(state.speedMps || 1);
-      if (Math.abs(state.speedMps) <= Math.abs(drag)) {
-        state.speedMps = 0;
-      } else {
-        state.speedMps -= drag;
-      }
-    }
-    state.speedMps = Math.max(MAX_REVERSE, Math.min(maxSpeed, state.speedMps));
-    const standing = Math.abs(state.speedMps) < 0.2;
-    const steerFactor = standing ? 1 : Math.min(1, Math.abs(state.speedMps) / 3.2);
-    const direction = standing ? 1 : Math.sign(state.speedMps || 1);
-    state.headingDeg = wrapHeading(state.headingDeg + steer * STEER_RATE * steerFactor * direction * clampedDt);
-    state.leanDeg += (-steer * 18 * steerFactor - state.leanDeg) * Math.min(1, 8 * clampedDt);
-    state.pitchDeg += (0 - state.pitchDeg) * Math.min(1, 6 * clampedDt);
-    const targetHeight = groundHeight + GROUND_CLEARANCE_M;
-    state.height += (targetHeight - state.height) * Math.min(1, 10 * clampedDt);
-    state.verticalSpeedMps = 0;
-    state.flyBlend += (0 - state.flyBlend) * Math.min(1, 5 * clampedDt);
-  } else {
+  if (state.mode === "fly") {
     const maxSpeed = state.turbo ? MAX_FLY_TURBO : MAX_FLY;
     if (throttle > 0) {
       state.speedMps += ACCEL * 1.8 * throttle * (state.turbo ? 1.7 : 1) * clampedDt;
@@ -178,20 +204,69 @@ export function stepRide(prev: RideState, input: RideInput, dt: number, groundHe
     state.height += state.verticalSpeedMps * clampedDt;
     state.pitchDeg += (-climb * 12 - state.pitchDeg) * Math.min(1, 5 * clampedDt);
     state.flyBlend += (1 - state.flyBlend) * Math.min(1, 4 * clampedDt);
+    state.airborne = false;
+    state.airTime = 0;
 
     const landHeight = groundHeight + FLY_CLEARANCE_M;
     if (state.height <= landHeight && climb <= 0 && state.verticalSpeedMps <= 1) {
       state.mode = "ground";
       state.height = groundHeight + GROUND_CLEARANCE_M;
       state.verticalSpeedMps = 0;
+      state.suspension = 0.7;
     } else if (state.height < landHeight) {
       state.height = landHeight;
       state.verticalSpeedMps = Math.max(0, state.verticalSpeedMps);
     }
+  } else if (state.airborne) {
+    stepGroundDrive(state, throttle, steer * 0.55, clampedDt);
+    state.verticalSpeedMps -= GRAVITY * clampedDt;
+    state.height += state.verticalSpeedMps * clampedDt;
+    state.airTime += clampedDt;
+    state.pitchDeg += ((-state.verticalSpeedMps * 1.6) - state.pitchDeg) * Math.min(1, 6 * clampedDt);
+    state.flyBlend += (0 - state.flyBlend) * Math.min(1, 5 * clampedDt);
+    const landHeight = groundHeight + GROUND_CLEARANCE_M;
+    if (state.height <= landHeight && state.verticalSpeedMps <= 0) {
+      state.airborne = false;
+      state.height = landHeight;
+      state.verticalSpeedMps = 0;
+      state.suspension = Math.min(1, 0.35 + state.airTime * 0.55);
+      state.pitchDeg = 0;
+    }
+  } else {
+    stepGroundDrive(state, throttle, steer, clampedDt);
+    state.pitchDeg += (0 - state.pitchDeg) * Math.min(1, 6 * clampedDt);
+    state.flyBlend += (0 - state.flyBlend) * Math.min(1, 5 * clampedDt);
+
+    const ramp = findRampAt(state.x, state.z, ramps);
+    if (ramp && state.speedMps >= LAUNCH_SPEED && state.lastRampId !== ramp.id) {
+      const lip = rampSurfaceHeight(ramp, state.x, state.z, groundHeight);
+      if (lip >= groundHeight + ramp.heightM * 0.72) {
+        state.airborne = true;
+        state.airTime = 0;
+        state.verticalSpeedMps = launchFromRamp(state.speedMps, ramp);
+        state.height = lip + GROUND_CLEARANCE_M;
+        state.lastRampId = ramp.id;
+        state.pitchDeg = -10;
+      } else {
+        const target = lip + GROUND_CLEARANCE_M;
+        state.height += (target - state.height) * Math.min(1, 12 * clampedDt);
+        state.verticalSpeedMps = 0;
+      }
+    } else {
+      if (!ramp) {
+        state.lastRampId = null;
+      }
+      const surface = ramp ? rampSurfaceHeight(ramp, state.x, state.z, groundHeight) : groundHeight;
+      const targetHeight = surface + GROUND_CLEARANCE_M;
+      state.height += (targetHeight - state.height) * Math.min(1, 10 * clampedDt);
+      state.verticalSpeedMps = 0;
+      state.airTime = 0;
+    }
   }
 
   moveHorizontal(state, clampedDt);
-  state.wheelAngle += state.speedMps * clampedDt * 2.4;
+  state.wheelAngle += state.speedMps * clampedDt * 2.6;
+  state.crankAngle += state.speedMps * clampedDt * 1.7;
   return state;
 }
 
