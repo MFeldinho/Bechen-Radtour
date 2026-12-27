@@ -1,5 +1,7 @@
 import { emptyInput, type RideInput } from "./physics";
 
+const BLOCKED_KEYS = new Set([" ", "arrowup", "arrowdown", "arrowleft", "arrowright"]);
+
 export class InputController {
   private keys = new Set<string>();
   private flyLatch = false;
@@ -12,18 +14,18 @@ export class InputController {
   touchReset = false;
 
   constructor() {
-    window.addEventListener("keydown", this.onKeyDown);
-    window.addEventListener("keyup", this.onKeyUp);
+    window.addEventListener("keydown", this.onKeyDown, { capture: true });
+    window.addEventListener("keyup", this.onKeyUp, { capture: true });
   }
 
   dispose(): void {
-    window.removeEventListener("keydown", this.onKeyDown);
-    window.removeEventListener("keyup", this.onKeyUp);
+    window.removeEventListener("keydown", this.onKeyDown, { capture: true });
+    window.removeEventListener("keyup", this.onKeyUp, { capture: true });
   }
 
   private onKeyDown = (event: KeyboardEvent): void => {
     const key = event.key.toLowerCase();
-    if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key) || event.code === "Space") {
+    if (BLOCKED_KEYS.has(key) || event.code === "Space") {
       event.preventDefault();
     }
     this.keys.add(key);
@@ -48,8 +50,7 @@ export class InputController {
     input.throttle = (up ? 1 : 0) + (down ? -1 : 0) + this.touchThrottle;
     input.steer = (right ? 1 : 0) + (left ? -1 : 0) + this.touchSteer;
     input.turbo = this.keys.has("shift") || this.touchTurbo;
-    input.climb =
-      (this.keys.has("e") ? 1 : 0) + (this.keys.has("q") ? -1 : 0) + this.touchClimb;
+    input.climb = (this.keys.has("e") ? 1 : 0) + (this.keys.has("q") ? -1 : 0) + this.touchClimb;
 
     const flyPressed = this.keys.has("f") || this.keys.has(" ") || this.touchFly;
     input.toggleFly = flyPressed && !this.flyLatch;

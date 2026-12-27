@@ -8,7 +8,7 @@
 
 * { box-sizing: border-box; }
 
-html, body, #app, #cesiumContainer {
+html, body, #app, #viewDiv {
   margin: 0;
   width: 100%;
   height: 100%;
@@ -17,7 +17,7 @@ html, body, #app, #cesiumContainer {
   touch-action: none;
 }
 
-#cesiumContainer { position: absolute; inset: 0; }
+#viewDiv { position: absolute; inset: 0; }
 
 .hud {
   position: absolute;
@@ -26,7 +26,7 @@ html, body, #app, #cesiumContainer {
   color: white;
 }
 
-.topbar, .panel, .touch, .credits, .compass, button, select, summary {
+.topbar, .panel, .touch, .credits, .compass, .arrow-hud, .turbo-wrap, button, select, summary {
   pointer-events: auto;
 }
 
@@ -48,7 +48,7 @@ h1 { margin: 0; font-size: 1.35rem; }
   font-weight: 700;
 }
 
-.stats div, .compass, .panel, .credits {
+.stats div, .compass, .panel, .credits, .arrow-hud, .turbo-wrap {
   background: var(--panel);
   border: 1px solid rgba(255,255,255,0.12);
   border-radius: 12px;
@@ -66,6 +66,41 @@ h1 { margin: 0; font-size: 1.35rem; }
   place-items: center;
   font-weight: 800;
   color: var(--gold);
+}
+
+.arrow-hud {
+  position: absolute;
+  top: 78px;
+  left: 74px;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  font-size: 1.3rem;
+  color: #ff7a59;
+}
+
+.turbo-wrap {
+  position: absolute;
+  top: 136px;
+  left: 16px;
+  width: 148px;
+  padding: 6px 8px;
+  font-size: 0.75rem;
+}
+
+.turbo-bar {
+  margin-top: 4px;
+  height: 8px;
+  border-radius: 99px;
+  background: rgba(255,255,255,0.18);
+  overflow: hidden;
+}
+
+.turbo-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, #f4d35e, #ff7a59);
 }
 
 .menu-toggle {
@@ -86,11 +121,13 @@ h1 { margin: 0; font-size: 1.35rem; }
   position: absolute;
   top: 78px;
   right: 12px;
-  width: min(280px, calc(100vw - 24px));
+  left: auto;
+  width: min(300px, calc(100vw - 24px));
   max-width: calc(100vw - 24px);
   padding: 12px;
   display: none;
   gap: 8px;
+  overflow: auto;
   overflow-wrap: anywhere;
   word-break: break-word;
 }
@@ -177,6 +214,8 @@ h1 { margin: 0; font-size: 1.35rem; }
   h1 { font-size: 1.05rem; }
   .stats { gap: 6px; }
   .stats div { padding: 4px 8px; font-size: 0.85rem; }
+  .compass, .arrow-hud { top: 92px; }
+  .turbo-wrap { top: 148px; }
 }
 
 @media (pointer: coarse) and (min-width: 768px) {

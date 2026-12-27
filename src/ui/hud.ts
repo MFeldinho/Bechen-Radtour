@@ -2,18 +2,20 @@ import { CHECKPOINTS } from "../game/checkpoints";
 import { POIS, type Poi } from "../game/pois";
 import type { RideState } from "../game/physics";
 import { speedKmh } from "../game/physics";
+import type { ScoreState } from "../game/score";
 
 export interface HudHandles {
   setStatus: (text: string) => void;
+  setMeshStatus: (text: string) => void;
   setCollectFlash: (text: string) => void;
-  update: (state: RideState, collected: number, poisVisible: boolean) => void;
+  update: (state: RideState, collected: number, score: ScoreState, arrowDeg: number | null) => void;
   bind: (handlers: HudHandlers) => void;
 }
 
 export interface HudHandlers {
-  onTogglePois: () => void;
   onTeleport: (poi: Poi) => void;
   onResetCheckpoints: () => void;
+  onToggleMute: () => void;
   onTurbo: (active: boolean) => void;
   onFly: () => void;
   onClimb: (value: number) => void;
@@ -27,20 +29,27 @@ export function createHud(root: HTMLElement): HudHandles {
       <header class="topbar">
         <div>
           <h1>Bechen Radtour</h1>
-          <p class="subtitle">51515 Kürten · Bergisches Land</p>
+          <p class="subtitle">51515 Kürten · natives NRW-3D-Mesh</p>
         </div>
         <div class="stats">
           <div data-testid="speed">0 km/h</div>
           <div data-testid="altitude">Höhe 0 m</div>
           <div data-testid="mode">Boden</div>
           <div data-testid="checkpoints">0 / ${CHECKPOINTS.length}</div>
+          <div data-testid="score">0 Pkt</div>
+          <div data-testid="combo">Kombo x1</div>
         </div>
       </header>
       <div class="compass" data-testid="compass">N</div>
+      <div class="arrow-hud" data-testid="dir-arrow" aria-hidden="true">▲</div>
+      <div class="turbo-wrap">
+        <span>Turbo</span>
+        <div class="turbo-bar" data-testid="turbo-bar"><div class="turbo-fill"></div></div>
+      </div>
       <button type="button" class="menu-toggle" data-testid="menu-toggle" aria-expanded="false">Menü</button>
       <aside class="panel" data-testid="menu-panel">
-        <button type="button" data-testid="poi-toggle">Orte ausblenden</button>
         <button type="button" data-testid="checkpoint-reset">Checkpoints zurücksetzen</button>
+        <button type="button" data-testid="mute-toggle">Ton aus</button>
         <label>
           Schnellziel
           <select data-testid="poi-select">
@@ -48,11 +57,12 @@ export function createHud(root: HTMLElement): HudHandles {
             ${POIS.map((poi) => `<option value="${poi.id}">${poi.name}</option>`).join("")}
           </select>
         </label>
-        <p class="status" data-testid="status">Lade 3D-Mesh von Geobasis NRW …</p>
+        <p class="status" data-testid="mesh-status">NRW-3D-Mesh: wird geladen …</p>
+        <p class="status" data-testid="status">Steuerung ist aktiv.</p>
         <p class="flash" data-testid="flash"></p>
         <details>
           <summary>Steuerung</summary>
-          <p>W/S fahren, A/D lenken, Shift Turbo, Leertaste/F fliegen, E/Q steigen/sinken, R Start.</p>
+          <p>W/S fahren, A/D lenken (auch im Stand), Shift Turbo, Leertaste/F fliegen, E/Q steigen/sinken, R Start.</p>
         </details>
       </aside>
       <div class="touch" data-testid="touch-controls">
@@ -65,7 +75,7 @@ export function createHud(root: HTMLElement): HudHandles {
           <button type="button" data-testid="btn-reset">Start</button>
         </div>
       </div>
-      <footer class="credits">Geobasis NRW DOP & 3D-Mesh · OSM · dl-de/zero-2-0</footer>
+      <footer class="credits">Geobasis NRW 3D-Mesh &amp; DOP · OSM · dl-de/zero-2-0</footer>
     </div>
   `;
 
@@ -73,10 +83,15 @@ export function createHud(root: HTMLElement): HudHandles {
   const altEl = root.querySelector("[data-testid=altitude]") as HTMLElement;
   const modeEl = root.querySelector("[data-testid=mode]") as HTMLElement;
   const cpEl = root.querySelector("[data-testid=checkpoints]") as HTMLElement;
+  const scoreEl = root.querySelector("[data-testid=score]") as HTMLElement;
+  const comboEl = root.querySelector("[data-testid=combo]") as HTMLElement;
   const compassEl = root.querySelector("[data-testid=compass]") as HTMLElement;
+  const arrowEl = root.querySelector("[data-testid=dir-arrow]") as HTMLElement;
+  const turboFill = root.querySelector(".turbo-fill") as HTMLElement;
   const statusEl = root.querySelector("[data-testid=status]") as HTMLElement;
+  const meshStatusEl = root.querySelector("[data-testid=mesh-status]") as HTMLElement;
   const flashEl = root.querySelector("[data-testid=flash]") as HTMLElement;
-  const poiToggle = root.querySelector("[data-testid=poi-toggle]") as HTMLButtonElement;
+  const muteToggle = root.querySelector("[data-testid=mute-toggle]") as HTMLButtonElement;
   const flyOnly = [...root.querySelectorAll(".fly-only")] as HTMLElement[];
   const menuToggle = root.querySelector("[data-testid=menu-toggle]") as HTMLButtonElement;
   const panel = root.querySelector("[data-testid=menu-panel]") as HTMLElement;
@@ -87,42 +102,68 @@ export function createHud(root: HTMLElement): HudHandles {
     if (!mobile) {
       panel.classList.add("open");
       menuToggle.setAttribute("aria-expanded", "true");
-    } else if (!panel.classList.contains("open")) {
+    } else {
+      panel.classList.remove("open");
       menuToggle.setAttribute("aria-expanded", "false");
+      menuToggle.textContent = "Menü";
     }
   };
   menuToggle.addEventListener("click", () => {
     const open = panel.classList.toggle("open");
     menuToggle.setAttribute("aria-expanded", open ? "true" : "false");
     menuToggle.textContent = open ? "Schließen" : "Menü";
+    menuToggle.blur();
   });
   mobileQuery.addEventListener("change", syncMenu);
   syncMenu();
+
+  const blurButtons = () => {
+    for (const button of root.querySelectorAll("button")) {
+      button.addEventListener("click", () => button.blur());
+    }
+  };
+  blurButtons();
 
   return {
     setStatus(text: string) {
       statusEl.textContent = text;
     },
+    setMeshStatus(text: string) {
+      meshStatusEl.textContent = text;
+    },
     setCollectFlash(text: string) {
       flashEl.textContent = text;
     },
-    update(state, collected, poisVisible) {
+    update(state, collected, score, arrowDeg) {
       speedEl.textContent = `${speedKmh(state).toFixed(0)} km/h`;
       altEl.textContent = `Höhe ${state.height.toFixed(0)} m`;
       modeEl.textContent = state.mode === "fly" ? "Flug" : "Boden";
       cpEl.textContent = `${collected} / ${CHECKPOINTS.length}`;
+      scoreEl.textContent = `${score.points} Pkt`;
+      comboEl.textContent = `Kombo x${Math.max(1, score.combo)}`;
       compassEl.textContent = headingLabel(state.headingDeg);
-      poiToggle.textContent = poisVisible ? "Orte ausblenden" : "Orte einblenden";
+      turboFill.style.width = `${Math.round(state.turboCharge * 100)}%`;
+      muteToggle.textContent = muteToggle.dataset.muted === "1" ? "Ton an" : "Ton aus";
+      if (arrowDeg === null) {
+        arrowEl.style.opacity = "0.25";
+      } else {
+        arrowEl.style.opacity = "1";
+        arrowEl.style.transform = `rotate(${arrowDeg - state.headingDeg}deg)`;
+      }
       for (const el of flyOnly) {
         el.style.display = state.mode === "fly" ? "inline-flex" : "none";
       }
     },
     bind(handlers) {
-      poiToggle.addEventListener("click", handlers.onTogglePois);
       (root.querySelector("[data-testid=checkpoint-reset]") as HTMLButtonElement).addEventListener(
         "click",
         handlers.onResetCheckpoints,
       );
+      muteToggle.addEventListener("click", () => {
+        handlers.onToggleMute();
+        muteToggle.dataset.muted = muteToggle.dataset.muted === "1" ? "0" : "1";
+        muteToggle.textContent = muteToggle.dataset.muted === "1" ? "Ton an" : "Ton aus";
+      });
       (root.querySelector("[data-testid=poi-select]") as HTMLSelectElement).addEventListener("change", (event) => {
         const id = (event.target as HTMLSelectElement).value;
         const poi = POIS.find((item) => item.id === id);

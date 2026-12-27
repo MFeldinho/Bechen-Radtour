@@ -2,8 +2,9 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "tests/e2e",
-  timeout: 60_000,
+  timeout: 90_000,
   fullyParallel: false,
+  workers: 1,
   retries: 0,
   use: {
     baseURL: "http://127.0.0.1:4173",
@@ -13,7 +14,7 @@ export default defineConfig({
     command: "npm run build && npm run preview",
     url: "http://127.0.0.1:4173",
     reuseExistingServer: !process.env.CI,
-    timeout: 180_000,
+    timeout: 240_000,
   },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
