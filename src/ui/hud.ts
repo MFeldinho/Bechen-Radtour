@@ -136,7 +136,8 @@ export function createHud(root: HTMLElement): HudHandles {
       districtName = name;
       districtEl.textContent = name;
       districtEl.classList.add("show");
-      districtUntil = performance.now() + 2600;
+      districtEl.style.opacity = "1";
+      districtUntil = performance.now() + 5200;
     },
     update(state, collected, score, arrowDeg) {
       speedEl.textContent = `${speedKmh(state).toFixed(0)} km/h`;
@@ -148,7 +149,10 @@ export function createHud(root: HTMLElement): HudHandles {
       compassEl.textContent = headingLabel(state.headingDeg);
       turboFill.style.width = `${Math.round(state.turboCharge * 100)}%`;
       muteToggle.textContent = muteToggle.dataset.muted === "1" ? "Ton an" : "Ton aus";
-      if (districtUntil && performance.now() > districtUntil) districtEl.classList.remove("show");
+      if (districtUntil && performance.now() > districtUntil) {
+        districtEl.classList.remove("show");
+        districtEl.style.opacity = "";
+      }
       if (arrowDeg === null) {
         arrowEl.style.opacity = "0.25";
       } else {

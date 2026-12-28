@@ -230,30 +230,30 @@ function makePedestrian(index: number): THREE.Group {
   const accent = new THREE.MeshStandardMaterial({ color: look.accent, roughness: 0.68 });
   const lens = new THREE.MeshStandardMaterial({ color: 0x14181c, metalness: 0.4, roughness: 0.18 });
 
-  const hips = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.16, 8), pants);
-  hips.position.y = 0.88;
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, 0.42, 8), jacket);
-  torso.position.y = 1.16;
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.018, 6, 10), accent);
+  const hips = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.18, 8), pants);
+  hips.position.y = 0.9;
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.44, 8), jacket);
+  torso.position.y = 1.18;
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.02, 6, 10), accent);
   collar.rotation.x = Math.PI / 2;
-  collar.position.y = 1.36;
-  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.04, 8), accent);
-  belt.position.y = 0.96;
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.048, 0.08, 8), skin);
-  neck.position.y = 1.4;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.108, 12, 10), skin);
-  head.position.y = 1.54;
+  collar.position.y = 1.38;
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.155, 0.045, 8), accent);
+  belt.position.y = 0.98;
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.05, 0.09, 8), skin);
+  neck.position.y = 1.42;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), skin);
+  head.position.y = 1.56;
   const hairMesh =
     index % 3 === 0
-      ? new THREE.Mesh(new THREE.SphereGeometry(0.114, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), hair)
-      : new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.12, 0.07, 10), accent);
-  hairMesh.position.y = index % 3 === 0 ? 1.58 : 1.64;
+      ? new THREE.Mesh(new THREE.SphereGeometry(0.116, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), hair)
+      : new THREE.Mesh(new THREE.CylinderGeometry(0.114, 0.122, 0.07, 10), accent);
+  hairMesh.position.y = index % 3 === 0 ? 1.6 : 1.66;
   const glasses = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.03), lens);
-  glasses.position.set(0, 1.55, -0.09);
+  glasses.position.set(0, 1.57, -0.09);
   group.add(hips, torso, collar, belt, neck, head, hairMesh, glasses);
   if (outfit === 0) {
     const hood = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.6), jacket);
-    hood.position.set(0, 1.5, 0.04);
+    hood.position.set(0, 1.52, 0.04);
     group.add(hood);
   }
 
@@ -262,20 +262,57 @@ function makePedestrian(index: number): THREE.Group {
     mesh.castShadow = true;
     return mesh;
   };
-  const thighL = limb(0.05, 0.22, pants);
+  const joint = (r: number, mat: THREE.Material) => {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), mat);
+    mesh.castShadow = true;
+    return mesh;
+  };
+  const hipL = new THREE.Group();
+  hipL.position.set(-0.08, 0.84, 0);
+  const hipR = new THREE.Group();
+  hipR.position.set(0.08, 0.84, 0);
+  const thighL = limb(0.055, 0.24, pants);
+  thighL.position.y = -0.13;
   const thighR = thighL.clone();
-  const shinL = limb(0.042, 0.22, pants);
+  const kneeL = new THREE.Group();
+  kneeL.position.y = -0.3;
+  const kneeR = new THREE.Group();
+  kneeR.position.y = -0.3;
+  const shinL = limb(0.046, 0.24, pants);
+  shinL.position.y = -0.14;
   const shinR = shinL.clone();
-  const shoeL = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.1, 3, 6), shoe);
+  const shoeL = new THREE.Mesh(new THREE.CapsuleGeometry(0.038, 0.11, 3, 6), shoe);
   shoeL.rotation.x = Math.PI / 2;
+  shoeL.position.set(0, -0.3, 0.04);
   const shoeR = shoeL.clone();
-  const armL = limb(0.04, 0.18, jacket);
+  hipL.add(joint(0.086, pants), thighL, kneeL);
+  hipR.add(joint(0.086, pants), thighR, kneeR);
+  kneeL.add(joint(0.07, pants), shinL, shoeL);
+  kneeR.add(joint(0.07, pants), shinR, shoeR);
+
+  const shoulderL = new THREE.Group();
+  shoulderL.position.set(-0.2, 1.32, 0);
+  const shoulderR = new THREE.Group();
+  shoulderR.position.set(0.2, 1.32, 0);
+  const armL = limb(0.048, 0.22, jacket);
+  armL.position.y = -0.12;
   const armR = armL.clone();
-  const foreL = limb(0.034, 0.16, outfit === 1 ? jacket : skin);
+  const elbowL = new THREE.Group();
+  elbowL.position.y = -0.28;
+  const elbowR = new THREE.Group();
+  elbowR.position.y = -0.28;
+  const foreMat = outfit === 1 ? jacket : skin;
+  const foreL = limb(0.042, 0.2, foreMat);
+  foreL.position.y = -0.11;
   const foreR = foreL.clone();
-  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 6), skin);
+  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), skin);
+  handL.position.y = -0.26;
   const handR = handL.clone();
-  group.add(thighL, thighR, shinL, shinR, shoeL, shoeR, armL, armR, foreL, foreR, handL, handR);
+  shoulderL.add(joint(0.08, jacket), armL, elbowL);
+  shoulderR.add(joint(0.08, jacket), armR, elbowR);
+  elbowL.add(joint(0.062, foreMat), foreL, handL);
+  elbowR.add(joint(0.062, foreMat), foreR, handR);
+  group.add(hipL, hipR, shoulderL, shoulderR);
 
   if (index % 4 === 0) {
     const pack = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.16, 4, 8), accent);
@@ -291,7 +328,7 @@ function makePedestrian(index: number): THREE.Group {
     if (node instanceof THREE.Mesh) node.castShadow = true;
   });
   group.scale.setScalar(1.08);
-  group.userData = { thighL, thighR, shinL, shinR, shoeL, shoeR, armL, armR, foreL, foreR, handL, handR };
+  group.userData = { hipL, hipR, kneeL, kneeR, shoulderL, shoulderR, elbowL, elbowR };
   return group;
 }
 
@@ -446,30 +483,50 @@ export function createTraffic(
   }
 
   const parkSpots: PathPoint[] = [];
-  for (const sampleRoad of roadSamples) {
-    if (parkSpots.length >= parkedCount) break;
-    if (hashString(`${sampleRoad.x}:${sampleRoad.z}:park`) < 0.62) continue;
-    if (Math.hypot(sampleRoad.x - ROUNDABOUT_ISLAND.x, sampleRoad.z - ROUNDABOUT_ISLAND.z) < ROUNDABOUT_OUTER_R + 4) continue;
+  const parkBenches = [
+    { x: 12.8, z: 22.4 },
+    { x: 1.6, z: 18.8 },
+    { x: 24.2, z: 2.4 },
+  ];
+  const tryPark = (sampleRoad: (typeof roadSamples)[number], side: number) => {
+    if (parkSpots.length >= parkedCount) return;
+    if (Math.hypot(sampleRoad.x - ROUNDABOUT_ISLAND.x, sampleRoad.z - ROUNDABOUT_ISLAND.z) < ROUNDABOUT_OUTER_R + 4) return;
     const right = rightOf(sampleRoad.yaw);
-    const side = parkSpots.length % 2 === 0 ? 1 : -1;
-    const parkOff = sampleRoad.half + 4.85;
+    const size = carSize(parkSpots.length % 4);
+    const parkOff = sampleRoad.half + 2.92;
     const x = sampleRoad.x + right.x * side * parkOff;
     const z = sampleRoad.z + right.z * side * parkOff;
-    if (blockedSpot(x, z)) continue;
-    if (onCarriageway(roadSamples, x, z, 2.15)) continue;
-    const size = carSize(parkSpots.length % 4);
+    if (blockedSpot(x, z)) return;
+    if (Math.hypot(x + 110, z + 2) < 52) return;
+    if (parkBenches.some((bench) => Math.hypot(bench.x - x, bench.z - z) < 4.4)) return;
+    if (onCarriageway(roadSamples, x, z, 2.05)) return;
+    const hedgeOff = sampleRoad.half + 6.55;
+    const bayInner = sampleRoad.half + 1.78;
+    const bayOuter = bayInner + 2.28;
+    if (parkOff - size.width * 0.5 < bayInner + 0.08) return;
+    if (parkOff + size.width * 0.5 > bayOuter - 0.06) return;
+    if (parkOff + size.width * 0.5 > hedgeOff - 1.35) return;
     const forward = { x: -Math.sin(sampleRoad.yaw), z: -Math.cos(sampleRoad.yaw) };
-    let hitsWalk = false;
     for (const sx of [-1, 1]) {
       for (const sz of [-1, 1]) {
-        const cx = x + right.x * sx * size.width * 0.52 + forward.x * sz * size.length * 0.5;
-        const cz = z + right.z * sx * size.width * 0.52 + forward.z * sz * size.length * 0.5;
-        if (onCarriageway(roadSamples, cx, cz, 1.72)) hitsWalk = true;
+        const cx = x + right.x * sx * size.width * 0.5 + forward.x * sz * size.length * 0.48;
+        const cz = z + right.z * sx * size.width * 0.5 + forward.z * sz * size.length * 0.48;
+        if (onCarriageway(roadSamples, cx, cz, 1.58)) return;
       }
     }
-    if (hitsWalk) continue;
-    if (parkSpots.some((spot) => Math.hypot(spot.x - x, spot.z - z) < 6.4)) continue;
+    if (parkSpots.some((spot) => Math.hypot(spot.x - x, spot.z - z) < 7.2)) return;
     parkSpots.push({ x, z, yaw: sampleRoad.yaw });
+  };
+  for (const sampleRoad of roadSamples) {
+    if (parkSpots.length >= 6) break;
+    if (!(sampleRoad.name.includes("Kölner") || sampleRoad.type === "primary")) continue;
+    if (Math.hypot(sampleRoad.x - 6, sampleRoad.z - 18) > 36) continue;
+    tryPark(sampleRoad, parkSpots.length % 2 === 0 ? -1 : 1);
+  }
+  for (const sampleRoad of roadSamples) {
+    if (parkSpots.length >= parkedCount) break;
+    if (hashString(`${sampleRoad.x}:${sampleRoad.z}:park`) < 0.58) continue;
+    tryPark(sampleRoad, parkSpots.length % 2 === 0 ? 1 : -1);
   }
   for (let i = 0; i < parkedCount; i++) {
     const spot = parkSpots[i];
@@ -656,27 +713,15 @@ export function createTraffic(
       const bob = ped.stand ? 0 : Math.abs(Math.sin(time * 6.4 + i)) * 0.035;
       ped.mesh.position.set(x, y + bob, z);
       ped.mesh.rotation.y = base.yaw;
-      const parts = ped.mesh.userData as Record<string, THREE.Mesh>;
-      parts.thighL!.position.set(-0.08, 0.68, 0);
-      parts.thighR!.position.set(0.08, 0.68, 0);
-      parts.thighL!.rotation.x = gait;
-      parts.thighR!.rotation.x = -gait;
-      parts.shinL!.position.set(-0.08, 0.36, gait * 0.12);
-      parts.shinR!.position.set(0.08, 0.36, -gait * 0.12);
-      parts.shinL!.rotation.x = Math.max(0, -gait) * 0.7;
-      parts.shinR!.rotation.x = Math.max(0, gait) * 0.7;
-      parts.shoeL!.position.set(-0.08, 0.05, 0.04 + gait * 0.1);
-      parts.shoeR!.position.set(0.08, 0.05, 0.04 - gait * 0.1);
-      parts.armL!.position.set(-0.22, 1.16, 0);
-      parts.armR!.position.set(0.22, 1.16, 0);
-      parts.armL!.rotation.x = -gait * 0.9;
-      parts.armR!.rotation.x = gait * 0.9;
-      parts.foreL!.position.set(-0.22, 0.9, -gait * 0.08);
-      parts.foreR!.position.set(0.22, 0.9, gait * 0.08);
-      parts.foreL!.rotation.x = -0.25 - gait * 0.35;
-      parts.foreR!.rotation.x = -0.25 + gait * 0.35;
-      parts.handL!.position.set(-0.22, 0.74, -gait * 0.1);
-      parts.handR!.position.set(0.22, 0.74, gait * 0.1);
+      const parts = ped.mesh.userData as Record<string, THREE.Group>;
+      parts.hipL!.rotation.x = gait;
+      parts.hipR!.rotation.x = -gait;
+      parts.kneeL!.rotation.x = Math.max(0.08, -gait) * 0.85;
+      parts.kneeR!.rotation.x = Math.max(0.08, gait) * 0.85;
+      parts.shoulderL!.rotation.x = -gait * 0.85;
+      parts.shoulderR!.rotation.x = gait * 0.85;
+      parts.elbowL!.rotation.x = -0.28 - Math.max(0, gait) * 0.25;
+      parts.elbowR!.rotation.x = -0.28 - Math.max(0, -gait) * 0.25;
     });
   };
 

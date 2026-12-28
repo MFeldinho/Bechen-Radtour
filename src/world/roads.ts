@@ -131,7 +131,7 @@ function distToRoundabout(x: number, z: number): number {
   return Math.hypot(x - ROUNDABOUT_ISLAND.x, z - ROUNDABOUT_ISLAND.z);
 }
 
-export function splitOutsideRoundabout(pts: [number, number][], radius = ROUNDABOUT_OUTER_R - 0.12): [number, number][][] {
+export function splitOutsideRoundabout(pts: [number, number][], radius = ROUNDABOUT_OUTER_R + 0.02): [number, number][][] {
   if (pts.length < 2) return [];
   const pieces: [number, number][][] = [];
   let current: [number, number][] = [];
@@ -248,6 +248,51 @@ function addRoundaboutRing(
       1,
       1,
     );
+  }
+}
+
+function addParkingBay(
+  parks: MeshAccum,
+  pts: [number, number][],
+  width: number,
+  sample: (x: number, z: number) => number,
+  lift: number,
+): void {
+  const line = densify(pts, 3.2);
+  const inner = width * 0.5 + 1.78;
+  const outer = inner + 2.28;
+  const parkLift = lift + 0.045;
+  for (const sign of [-1, 1]) {
+    for (let i = 0; i < line.length - 1; i++) {
+      const a = line[i]!;
+      const b = line[i + 1]!;
+      if (inRoundaboutMouth((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5)) continue;
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      const len = Math.hypot(dx, dz) || 1;
+      const nx = (-dz / len) * sign;
+      const nz = (dx / len) * sign;
+      const iA: [number, number] = [a[0] + nx * inner, a[1] + nz * inner];
+      const oA: [number, number] = [a[0] + nx * outer, a[1] + nz * outer];
+      const iB: [number, number] = [b[0] + nx * inner, b[1] + nz * inner];
+      const oB: [number, number] = [b[0] + nx * outer, b[1] + nz * outer];
+      parks.addQuad(
+        iA[0],
+        sample(iA[0], iA[1]) + parkLift,
+        iA[1],
+        oA[0],
+        sample(oA[0], oA[1]) + parkLift,
+        oA[1],
+        oB[0],
+        sample(oB[0], oB[1]) + parkLift,
+        oB[1],
+        iB[0],
+        sample(iB[0], iB[1]) + parkLift,
+        iB[1],
+        1,
+        1,
+      );
+    }
   }
 }
 
@@ -409,11 +454,13 @@ export function createRoads(
   textures: WorldTextures,
 ): THREE.Group {
   const asphaltMain = new MeshAccum();
+  const asphaltRing = new MeshAccum();
   const asphaltSide = new MeshAccum();
   const cobble = new MeshAccum();
   const gravel = new MeshAccum();
   const curbs = new MeshAccum();
   const walks = new MeshAccum();
+  const parks = new MeshAccum();
   const lines = new MeshAccum();
   const lined = new Set(["primary", "primary_link", "secondary", "tertiary"]);
   const centerLined = new Set(["primary", "primary_link", "secondary"]);
@@ -470,6 +517,9 @@ export function createRoads(
       (namedMain || road.type === "primary" || road.type === "secondary" || road.type === "tertiary")
     ) {
       for (const piece of pieces) addSidewalk(walks, curbs, piece, width, sample, lift);
+      if (namedMain || road.type === "primary" || road.type === "secondary") {
+        for (const piece of pieces) addParkingBay(parks, piece, width, sample, lift);
+      }
     }
     if ((lined.has(road.type) || namedMain) && kind === "asphalt") {
       for (const piece of pieces) addEdgeLines(lines, piece, width, sample, lift + 0.025);
@@ -479,7 +529,7 @@ export function createRoads(
     }
   }
 
-  addRoundaboutRing(asphaltMain, curbs, sample, ASPHALT_MAIN_LIFT);
+  addRoundaboutRing(asphaltRing, curbs, sample, ASPHALT_MAIN_LIFT + 0.028);
 
   const root = new THREE.Group();
   const add = (accum: MeshAccum, material: THREE.Material, renderOrder: number) => {
@@ -515,10 +565,12 @@ export function createRoads(
   add(
     asphaltSide,
     pbrMaterial(textures.asphalt, {
-      color: 0x5c5956,
-      roughness: 0.9,
-      metalness: 0.02,
-      envMapIntensity: 0.1,
+      color: 0x4a4744,
+      roughness: 1,
+      metalness: 0.0,
+      envMapIntensity: 0,
+      normalMap: null,
+      roughnessMap: null,
       polygonOffset: true,
       polygonOffsetFactor: -3,
       polygonOffsetUnits: -3,
@@ -528,15 +580,30 @@ export function createRoads(
   add(
     asphaltMain,
     pbrMaterial(textures.asphalt, {
-      color: 0x54514e,
-      roughness: 0.91,
-      metalness: 0.02,
-      envMapIntensity: 0.08,
+      color: 0x454240,
+      roughness: 1,
+      metalness: 0.0,
+      envMapIntensity: 0,
+      normalMap: null,
+      roughnessMap: null,
       polygonOffset: true,
       polygonOffsetFactor: -5,
       polygonOffsetUnits: -5,
     }),
     4,
+  );
+  add(
+    asphaltRing,
+    new THREE.MeshStandardMaterial({
+      color: 0x3c3a38,
+      roughness: 1,
+      metalness: 0,
+      envMapIntensity: 0,
+      polygonOffset: true,
+      polygonOffsetFactor: -6,
+      polygonOffsetUnits: -6,
+    }),
+    5,
   );
   add(
     walks,
@@ -548,6 +615,19 @@ export function createRoads(
       polygonOffsetUnits: -2,
     }),
     2,
+  );
+  add(
+    parks,
+    new THREE.MeshStandardMaterial({
+      color: 0x4a4743,
+      roughness: 1,
+      metalness: 0,
+      envMapIntensity: 0,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    }),
+    3,
   );
   add(
     curbs,

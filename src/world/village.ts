@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { RoadFeature } from "../game/worldData";
 import { hashString } from "./geom";
-import { ROUNDABOUT_ISLAND } from "./landmarks";
+import { CHURCH_STREET, ROUNDABOUT_ISLAND, ROUNDABOUT_OUTER_R } from "./landmarks";
 import { blockedSpot, collectRoadSamples, onCarriageway, roadsidePoint } from "./roadside";
 
 interface Lod2Building {
@@ -79,21 +79,31 @@ export function createVillageLife(
   const fences: { x: number; y: number; z: number; yaw: number }[] = [];
 
   const tryPlace = (x: number, z: number): boolean => !blockedSpot(x, z) && !onCarriageway(samples, x, z, 1.15);
+  const posts: { x: number; z: number }[] = [];
+  const farFromPosts = (x: number, z: number, gap = 5.2) => posts.every((post) => Math.hypot(post.x - x, post.z - z) >= gap);
+  const rememberPost = (x: number, z: number) => {
+    posts.push({ x, z });
+  };
+  const nearChurch = (x: number, z: number) =>
+    CHURCH_STREET.some(([px, pz]) => Math.hypot(x - px, z - pz) < 14) || Math.hypot(x + 110, z + 2) < 64;
+  const nearRoundabout = (x: number, z: number) => Math.hypot(x - ROUNDABOUT_ISLAND.x, z - ROUNDABOUT_ISLAND.z) < ROUNDABOUT_OUTER_R + 3.2;
 
   for (let i = 0; i < samples.length; i += 5) {
     const road = samples[i]!;
     const main = road.name.includes("Kölner") || road.type === "primary" || road.type === "secondary";
     if (!main && hashString(`${road.x}:${road.z}:lamp`) < 0.55) continue;
     const side = lamps.length % 2 === 0 ? 1 : -1;
-    const spot = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 2.15);
-    if (!tryPlace(spot.x, spot.z)) continue;
+    const spot = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 1.58);
+    if (!tryPlace(spot.x, spot.z) || !farFromPosts(spot.x, spot.z, 8)) continue;
+    if (nearChurch(spot.x, spot.z)) continue;
     if (lamps.some((lamp) => Math.hypot(lamp.x - spot.x, lamp.z - spot.z) < 22)) continue;
     lamps.push({ x: spot.x, y: sample(spot.x, spot.z), z: spot.z, yaw: road.yaw });
-    const hedgeSpot = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 4.3);
+    rememberPost(spot.x, spot.z);
+    const hedgeSpot = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 6.55);
     if (tryPlace(hedgeSpot.x, hedgeSpot.z) && hashString(`${spot.x}:hedge`) > 0.4) {
       hedges.push({ x: hedgeSpot.x, y: sample(hedgeSpot.x, hedgeSpot.z), z: hedgeSpot.z, yaw: road.yaw });
     }
-    const fenceSpot = roadsidePoint(samples, road.x, road.z, road.yaw, -side, road.half + 4.1);
+    const fenceSpot = roadsidePoint(samples, road.x, road.z, road.yaw, -side, road.half + 6.45);
     if (tryPlace(fenceSpot.x, fenceSpot.z) && hashString(`${spot.x}:fence`) > 0.62) {
       fences.push({ x: fenceSpot.x, y: sample(fenceSpot.x, fenceSpot.z), z: fenceSpot.z, yaw: road.yaw });
     }
@@ -126,24 +136,6 @@ export function createVillageLife(
   finish(poles, root);
   finish(heads, root, false);
 
-  const hedgeMesh = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.46, 0.85, 2.4),
-    new THREE.MeshStandardMaterial({ color: 0x4a623c, roughness: 0.92 }),
-    Math.max(1, hedges.length),
-  );
-  hedges.forEach((item, i) => place(hedgeMesh, i, item.x, item.y + 0.4, item.z, item.yaw));
-  hedgeMesh.count = hedges.length;
-  finish(hedgeMesh, root);
-
-  const fenceMesh = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.08, 0.85, 2.2),
-    new THREE.MeshStandardMaterial({ color: 0x8a6238, roughness: 0.78 }),
-    Math.max(1, fences.length),
-  );
-  fences.forEach((item, i) => place(fenceMesh, i, item.x, item.y + 0.48, item.z, item.yaw));
-  fenceMesh.count = fences.length;
-  finish(fenceMesh, root);
-
   const flowers = new THREE.InstancedMesh(
     new THREE.SphereGeometry(0.15, 8, 6),
     new THREE.MeshStandardMaterial({ color: 0xd45b6a, roughness: 0.58 }),
@@ -158,12 +150,13 @@ export function createVillageLife(
   flowers.count = 14;
   finish(flowers, root, false);
 
-  const placeOffRoad = (x: number, z: number, _yaw: number, extra: number) => {
+  const placeOffRoad = (x: number, z: number, _yaw: number, _extra: number) => {
     const near = samples.reduce((best, item) => (Math.hypot(item.x - x, item.z - z) < Math.hypot(best.x - x, best.z - z) ? item : best), samples[0]!);
-    const spot = roadsidePoint(samples, near.x, near.z, near.yaw, 1, near.half + extra);
+    const edge = 1.58;
+    const spot = roadsidePoint(samples, near.x, near.z, near.yaw, 1, near.half + edge);
     if (tryPlace(spot.x, spot.z)) return spot;
     for (const side of [-1, 1]) {
-      for (const bump of [extra + 0.8, extra + 1.6, extra + 2.4]) {
+      for (const bump of [edge + 0.12, edge + 0.28, 4.78]) {
         const alt = roadsidePoint(samples, near.x, near.z, near.yaw, side, near.half + bump);
         if (tryPlace(alt.x, alt.z)) return alt;
       }
@@ -317,8 +310,11 @@ export function createVillageLife(
       ctx.textAlign = "center";
       ctx.fillText(label, w / 2, h / 2 + 12);
     }, 420, 110);
-  const sn1 = placeOffRoad(14, 20, 0.2, 2.3);
-  if (sn1) addSignBoard(root, sample, sn1.x, sn1.z, 0.2, streetName("Kölner Straße"), 1.45, 0.36, 2.35);
+  const sn1 = placeOffRoad(18, 28, 0.2, 2.35);
+  if (sn1 && farFromPosts(sn1.x, sn1.z)) {
+    addSignBoard(root, sample, sn1.x, sn1.z, 0.2, streetName("Kölner Straße"), 1.45, 0.36, 2.35);
+    rememberPost(sn1.x, sn1.z);
+  }
   const sn2 = placeOffRoad(-72, -6, 1.2, 2.3);
   if (sn2) addSignBoard(root, sample, sn2.x, sn2.z, 1.2, streetName("Kirchenstraße"), 1.4, 0.36, 2.35);
 
@@ -358,13 +354,26 @@ export function createVillageLife(
     ctx.fillStyle = "#1a1a1a";
     for (let i = 0; i < 5; i++) ctx.fillRect(78, 58 + i * 30, 100, 14);
   });
-  addSignBoard(root, sample, zebraRoad.x + zebraRight.x * (zebraRoad.half + 1.7), zebraRoad.z + zebraRight.z * (zebraRoad.half + 1.7), zebraYaw, zebraSign, 0.62, 0.62, 2.4);
-  addSignBoard(root, sample, zebraRoad.x - zebraRight.x * (zebraRoad.half + 1.7), zebraRoad.z - zebraRight.z * (zebraRoad.half + 1.7), zebraYaw + Math.PI, zebraSign, 0.62, 0.62, 2.4);
+  const zebraLeft = {
+    x: zebraRoad.x + zebraRight.x * (zebraRoad.half + 1.58),
+    z: zebraRoad.z + zebraRight.z * (zebraRoad.half + 1.58),
+  };
+  const zebraRightSpot = {
+    x: zebraRoad.x - zebraRight.x * (zebraRoad.half + 1.58),
+    z: zebraRoad.z - zebraRight.z * (zebraRoad.half + 1.58),
+  };
+  if (farFromPosts(zebraLeft.x, zebraLeft.z, 4.5)) {
+    addSignBoard(root, sample, zebraLeft.x, zebraLeft.z, zebraYaw, zebraSign, 0.62, 0.62, 2.4);
+    rememberPost(zebraLeft.x, zebraLeft.z);
+  }
+  if (farFromPosts(zebraRightSpot.x, zebraRightSpot.z, 4.5)) {
+    addSignBoard(root, sample, zebraRightSpot.x, zebraRightSpot.z, zebraYaw + Math.PI, zebraSign, 0.62, 0.62, 2.4);
+    rememberPost(zebraRightSpot.x, zebraRightSpot.z);
+  }
 
   const extras: { x: number; z: number; kind: "post" | "bin" | "box" }[] = [
     { x: 11, z: 22, kind: "post" },
     { x: 18, z: 11, kind: "bin" },
-    { x: -80, z: 1, kind: "bin" },
     { x: 26, z: 6, kind: "box" },
   ];
   for (const item of extras) {
@@ -387,37 +396,42 @@ export function createVillageLife(
   }
 
   const shops = [
-    { x: 11.8, z: 21.2, title: "Bäckerei", color: 0xc45c3e, wall: 0xe8d3b0 },
-    { x: -2.4, z: 18.6, title: "Kiosk & Lotto", color: 0xb4532a, wall: 0xd9c4a4 },
-    { x: 13.4, z: 32.8, title: "Apotheke", color: 0x2f7a4a, wall: 0xe4ddd0 },
-    { x: -1.6, z: 33.4, title: "Gasthaus", color: 0x3e5c45, wall: 0xcbb79a },
-    { x: 16.2, z: 8.4, title: "Bäckerei", color: 0xa33b32, wall: 0xe6d0ae },
-    { x: -8.8, z: 6.2, title: "Kiosk & Lotto", color: 0x8a4a28, wall: 0xd4c2a6 },
-    { x: 26.4, z: -2.2, title: "Gasthaus", color: 0x6a3d2c, wall: 0xd8c4aa },
-    { x: -48, z: -2.4, title: "Apotheke", color: 0x2a6a48, wall: 0xe2d8c8 },
+    { x: 3.6, z: 27.2, title: "Kiosk & Lotto", color: 0xc46a28, wall: 0xd5c4a6, w: 3.9, h: 2.95, side: 1 },
+    { x: 2.2, z: 11.4, title: "Bäckerei", color: 0x8b2e2e, wall: 0xe8d3b0, w: 4.7, h: 3.35, side: 1 },
+    { x: 12.4, z: 22.0, title: "Café", color: 0x2f5a3a, wall: 0xdcc8a4, w: 4.3, h: 3.15, side: -1 },
+    { x: 15.0, z: 9.0, title: "Apotheke", color: 0x1f4f8a, wall: 0xe6e0d4, w: 4.5, h: 3.25, side: -1 },
+    { x: 18.6, z: 6.2, title: "Gasthaus", color: 0x6a3030, wall: 0xcbb79a, w: 5.1, h: 3.55, side: 1 },
+    { x: -10.4, z: 4.8, title: "Bäckerei", color: 0x3e5c45, wall: 0xe4d2b4, w: 4.4, h: 3.15, side: -1 },
+    { x: 28.2, z: -3.4, title: "Gasthaus", color: 0x2c4a6a, wall: 0xd8c4aa, w: 4.8, h: 3.4, side: -1 },
   ];
+  const placedShops: { x: number; z: number; title: string }[] = [];
   for (const shop of shops) {
     const near = samples.reduce((best, item) => (Math.hypot(item.x - shop.x, item.z - shop.z) < Math.hypot(best.x - shop.x, best.z - shop.z) ? item : best), samples[0]!);
     let spot: { x: number; z: number } | null = null;
-    const prefer = Math.sign((shop.x - near.x) * Math.cos(near.yaw) + (shop.z - near.z) * -Math.sin(near.yaw)) || 1;
-    for (const side of [prefer, -prefer]) {
-      const candidate = roadsidePoint(samples, near.x, near.z, near.yaw, side, near.half + 5.35);
-      if (!onCarriageway(samples, candidate.x, candidate.z, 1.7) && !blockedSpot(candidate.x, candidate.z)) {
+    for (const side of [shop.side, -shop.side]) {
+      const candidate = roadsidePoint(samples, near.x, near.z, near.yaw, side, near.half + 7.45);
+      if (
+        !onCarriageway(samples, candidate.x, candidate.z, 1.7) &&
+        !blockedSpot(candidate.x, candidate.z) &&
+        placedShops.every((other) => Math.hypot(other.x - candidate.x, other.z - candidate.z) > 13) &&
+        placedShops.every((other) => other.title !== shop.title || Math.hypot(other.x - candidate.x, other.z - candidate.z) > 36)
+      ) {
         spot = candidate;
         break;
       }
     }
     if (!spot) continue;
+    placedShops.push({ x: spot.x, z: spot.z, title: shop.title });
     const g = new THREE.Group();
     g.position.set(spot.x, sample(spot.x, spot.z), spot.z);
     g.rotation.y = Math.atan2(near.x - spot.x, near.z - spot.z);
     const plaster = new THREE.MeshStandardMaterial({ color: shop.wall, roughness: 0.82 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.15, 3.3), plaster);
-    body.position.set(0, 1.58, -1.55);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(shop.w, shop.h, 3.3), plaster);
+    body.position.set(0, shop.h * 0.5, -1.55);
     body.castShadow = true;
     body.receiveShadow = true;
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.18, 3.6), new THREE.MeshStandardMaterial({ color: 0x6a3a30, roughness: 0.7 }));
-    roof.position.set(0, 3.22, -1.55);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(shop.w + 0.3, 0.18, 3.6), new THREE.MeshStandardMaterial({ color: 0x6a3a30, roughness: 0.7 }));
+    roof.position.set(0, shop.h + 0.08, -1.55);
     const door = new THREE.Mesh(new THREE.BoxGeometry(0.92, 2.05, 0.08), new THREE.MeshStandardMaterial({ color: 0x4a3424, roughness: 0.6 }));
     door.position.set(-1.15, 1.05, 0.12);
     const window = new THREE.Mesh(
@@ -425,18 +439,21 @@ export function createVillageLife(
       new THREE.MeshStandardMaterial({ color: 0x1c2830, roughness: 0.18, metalness: 0.22, emissive: 0x243038, emissiveIntensity: 0.18 }),
     );
     window.position.set(0.85, 1.42, 0.12);
-    const awning = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.1, 1.05), new THREE.MeshStandardMaterial({ color: shop.color, roughness: 0.52 }));
-    awning.position.set(0, 2.28, 0.55);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(shop.w * 0.82, 0.1, 1.05), new THREE.MeshStandardMaterial({ color: shop.color, roughness: 0.52 }));
+    awning.position.set(0, Math.min(2.35, shop.h - 0.7), 0.55);
     const sign = canvasSign((ctx, w) => {
       ctx.fillStyle = "#f4efe4";
       ctx.fillRect(0, 0, w, 100);
       ctx.fillStyle = "#2a2118";
-      ctx.font = "bold 40px sans-serif";
+      ctx.font = "bold 46px sans-serif";
       ctx.textAlign = "center";
-      ctx.fillText(shop.title, w / 2, 64);
-    }, 320, 100);
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 0.52), new THREE.MeshStandardMaterial({ map: sign, roughness: 0.45 }));
-    board.position.set(0, 2.72, 0.14);
+      ctx.fillText(shop.title, w / 2, 68);
+    }, 420, 110);
+    const board = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.15, 0.72),
+      new THREE.MeshStandardMaterial({ map: sign, roughness: 0.45, side: THREE.DoubleSide }),
+    );
+    board.position.set(0, Math.min(2.82, shop.h - 0.22), 0.18);
     const table = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.06, 10), new THREE.MeshStandardMaterial({ color: 0x6b4a2c, roughness: 0.7 }));
     table.position.set(1.55, 0.72, 0.85);
     const chair = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.44, 0.34), new THREE.MeshStandardMaterial({ color: 0x3d342c, roughness: 0.68 }));
@@ -451,6 +468,31 @@ export function createVillageLife(
     root.add(g);
   }
 
+  const clearOfShops = (x: number, z: number) => placedShops.every((shop) => Math.hypot(shop.x - x, shop.z - z) > 5.4);
+  for (let i = hedges.length - 1; i >= 0; i--) {
+    if (!clearOfShops(hedges[i]!.x, hedges[i]!.z)) hedges.splice(i, 1);
+  }
+  for (let i = fences.length - 1; i >= 0; i--) {
+    if (!clearOfShops(fences[i]!.x, fences[i]!.z)) fences.splice(i, 1);
+  }
+  const hedgeMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.46, 0.85, 2.4),
+    new THREE.MeshStandardMaterial({ color: 0x4a623c, roughness: 0.92 }),
+    Math.max(1, hedges.length),
+  );
+  hedges.forEach((item, i) => place(hedgeMesh, i, item.x, item.y + 0.4, item.z, item.yaw));
+  hedgeMesh.count = hedges.length;
+  finish(hedgeMesh, root);
+
+  const fenceMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.08, 0.85, 2.2),
+    new THREE.MeshStandardMaterial({ color: 0x8a6238, roughness: 0.78 }),
+    Math.max(1, fences.length),
+  );
+  fences.forEach((item, i) => place(fenceMesh, i, item.x, item.y + 0.48, item.z, item.yaw));
+  fenceMesh.count = fences.length;
+  finish(fenceMesh, root);
+
   const benches = [
     { x: 12.8, z: 22.4 },
     { x: 1.6, z: 18.8 },
@@ -458,8 +500,9 @@ export function createVillageLife(
   ];
   for (const benchSpot of benches) {
     const near = samples.reduce((best, item) => (Math.hypot(item.x - benchSpot.x, item.z - benchSpot.z) < Math.hypot(best.x - benchSpot.x, best.z - benchSpot.z) ? item : best), samples[0]!);
-    const spot = roadsidePoint(samples, near.x, near.z, near.yaw, 1, near.half + 2.35);
-    if (onCarriageway(samples, spot.x, spot.z, 0.3)) continue;
+    const spot = roadsidePoint(samples, near.x, near.z, near.yaw, 1, near.half + 1.42);
+    if (onCarriageway(samples, spot.x, spot.z, 0.3) || !farFromPosts(spot.x, spot.z, 4.2)) continue;
+    rememberPost(spot.x, spot.z);
     const bench = new THREE.Group();
     bench.position.set(spot.x, sample(spot.x, spot.z), spot.z);
     bench.rotation.y = near.yaw;
@@ -526,7 +569,7 @@ export function createVillageLife(
     finish(chimneyMesh, root);
   }
 
-  densifyOrtskern(root, samples, sample, tryPlace);
+  densifyOrtskern(root, samples, sample, tryPlace, nearChurch, nearRoundabout, placedShops);
   addManholes(root, samples, sample);
   dressFacades(root, lod2, samples, sample);
 
@@ -538,6 +581,9 @@ function densifyOrtskern(
   samples: ReturnType<typeof collectRoadSamples>,
   sample: (x: number, z: number) => number,
   tryPlace: (x: number, z: number) => boolean,
+  nearChurch: (x: number, z: number) => boolean,
+  nearRoundabout: (x: number, z: number) => boolean,
+  shops: { x: number; z: number }[],
 ): void {
   const hedges: { x: number; y: number; z: number; yaw: number; s: number }[] = [];
   const walls: { x: number; y: number; z: number; yaw: number }[] = [];
@@ -564,35 +610,39 @@ function densifyOrtskern(
     );
   };
 
-  const gardenOk = (x: number, z: number) => tryPlace(x, z) && !onCarriageway(samples, x, z, 1.72);
+  const gardenOk = (x: number, z: number) =>
+    tryPlace(x, z) &&
+    !onCarriageway(samples, x, z, 1.72) &&
+    !nearRoundabout(x, z) &&
+    shops.every((shop) => Math.hypot(shop.x - x, shop.z - z) > 5.2);
 
   for (let i = 0; i < samples.length; i += 1) {
     const road = samples[i]!;
     if (!coreRoad(road)) continue;
     for (const side of [1, -1]) {
-      const garden = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 4.55);
+      const garden = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 6.9);
       if (gardenOk(garden.x, garden.z)) {
         gardens.push({ x: garden.x, y: sample(garden.x, garden.z), z: garden.z, yaw: road.yaw });
       }
-      const hedge = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 4.35);
+      const hedge = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 6.55);
       if (gardenOk(hedge.x, hedge.z)) {
         hedges.push({ x: hedge.x, y: sample(hedge.x, hedge.z), z: hedge.z, yaw: road.yaw, s: 0.95 + hashString(`${hedge.x}:h`) * 0.28 });
       }
-      const wall = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 2.12);
+      const wall = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 6.35);
       if (hashString(`${road.x}:${side}:wall`) > 0.38 && gardenOk(wall.x, wall.z)) {
         walls.push({ x: wall.x, y: sample(wall.x, wall.z), z: wall.z, yaw: road.yaw });
       } else if (hashString(`${road.x}:${side}:fence`) > 0.42 && gardenOk(wall.x, wall.z)) {
         fences.push({ x: wall.x, y: sample(wall.x, wall.z), z: wall.z, yaw: road.yaw });
       }
-      const shrub = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 5.15);
+      const shrub = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 6.35);
       if (gardenOk(shrub.x, shrub.z) && hashString(`${shrub.x}:bush`) > 0.18) {
         shrubs.push({ x: shrub.x, y: sample(shrub.x, shrub.z), z: shrub.z, s: 0.78 + hashString(`${shrub.z}:s`) * 0.55 });
       }
-      const backShrub = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 6.6);
+      const backShrub = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 7.6);
       if (gardenOk(backShrub.x, backShrub.z) && hashString(`${backShrub.x}:back`) > 0.34) {
         shrubs.push({ x: backShrub.x, y: sample(backShrub.x, backShrub.z), z: backShrub.z, s: 0.9 + hashString(`${backShrub.z}:b`) * 0.5 });
       }
-      const tree = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 5.9);
+      const tree = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 6.95);
       if (gardenOk(tree.x, tree.z) && hashString(`${tree.x}:tree`) > 0.58) {
         trees.push({ x: tree.x, y: sample(tree.x, tree.z), z: tree.z, s: 0.9 + hashString(`${tree.z}:t`) * 0.45 });
       }
@@ -601,19 +651,20 @@ function densifyOrtskern(
         trees.push({ x: farTree.x, y: sample(farTree.x, farTree.z), z: farTree.z, s: 1.05 + hashString(`${farTree.z}:f`) * 0.4 });
       }
       if (hashString(`${road.x}:${road.z}:${side}:drive`) > 0.7) {
-        const drive = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 3.45);
+        const drive = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 4.95);
         if (gardenOk(drive.x, drive.z)) {
           drives.push({ x: drive.x, y: sample(drive.x, drive.z), z: drive.z, yaw: road.yaw });
         }
       }
-      const prop = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 2.05);
-      if (gardenOk(prop.x, prop.z) && hashString(`${prop.x}:bin`) > 0.78) {
+      const prop = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 4.72);
+      if (nearChurch(prop.x, prop.z) || nearChurch(road.x, road.z)) continue;
+      if (gardenOk(prop.x, prop.z) && hashString(`${prop.x}:bin`) > 0.9) {
         bins.push({ x: prop.x, y: sample(prop.x, prop.z), z: prop.z });
       }
-      if (gardenOk(prop.x, prop.z) && hashString(`${prop.z}:box`) > 0.84) {
+      if (gardenOk(prop.x, prop.z) && hashString(`${prop.z}:box`) > 0.94) {
         boxes.push({ x: prop.x, y: sample(prop.x, prop.z), z: prop.z, yaw: road.yaw });
       }
-      if (gardenOk(prop.x + 0.6, prop.z) && hashString(`${prop.x}:rack`) > 0.88) {
+      if (gardenOk(prop.x + 0.6, prop.z) && hashString(`${prop.x}:rack`) > 0.95) {
         racks.push({ x: prop.x, y: sample(prop.x, prop.z), z: prop.z, yaw: road.yaw });
       }
     }
@@ -729,6 +780,7 @@ function addManholes(
   for (let i = 0; i < samples.length; i += 7) {
     const road = samples[i]!;
     if (Math.hypot(road.x, road.z) > 140) continue;
+    if (Math.hypot(road.x - ROUNDABOUT_ISLAND.x, road.z - ROUNDABOUT_ISLAND.z) < ROUNDABOUT_OUTER_R + 1.5) continue;
     const right = { x: Math.cos(road.yaw), z: -Math.sin(road.yaw) };
     const side = i % 2 === 0 ? 1 : -1;
     const x = road.x + right.x * side * (road.half - 0.55);

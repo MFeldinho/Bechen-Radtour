@@ -229,15 +229,17 @@ h1 { margin: 0; font-size: 1.28rem; letter-spacing: 0.04em; font-weight: 700; }
   right: 18px;
   bottom: 214px;
   max-width: min(280px, 46vw);
-  color: #f4efe4;
+  color: #fffaf0;
   font-size: 1.35rem;
   font-weight: 800;
   letter-spacing: 0.04em;
   text-align: right;
-  text-shadow: 0 0 2px #000, 2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000;
+  -webkit-text-stroke: 1.4px #000;
+  paint-order: stroke fill;
+  text-shadow: 0 0 3px #000, 2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000, 0 3px 0 #000;
   opacity: 0;
-  transform: translateY(8px);
-  transition: opacity 0.25s ease, transform 0.25s ease;
+  transform: none;
+  transition: none;
   pointer-events: none;
 }
 
