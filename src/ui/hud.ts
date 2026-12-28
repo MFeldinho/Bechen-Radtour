@@ -51,6 +51,7 @@ export function createHud(root: HTMLElement): HudHandles {
       <button type="button" class="menu-toggle" data-testid="menu-toggle" aria-expanded="false">Menü</button>
       <aside class="panel" data-testid="menu-panel">
         <button type="button" data-testid="checkpoint-reset">Checkpoints zurücksetzen</button>
+        <button type="button" data-testid="btn-reset">Start / Reset</button>
         <button type="button" data-testid="mute-toggle">Ton aus</button>
         <label>
           Schnellziel
@@ -73,7 +74,6 @@ export function createHud(root: HTMLElement): HudHandles {
           <button type="button" data-testid="btn-fly">Fliegen</button>
           <button type="button" data-testid="btn-up" class="fly-only">Hoch</button>
           <button type="button" data-testid="btn-down" class="fly-only">Runter</button>
-          <button type="button" data-testid="btn-reset">Start</button>
         </div>
       </div>
       <footer class="credits">Geobasis NRW LoD2/DGM1 · OSM · Poly Haven · Three.js</footer>

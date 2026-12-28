@@ -52,8 +52,8 @@ function addDonkey(root: THREE.Group, x: number, y: number, z: number, textures:
   body.position.set(-0.04, 1.52, 0);
   body.castShadow = true;
   donkey.add(body);
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 12), bronze);
-  belly.scale.set(1.35, 0.85, 0.95);
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 12), bronze);
+  belly.scale.set(1.05, 0.62, 0.78);
   belly.position.set(-0.02, 1.42, 0);
   donkey.add(belly);
 

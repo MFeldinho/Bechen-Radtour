@@ -210,30 +210,76 @@ h1 { margin: 0; font-size: 1.35rem; }
 
 @media (max-width: 767px) {
   .touch { display: flex; }
-  .menu-toggle { display: inline-flex; }
+  .menu-toggle {
+    display: inline-flex;
+    top: 8px;
+    right: 8px;
+    padding: 6px 10px;
+    font-size: 0.82rem;
+  }
   .panel {
-    top: 118px;
-    right: 12px;
+    top: 52px;
+    right: 8px;
     left: auto;
-    width: calc(100vw - 24px);
-    max-width: calc(100vw - 24px);
-    max-height: min(46vh, 320px);
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    max-height: min(42vh, 280px);
     overflow: auto;
   }
-  .topbar { padding: 8px 10px; }
-  h1 { font-size: 1.05rem; }
-  .stats { gap: 6px; }
-  .stats div { padding: 4px 8px; font-size: 0.85rem; }
-  .compass, .arrow-hud { top: 92px; }
-  .turbo-wrap { top: 148px; }
+  .topbar {
+    padding: 6px 72px 6px 8px;
+    align-items: center;
+    gap: 6px;
+  }
+  h1 { font-size: 0.92rem; }
+  .subtitle { display: none; }
+  .stats {
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  .stats div { padding: 3px 6px; font-size: 0.72rem; }
+  .stats [data-testid=altitude],
+  .stats [data-testid=mode],
+  .stats [data-testid=combo] { display: none; }
+  .compass, .arrow-hud {
+    top: 42px;
+    width: 34px;
+    height: 34px;
+    font-size: 0.78rem;
+  }
+  .arrow-hud { left: 48px; }
+  .turbo-wrap {
+    top: 42px;
+    left: 90px;
+    width: 92px;
+    padding: 4px 6px;
+    font-size: 0.68rem;
+  }
   .minimap {
-    width: 112px;
-    height: 112px;
-    right: 10px;
-    bottom: 168px;
+    width: 72px;
+    height: 72px;
+    top: 84px;
+    right: 8px;
+    bottom: auto;
   }
   .credits { display: none; }
-  .touch { bottom: 18px; }
+  .touch {
+    bottom: 10px;
+    padding: 0 6px;
+    align-items: flex-end;
+  }
+  .stick { width: 92px; height: 92px; }
+  .knob { left: 20px; top: 20px; }
+  .touch-buttons {
+    grid-template-columns: 1fr;
+    width: 84px;
+    margin-right: 2px;
+    margin-bottom: 0;
+  }
+  .touch-buttons button {
+    padding: 8px 6px;
+    font-size: 0.82rem;
+  }
 }
 
 @media (pointer: coarse) and (min-width: 768px) {

@@ -72,7 +72,8 @@ function makeRing(checkpoint: Checkpoint, sample: (x: number, z: number) => numb
   });
   const mesh = new THREE.Mesh(new THREE.TorusGeometry(checkpoint.aerial ? 2.6 : 1.55, 0.12, 10, 28), material);
   mesh.rotation.x = Math.PI / 2;
-  mesh.position.set(checkpoint.x, ground + checkpoint.heightOffsetM, checkpoint.z);
+  const offset = checkpoint.poiId === "esel" && !checkpoint.aerial ? 4.2 : 0;
+  mesh.position.set(checkpoint.x + offset, ground + checkpoint.heightOffsetM, checkpoint.z + offset * 0.35);
   mesh.userData.checkpointId = checkpoint.id;
   return mesh;
 }

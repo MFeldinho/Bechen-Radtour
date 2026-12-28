@@ -5,8 +5,10 @@ import { pbrMaterial, type WorldTextures } from "./textures";
 
 type RoadClass = "asphalt" | "cobble" | "gravel";
 
-const ROAD_LIFT = 0.12;
-const LINE_LIFT = 0.145;
+const GRAVEL_LIFT = 0.08;
+const COBBLE_LIFT = 0.12;
+const ASPHALT_SIDE_LIFT = 0.17;
+const ASPHALT_MAIN_LIFT = 0.21;
 const CURB_DROP = 0.28;
 
 function classify(road: RoadFeature): RoadClass {
@@ -72,12 +74,17 @@ function addRibbon(
   pts: [number, number][],
   width: number,
   sample: (x: number, z: number) => number,
+  lift: number,
+  skip?: (x: number, z: number) => boolean,
 ): void {
   const line = densify(pts, 3.2);
   if (line.length < 2) return;
   for (let i = 0; i < line.length - 1; i++) {
     const a = line[i]!;
     const b = line[i + 1]!;
+    if (skip && (skip(a[0], a[1]) || skip(b[0], b[1]) || skip((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5))) {
+      continue;
+    }
     const dx = b[0] - a[0];
     const dz = b[1] - a[1];
     const len = Math.hypot(dx, dz) || 1;
@@ -87,10 +94,10 @@ function addRibbon(
     const rightA: [number, number] = [a[0] - nx, a[1] - nz];
     const leftB: [number, number] = [b[0] + nx, b[1] + nz];
     const rightB: [number, number] = [b[0] - nx, b[1] - nz];
-    const yLA = sample(leftA[0], leftA[1]) + ROAD_LIFT;
-    const yRA = sample(rightA[0], rightA[1]) + ROAD_LIFT;
-    const yLB = sample(leftB[0], leftB[1]) + ROAD_LIFT;
-    const yRB = sample(rightB[0], rightB[1]) + ROAD_LIFT;
+    const yLA = sample(leftA[0], leftA[1]) + lift;
+    const yRA = sample(rightA[0], rightA[1]) + lift;
+    const yLB = sample(leftB[0], leftB[1]) + lift;
+    const yRB = sample(rightB[0], rightB[1]) + lift;
     accum.addQuad(
       leftA[0],
       yLA,
@@ -118,6 +125,7 @@ function addEdgeLines(
   pts: [number, number][],
   width: number,
   sample: (x: number, z: number) => number,
+  lift: number,
 ): void {
   const line = densify(pts, 3.2);
   const inset = width * 0.42;
@@ -132,8 +140,8 @@ function addEdgeLines(
       const oz = (dx / len) * inset * sign;
       const px = (-dz / len) * 0.08 * sign;
       const pz = (dx / len) * 0.08 * sign;
-      const y0 = sample(a[0] + ox, a[1] + oz) + LINE_LIFT;
-      const y1 = sample(b[0] + ox, b[1] + oz) + LINE_LIFT;
+      const y0 = sample(a[0] + ox, a[1] + oz) + lift;
+      const y1 = sample(b[0] + ox, b[1] + oz) + lift;
       accum.addQuad(
         a[0] + ox + px,
         y0,
@@ -154,7 +162,12 @@ function addEdgeLines(
   }
 }
 
-function addCenterLine(accum: MeshAccum, pts: [number, number][], sample: (x: number, z: number) => number): void {
+function addCenterLine(
+  accum: MeshAccum,
+  pts: [number, number][],
+  sample: (x: number, z: number) => number,
+  lift: number,
+): void {
   const line = densify(pts, 3.2);
   for (let i = 0; i < line.length - 1; i += 2) {
     const a = line[i]!;
@@ -164,8 +177,8 @@ function addCenterLine(accum: MeshAccum, pts: [number, number][], sample: (x: nu
     const len = Math.hypot(dx, dz) || 1;
     const px = (-dz / len) * 0.07;
     const pz = (dx / len) * 0.07;
-    const y0 = sample(a[0], a[1]) + LINE_LIFT;
-    const y1 = sample(b[0], b[1]) + LINE_LIFT;
+    const y0 = sample(a[0], a[1]) + lift;
+    const y1 = sample(b[0], b[1]) + lift;
     accum.addQuad(a[0] + px, y0, a[1] + pz, a[0] - px, y0, a[1] - pz, b[0] - px, y1, b[1] - pz, b[0] + px, y1, b[1] + pz, 1, 1);
   }
 }
@@ -185,46 +198,81 @@ export function createRoads(
   sample: (x: number, z: number) => number,
   textures: WorldTextures,
 ): THREE.Group {
-  const asphalt = new MeshAccum();
+  const asphaltMain = new MeshAccum();
+  const asphaltSide = new MeshAccum();
   const cobble = new MeshAccum();
   const gravel = new MeshAccum();
   const curbs = new MeshAccum();
   const lines = new MeshAccum();
   const lined = new Set(["primary", "primary_link", "secondary", "tertiary"]);
   const centerLined = new Set(["primary", "primary_link", "secondary"]);
+  const asphaltCells = new Map<string, { x: number; z: number; r: number }[]>();
+  const cellSize = 8;
+  const cellKey = (x: number, z: number) => `${Math.floor(x / cellSize)}:${Math.floor(z / cellSize)}`;
+  for (const road of roads) {
+    if (classify(road) !== "asphalt" || road.pts.length < 2) continue;
+    const radius = roadWidth(road) * 0.62;
+    for (const point of densify(road.pts, 3.2)) {
+      const key = cellKey(point[0], point[1]);
+      const list = asphaltCells.get(key) ?? [];
+      list.push({ x: point[0], z: point[1], r: radius });
+      asphaltCells.set(key, list);
+    }
+  }
+  const overlapsAsphalt = (x: number, z: number) => {
+    const ix = Math.floor(x / cellSize);
+    const iz = Math.floor(z / cellSize);
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const list = asphaltCells.get(`${ix + dx}:${iz + dz}`);
+        if (!list) continue;
+        for (const samplePoint of list) {
+          if (Math.hypot(x - samplePoint.x, z - samplePoint.z) < samplePoint.r) return true;
+        }
+      }
+    }
+    return false;
+  };
 
   for (const road of roads) {
     if (road.pts.length < 2) continue;
     const kind = classify(road);
     const width = roadWidth(road);
-    const target = kind === "asphalt" ? asphalt : kind === "cobble" ? cobble : gravel;
-    addRibbon(target, curbs, road.pts, width, sample);
     const namedMain = (road.name ?? "").includes("Kölner") || (road.name ?? "").includes("Kreis");
+    const mainAsphalt =
+      kind === "asphalt" &&
+      (namedMain || road.type === "primary" || road.type === "primary_link" || road.type === "secondary");
+    const lift =
+      kind === "gravel" ? GRAVEL_LIFT : kind === "cobble" ? COBBLE_LIFT : mainAsphalt ? ASPHALT_MAIN_LIFT : ASPHALT_SIDE_LIFT;
+    const target = kind === "asphalt" ? (mainAsphalt ? asphaltMain : asphaltSide) : kind === "cobble" ? cobble : gravel;
+    addRibbon(target, curbs, road.pts, width, sample, lift, kind === "asphalt" ? undefined : overlapsAsphalt);
     if ((lined.has(road.type) || namedMain) && kind === "asphalt") {
-      addEdgeLines(lines, road.pts, width, sample);
+      addEdgeLines(lines, road.pts, width, sample, lift + 0.025);
     }
     if ((centerLined.has(road.type) || namedMain) && kind === "asphalt") {
-      addCenterLine(lines, road.pts, sample);
+      addCenterLine(lines, road.pts, sample, lift + 0.025);
     }
   }
 
   const root = new THREE.Group();
-  const add = (accum: MeshAccum, material: THREE.Material) => {
+  const add = (accum: MeshAccum, material: THREE.Material, renderOrder: number) => {
     if (accum.isEmpty()) return;
     const mesh = new THREE.Mesh(toGeometry(accum), material);
     mesh.receiveShadow = true;
+    mesh.renderOrder = renderOrder;
     root.add(mesh);
   };
 
   add(
-    asphalt,
-    pbrMaterial(textures.asphalt, {
-      color: 0xb7b4ae,
-      roughness: 0.86,
+    gravel,
+    pbrMaterial(textures.forest, {
+      color: 0xd2c2a4,
+      roughness: 0.94,
       polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     }),
+    1,
   );
   add(
     cobble,
@@ -235,16 +283,29 @@ export function createRoads(
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -2,
     }),
+    2,
   );
   add(
-    gravel,
-    pbrMaterial(textures.forest, {
-      color: 0xd2c2a4,
-      roughness: 0.94,
+    asphaltSide,
+    pbrMaterial(textures.asphalt, {
+      color: 0xb7b4ae,
+      roughness: 0.86,
       polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -2,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
     }),
+    3,
+  );
+  add(
+    asphaltMain,
+    pbrMaterial(textures.asphalt, {
+      color: 0xb4b1ab,
+      roughness: 0.84,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+    }),
+    4,
   );
   add(
     curbs,
@@ -255,6 +316,7 @@ export function createRoads(
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
     }),
+    1,
   );
   add(
     lines,
@@ -262,9 +324,10 @@ export function createRoads(
       color: 0xf4f1e8,
       roughness: 0.55,
       polygonOffset: true,
-      polygonOffsetFactor: -4,
-      polygonOffsetUnits: -4,
+      polygonOffsetFactor: -6,
+      polygonOffsetUnits: -6,
     }),
+    5,
   );
   return root;
 }
@@ -273,4 +336,4 @@ export function roadWidthFor(road: RoadFeature): number {
   return roadWidth(road);
 }
 
-export const ROAD_SURFACE_LIFT = ROAD_LIFT;
+export const ROAD_SURFACE_LIFT = ASPHALT_SIDE_LIFT;

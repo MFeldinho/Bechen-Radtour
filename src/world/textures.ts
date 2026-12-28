@@ -66,8 +66,8 @@ function oakLeaf(
   ctx.translate(x, y);
   ctx.rotate(rot);
   ctx.scale(scale, scale);
-  const g = 68 + hueShift * 28;
-  ctx.fillStyle = `rgba(${22 + hueShift * 16}, ${g}, ${20 + hueShift * 10}, 0.96)`;
+  const g = 96 + hueShift * 36;
+  ctx.fillStyle = `rgba(${36 + hueShift * 20}, ${g}, ${28 + hueShift * 12}, 0.96)`;
   ctx.beginPath();
   ctx.moveTo(0, -18);
   ctx.bezierCurveTo(7, -16, 11, -10, 8, -6);
@@ -100,7 +100,7 @@ function beechLeaf(
   ctx.translate(x, y);
   ctx.rotate(rot);
   ctx.scale(scale, scale * 1.15);
-  ctx.fillStyle = `rgba(${28 + hueShift * 18}, ${78 + hueShift * 26}, ${24 + hueShift * 8}, 0.95)`;
+  ctx.fillStyle = `rgba(${42 + hueShift * 22}, ${112 + hueShift * 32}, ${34 + hueShift * 10}, 0.95)`;
   ctx.beginPath();
   ctx.ellipse(0, 0, 7.5, 13, 0, 0, Math.PI * 2);
   ctx.fill();
@@ -123,6 +123,23 @@ function makeLeafTexture(kind: "leaf" | "needle" | "hedge"): THREE.CanvasTexture
     throw new Error("Canvas-Kontext fehlt.");
   }
   ctx.clearRect(0, 0, size, size);
+
+  if (kind !== "needle") {
+    for (let i = 0; i < 28; i++) {
+      const cx = 250 + hash(i, 11) * 524;
+      const cy = 230 + hash(i, 12) * 540;
+      const rx = 78 + hash(i, 13) * 96;
+      const ry = 68 + hash(i, 14) * 86;
+      const g = 108 + hash(i, 15) * 38;
+      const gradient = ctx.createRadialGradient(cx, cy, rx * 0.18, cx, cy, rx);
+      gradient.addColorStop(0, `rgba(${50 + hash(i, 16) * 18}, ${g}, ${36 + hash(i, 17) * 12}, 0.22)`);
+      gradient.addColorStop(1, "rgba(62, 104, 48, 0)");
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx, ry, hash(i, 19) * Math.PI, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 
   if (kind === "needle") {
     const clusters = 14;
@@ -153,23 +170,23 @@ function makeLeafTexture(kind: "leaf" | "needle" | "hedge"): THREE.CanvasTexture
       }
     }
   } else {
-    const clusters = kind === "hedge" ? 10 : 9;
+    const clusters = kind === "hedge" ? 16 : 18;
     for (let c = 0; c < clusters; c++) {
-      const cx = 180 + hash(c, 1.2) * 664;
-      const cy = 170 + hash(c, 2.4) * 640;
-      ctx.strokeStyle = "rgba(72, 48, 26, 0.95)";
-      ctx.lineWidth = kind === "hedge" ? 3.4 : 5.2;
+      const cx = 160 + hash(c, 1.2) * 704;
+      const cy = 150 + hash(c, 2.4) * 700;
+      ctx.strokeStyle = "rgba(72, 48, 26, 0.55)";
+      ctx.lineWidth = kind === "hedge" ? 2.6 : 3.4;
       ctx.beginPath();
       ctx.moveTo(cx, cy + 120);
       ctx.quadraticCurveTo(cx + (hash(c, 3) - 0.5) * 60, cy + 10, cx + (hash(c, 4) - 0.5) * 90, cy - 100);
       ctx.stroke();
-      const leaves = kind === "hedge" ? 68 : 88;
+      const leaves = kind === "hedge" ? 130 : 190;
       for (let i = 0; i < leaves; i++) {
         const ang = hash(c * 80 + i, 5) * Math.PI * 2;
         const rad = 6 + hash(c * 80 + i, 6) * (kind === "hedge" ? 92 : 118);
         const x = cx + Math.cos(ang) * rad * 0.95;
         const y = cy + Math.sin(ang) * rad * 0.82;
-        const scale = 1.2 + hash(i, c) * 0.75;
+        const scale = 1.55 + hash(i, c) * 0.95;
         const rot = ang + hash(i, 7) * 0.8;
         const hue = hash(i, c + 3);
         if (kind === "hedge" || i % 3 !== 0) {
@@ -181,12 +198,29 @@ function makeLeafTexture(kind: "leaf" | "needle" | "hedge"): THREE.CanvasTexture
     }
   }
 
+  const image = ctx.getImageData(0, 0, size, size);
+  const pixels = image.data;
+  for (let i = 0; i < pixels.length; i += 4) {
+    const alpha = pixels[i + 3] ?? 0;
+    if (alpha < 18) {
+      pixels[i] = 62;
+      pixels[i + 1] = 104;
+      pixels[i + 2] = 48;
+      pixels[i + 3] = 0;
+    } else if (alpha < 140) {
+      pixels[i] = Math.round(((pixels[i] ?? 62) * alpha + 62 * (255 - alpha)) / 255);
+      pixels[i + 1] = Math.round(((pixels[i + 1] ?? 104) * alpha + 104 * (255 - alpha)) / 255);
+      pixels[i + 2] = Math.round(((pixels[i + 2] ?? 48) * alpha + 48 * (255 - alpha)) / 255);
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
   texture.premultiplyAlpha = false;
-  texture.generateMipmaps = false;
-  texture.minFilter = THREE.LinearFilter;
+  texture.generateMipmaps = true;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
   return texture;

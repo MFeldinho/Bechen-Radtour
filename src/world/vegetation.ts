@@ -20,7 +20,7 @@ export interface VegetationRig {
   update: (time: number) => void;
 }
 
-const LEAF_TINTS = [0xd5e6c4, 0xc5d8b0, 0xdce8c8, 0xb7cfa4];
+const LEAF_TINTS = [0xe7f0d4, 0xd5e4bc, 0xeef4dc, 0xc9dbb0];
 
 function areaBounds(pts: [number, number][]): { minX: number; maxX: number; minZ: number; maxZ: number } {
   let minX = Infinity;
@@ -199,7 +199,7 @@ function leafMaterial(map: THREE.Texture, color: number, sway: number) {
   const material = new THREE.MeshStandardMaterial({
     map,
     color,
-    alphaTest: 0.45,
+    alphaTest: 0.5,
     alphaToCoverage: true,
     transparent: false,
     side: THREE.DoubleSide,
@@ -379,7 +379,7 @@ export function createVegetation(
 
   const leafMats = LEAF_TINTS.map((tint) => leafMaterial(textures.leaf, tint, 0.045));
   leafMats.forEach((entry) => swayUniforms.push(entry.uniforms));
-  const canopyGeo = makeLeafCards(16, 2.4, 2.4, 5.7);
+  const canopyGeo = makeLeafCards(22, 2.85, 2.2, 6.05);
   const canopies = leafMats.map((entry, index) => {
     const subset = leaves.filter((tree) => tree.tint === index);
     const mesh = new THREE.InstancedMesh(canopyGeo, entry.material, Math.max(1, subset.length));
@@ -388,7 +388,7 @@ export function createVegetation(
     mesh.customDepthMaterial = new THREE.MeshDepthMaterial({
       depthPacking: THREE.RGBADepthPacking,
       map: textures.leaf,
-      alphaTest: 0.45,
+      alphaTest: 0.5,
     });
     finishInstanced(mesh, group);
     return mesh;
@@ -400,7 +400,7 @@ export function createVegetation(
   pineTops.customDepthMaterial = new THREE.MeshDepthMaterial({
     depthPacking: THREE.RGBADepthPacking,
     map: textures.needle,
-    alphaTest: 0.45,
+    alphaTest: 0.5,
   });
 
   const hedge = leafMaterial(textures.hedge, 0xc5d8b0, 0.02);
@@ -409,7 +409,7 @@ export function createVegetation(
   bushMesh.customDepthMaterial = new THREE.MeshDepthMaterial({
     depthPacking: THREE.RGBADepthPacking,
     map: textures.hedge,
-    alphaTest: 0.45,
+    alphaTest: 0.5,
   });
 
   leaves.forEach((tree, i) => {

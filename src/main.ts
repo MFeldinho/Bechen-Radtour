@@ -125,6 +125,77 @@ async function boot(): Promise<void> {
   document.body.dataset.checkpointsReady = "1";
   hud.setStatus("Gute Fahrt durch Bechen!");
 
+  const qaMode = new URLSearchParams(window.location.search).get("qa") === "1";
+
+  const renderScene = (now: number) => {
+    bike.update(ride, now / 1000);
+    cameraRig.update(world.camera, ride, 0.016);
+    world.sky.update(ride.x, ride.height, ride.z);
+    world.vegetation.update(now / 1000);
+    pulseCheckpoints(world.checkpoints, now / 1000);
+    hud.update(ride, collected.size, score, null);
+    minimap.draw(ride);
+    world.renderer.render(world.scene, world.camera);
+  };
+
+  const applyQaMode = (mode: string) => {
+    if (mode === "kirche" || mode === "antonius") {
+      ride.x = -71.0;
+      ride.z = -4.8;
+      ride.headingDeg = headingBetween(ride.x, ride.z, -136.14, -16.08);
+      ride.mode = "ground";
+      ride.flyBlend = 0;
+      ride.height = world.sample(ride.x, ride.z) + 1.05;
+    } else if (mode === "flug" || mode === "fly") {
+      ride.x = 5;
+      ride.z = 24;
+      ride.headingDeg = 18;
+      ride.mode = "fly";
+      ride.flyBlend = 1;
+      ride.speedMps = 12;
+      ride.height = world.sample(ride.x, ride.z) + 32;
+    } else {
+      ride = createRideState(world.sample(5, 24));
+    }
+    const geo = localToLonLat(ride.x, ride.z);
+    ride.lon = geo.lon;
+    ride.lat = geo.lat;
+    ride.speedMps = mode === "flug" || mode === "fly" ? 12 : 0;
+    cameraRig.snap();
+  };
+
+  if (qaMode) {
+    world.renderer.setPixelRatio(1);
+    world.renderer.setSize(container.clientWidth, Math.max(1, container.clientHeight));
+    let painting = false;
+    const paintQa = () => {
+      if (painting) return;
+      painting = true;
+      renderScene(performance.now());
+      document.body.dataset.qaFrame = String(Number(document.body.dataset.qaFrame ?? "0") + 1);
+      painting = false;
+    };
+    const qaApi = {
+      setMode(mode: string) {
+        applyQaMode(mode);
+        document.body.dataset.qaFrame = "0";
+        window.requestAnimationFrame(paintQa);
+      },
+      renderOnce() {
+        window.requestAnimationFrame(paintQa);
+      },
+      capturePng() {
+        paintQa();
+        return world.renderer.domElement.toDataURL("image/png");
+      },
+    };
+    (window as Window & { __bechenQA?: typeof qaApi }).__bechenQA = qaApi;
+    applyQaMode("esel");
+    document.body.dataset.qaFrame = "0";
+    window.requestAnimationFrame(paintQa);
+    return;
+  }
+
   const frame = (now: number) => {
     const frameDt = Math.min(1.25, Math.max(0, (now - lastTime) / 1000));
     lastTime = now;
@@ -146,7 +217,7 @@ async function boot(): Promise<void> {
     lastCamX = ride.x;
     lastCamZ = ride.z;
     cameraRig.update(world.camera, ride, Math.min(0.08, frameDt || 0.016));
-    world.sky.update(ride.x, ride.z);
+    world.sky.update(ride.x, ride.height, ride.z);
     world.vegetation.update(now / 1000);
     pulseCheckpoints(world.checkpoints, now / 1000);
 
