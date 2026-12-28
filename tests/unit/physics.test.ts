@@ -111,11 +111,67 @@ describe("Fahrphysik", () => {
       if (state.airborne) launched = true;
     }
     expect(launched).toBe(true);
+    let landed = false;
     for (let i = 0; i < 80; i++) {
       state = stepRide(state, emptyInput(), 0.05, { groundHeight: 228, ramps: JUMP_RAMPS });
+      if (!state.airborne) {
+        landed = true;
+        break;
+      }
     }
+    expect(landed).toBe(true);
     expect(state.airborne).toBe(false);
     expect(state.height).toBeLessThan(232);
+  });
+
+  it("springt mit Bunny-Hop vom Boden und landet wieder auf der Höhe", () => {
+    let state = createRideState(228);
+    const go = emptyInput();
+    go.throttle = 1;
+    for (let i = 0; i < 24; i++) {
+      state = stepRide(state, go, 0.05, 228);
+    }
+    expect(state.speedMps).toBeGreaterThan(2);
+    const hop = emptyInput();
+    hop.hop = true;
+    hop.throttle = 1;
+    state = stepRide(state, hop, 0.05, 228);
+    expect(state.airborne).toBe(true);
+    expect(state.verticalSpeedMps).toBeGreaterThan(3);
+    expect(state.mode).toBe("ground");
+    for (let i = 0; i < 50; i++) {
+      state = stepRide(state, emptyInput(), 0.05, 228);
+    }
+    expect(state.airborne).toBe(false);
+    expect(state.height).toBeGreaterThanOrEqual(228 + 1.04);
+    expect(state.height).toBeLessThan(230.2);
+  });
+
+  it("wechselt mit toggleFly in den Flugmodus, ohne den Hop zu brauchen", () => {
+    let state = createRideState(228);
+    const input = emptyInput();
+    input.toggleFly = true;
+    state = stepRide(state, input, 0.05, 228);
+    expect(state.mode).toBe("fly");
+    expect(state.airborne).toBe(false);
+  });
+
+  it("nimmt bergab Schwung auf und rollt mit wenig Widerstand aus", () => {
+    let downhill = createRideState(228);
+    downhill.speedMps = 6;
+    const coast = emptyInput();
+    for (let i = 0; i < 20; i++) {
+      downhill = stepRide(downhill, coast, 0.05, { groundHeight: 228, slope: -0.12 });
+    }
+    expect(downhill.speedMps).toBeGreaterThan(6);
+
+    let rolling = createRideState(228);
+    rolling.speedMps = 8;
+    for (let i = 0; i < 16; i++) {
+      rolling = stepRide(rolling, coast, 0.05, 228);
+    }
+    expect(rolling.speedMps).toBeGreaterThan(6.2);
+    expect(rolling.speedMps).toBeLessThan(8);
   });
 
   it("setzt mit R auf den Start am Bechener Esel zurück", () => {

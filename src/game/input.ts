@@ -5,12 +5,14 @@ const BLOCKED_KEYS = new Set([" ", "arrowup", "arrowdown", "arrowleft", "arrowri
 export class InputController {
   private keys = new Set<string>();
   private flyLatch = false;
+  private hopLatch = false;
   private resetLatch = false;
   touchThrottle = 0;
   touchSteer = 0;
   touchTurbo = false;
   touchClimb = 0;
   touchFly = false;
+  touchHop = false;
   touchReset = false;
 
   constructor() {
@@ -52,9 +54,13 @@ export class InputController {
     input.turbo = this.keys.has("shift") || this.touchTurbo;
     input.climb = (this.keys.has("e") ? 1 : 0) + (this.keys.has("q") ? -1 : 0) + this.touchClimb;
 
-    const flyPressed = this.keys.has("f") || this.keys.has(" ") || this.touchFly;
+    const flyPressed = this.keys.has("f") || this.touchFly;
     input.toggleFly = flyPressed && !this.flyLatch;
     this.flyLatch = flyPressed;
+
+    const hopPressed = this.keys.has(" ") || this.touchHop;
+    input.hop = hopPressed && !this.hopLatch;
+    this.hopLatch = hopPressed;
 
     const resetPressed = this.keys.has("r") || this.touchReset;
     input.reset = resetPressed && !this.resetLatch;

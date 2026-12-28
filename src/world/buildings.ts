@@ -28,7 +28,7 @@ diffuseColor.rgb = mix(stone, vec3(0.12, 0.14, 0.16), slit * 0.7);`,
 
   const bay = 2.72;
   const storey = 2.82;
-  const tint = kind === "cool" ? "vec3(0.78, 0.77, 0.73)" : "vec3(0.93, 0.89, 0.80)";
+  const tint = kind === "cool" ? "vec3(0.82, 0.80, 0.74)" : "vec3(0.94, 0.86, 0.72)";
   material.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <map_fragment>",
@@ -49,18 +49,27 @@ float glass = inBand * step(0.39, fu) * step(fu, 0.61) * step(0.38, fv) * step(f
 float mullion = glass * (1.0 - step(0.01, abs(fu - 0.5)));
 float sill = step(0.35, fu) * step(fu, 0.65) * step(0.31, fv) * step(fv, 0.345) * (1.0 - skip);
 float door = (1.0 - step(0.5, storeyIndex)) * step(0.44, fu) * step(fu, 0.56) * step(0.02, fv) * step(fv, 0.62) * step(0.62, fract(bayIndex * 0.41));
+float shutter = inBand * (step(fu, 0.36) * step(0.28, fu) + step(0.64, fu) * step(fu, 0.72));
+float fach = step(0.46, fract(bayIndex * 0.37 + storeyIndex * 0.19)) * (step(0.97, fu) + step(fv, 0.04) + step(0.96, fv));
+float slate = step(0.72, fract(sin(bayIndex * 4.1 + storeyIndex * 2.7) * 19.19)) * step(0.82, fv);
 vec3 wall = mix(diffuseColor.rgb, ${tint}, 0.72);
-wall *= 1.08;
+wall *= 0.96;
 vec3 frameCol = vec3(0.34, 0.32, 0.29);
 vec3 glassCol = vec3(0.10, 0.13, 0.16);
 vec3 sillCol = mix(wall, vec3(0.62, 0.58, 0.52), 0.35);
 vec3 stoneCol = vec3(0.66, 0.61, 0.54);
 vec3 doorCol = vec3(0.36, 0.24, 0.16);
+vec3 shutterCol = vec3(0.22, 0.34, 0.24);
+vec3 timberCol = vec3(0.28, 0.20, 0.15);
+vec3 slateCol = vec3(0.28, 0.32, 0.36);
 diffuseColor.rgb = mix(wall, stoneCol, plinth * 0.28);
+diffuseColor.rgb = mix(diffuseColor.rgb, slateCol, slate * 0.35);
+diffuseColor.rgb = mix(diffuseColor.rgb, timberCol, fach * 0.55);
 diffuseColor.rgb = mix(diffuseColor.rgb, frameCol, frame * 0.55);
 diffuseColor.rgb = mix(diffuseColor.rgb, glassCol, glass * 0.9);
 diffuseColor.rgb = mix(diffuseColor.rgb, frameCol, mullion * 0.45);
 diffuseColor.rgb = mix(diffuseColor.rgb, sillCol, sill * 0.4);
+diffuseColor.rgb = mix(diffuseColor.rgb, shutterCol, shutter * 0.7);
 diffuseColor.rgb = mix(diffuseColor.rgb, doorCol, door);`,
     );
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -119,6 +128,30 @@ function cleanMaterial(color: number, roughness: number, map: THREE.Texture | nu
   });
 }
 
+function ensureFacadeUvs(mesh: THREE.Mesh): void {
+  const geo = mesh.geometry;
+  const pos = geo.getAttribute("position");
+  const nrm = geo.getAttribute("normal");
+  if (!pos) return;
+  const uvs = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const nx = nrm ? Math.abs(nrm.getX(i)) : 0;
+    const ny = nrm ? Math.abs(nrm.getY(i)) : 1;
+    const nz = nrm ? Math.abs(nrm.getZ(i)) : 0;
+    if (ny > nx && ny > nz) {
+      uvs[i * 2] = pos.getX(i);
+      uvs[i * 2 + 1] = pos.getZ(i);
+    } else if (nx > nz) {
+      uvs[i * 2] = pos.getZ(i);
+      uvs[i * 2 + 1] = pos.getY(i);
+    } else {
+      uvs[i * 2] = pos.getX(i);
+      uvs[i * 2 + 1] = pos.getY(i);
+    }
+  }
+  geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+}
+
 function paintMesh(root: THREE.Object3D, grain: THREE.Texture): void {
   root.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return;
@@ -126,16 +159,17 @@ function paintMesh(root: THREE.Object3D, grain: THREE.Texture): void {
     node.castShadow = true;
     node.receiveShadow = true;
     if (WALL_GROUPS.has(name) || name.startsWith("walls_")) {
+      ensureFacadeUvs(node);
       const civic = name === "walls_civic";
       const cool = name === "walls_plaster_cool";
       const kind: FacadeKind = civic ? "civic" : cool ? "cool" : "warm";
-      const material = cleanMaterial(civic ? 0xe8dcc8 : cool ? 0xe4e0d8 : 0xf4eee3, civic ? 0.78 : 0.86, grain);
+      const material = cleanMaterial(civic ? 0xd8cbb8 : cool ? 0xd4cfc4 : 0xe4d3b8, civic ? 0.8 : 0.86, grain);
       applyWindowLayer(material, kind);
       node.material = material;
       return;
     }
     if (name === "roofs_red") {
-      node.material = cleanMaterial(0xa34432, 0.68, null);
+      node.material = cleanMaterial(0x7d4338, 0.72, null);
       return;
     }
     if (name === "roofs_slate") {
@@ -152,7 +186,25 @@ function paintMesh(root: THREE.Object3D, grain: THREE.Texture): void {
   });
 }
 
-export async function loadLod2Buildings(): Promise<THREE.Group> {
+function liftChurchBuildings(root: THREE.Object3D, liftAt: (x: number, z: number) => number): void {
+  root.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    const pos = node.geometry.attributes.position;
+    if (!pos) return;
+    let changed = false;
+    for (let i = 0; i < pos.count; i++) {
+      const lift = liftAt(pos.getX(i), pos.getZ(i));
+      if (lift < 0.01) continue;
+      pos.setY(i, pos.getY(i) + lift);
+      changed = true;
+    }
+    if (!changed) return;
+    pos.needsUpdate = true;
+    node.geometry.computeVertexNormals();
+  });
+}
+
+export async function loadLod2Buildings(liftAt?: (x: number, z: number) => number): Promise<THREE.Group> {
   const loader = new GLTFLoader();
   const [lod2, foundations] = await Promise.all([
     loader.loadAsync(bechenAsset("bechen-lod2.glb")),
@@ -163,6 +215,10 @@ export async function loadLod2Buildings(): Promise<THREE.Group> {
   const grain = grainMap();
   paintMesh(lod2.scene, grain);
   paintMesh(foundations.scene, grain);
+  if (liftAt) {
+    liftChurchBuildings(lod2.scene, liftAt);
+    liftChurchBuildings(foundations.scene, liftAt);
+  }
   root.add(lod2.scene, foundations.scene);
   return root;
 }

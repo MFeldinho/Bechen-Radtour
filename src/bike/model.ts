@@ -147,7 +147,7 @@ export function createBike(): BikeRig {
   root.add(lean);
 
   const frameMat = new THREE.MeshStandardMaterial({
-    color: 0xb4232c,
+    color: 0x8e2a30,
     metalness: 0.58,
     roughness: 0.26,
     envMapIntensity: 1.1,
@@ -156,11 +156,12 @@ export function createBike(): BikeRig {
   const alu = new THREE.MeshStandardMaterial({ color: 0xc5ccd3, metalness: 0.86, roughness: 0.24, envMapIntensity: 1.2 });
   const chrome = new THREE.MeshStandardMaterial({ color: 0xe8edf1, metalness: 0.96, roughness: 0.14, envMapIntensity: 1.3 });
   const rubber = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.92, metalness: 0.02 });
-  const jersey = new THREE.MeshStandardMaterial({ color: 0x1d63c4, roughness: 0.52 });
+  const jersey = new THREE.MeshStandardMaterial({ color: 0x2a6cb0, roughness: 0.52 });
   const shorts = new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.62 });
   const skin = new THREE.MeshStandardMaterial({ color: 0xd7a07c, roughness: 0.62 });
   const helmetMat = new THREE.MeshStandardMaterial({ color: 0x2c3138, roughness: 0.32, metalness: 0.18, envMapIntensity: 0.95 });
-  const packMat = new THREE.MeshStandardMaterial({ color: 0x1c2418, roughness: 0.74 });
+  const packMat = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.7 });
+  const collarMat = new THREE.MeshStandardMaterial({ color: 0x1d4f86, roughness: 0.5 });
   const glove = new THREE.MeshStandardMaterial({ color: 0x17191d, roughness: 0.55 });
   const shoe = new THREE.MeshStandardMaterial({ color: 0x22262c, roughness: 0.48 });
   const wingMat = new THREE.MeshStandardMaterial({
@@ -231,7 +232,12 @@ export function createBike(): BikeRig {
   saddle.rotation.x = Math.PI / 2;
   saddle.scale.set(1.2, 1, 0.52);
   saddle.position.set(0, 1.0, 0.2);
-  lean.add(post, saddle);
+  const tailLight = new THREE.Mesh(
+    new THREE.BoxGeometry(0.05, 0.03, 0.025),
+    new THREE.MeshStandardMaterial({ color: 0xb11616, emissive: 0x6a0808, emissiveIntensity: 0.55, roughness: 0.35 }),
+  );
+  tailLight.position.set(0, 0.93, 0.34);
+  lean.add(post, saddle, tailLight);
 
   const chainring = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.008, 8, 22), chrome);
   chainring.rotation.y = Math.PI / 2;
@@ -289,21 +295,36 @@ export function createBike(): BikeRig {
     new THREE.BoxGeometry(0.16, 0.012, 0.1),
     new THREE.MeshStandardMaterial({ color: 0x8a9098, metalness: 0.35, roughness: 0.28 }),
   );
-  visor.rotation.x = 0.22;
-  rider.add(hips, torso, shoulders, shoulderCapL, shoulderCapR, pack, strapL, strapR, neck, head, helmet, visor);
+  visor.rotation.x = 0.28;
+  visor.scale.set(1.15, 1, 1.2);
+  const glasses = new THREE.Mesh(
+    new THREE.BoxGeometry(0.16, 0.04, 0.045),
+    new THREE.MeshStandardMaterial({ color: 0x12181c, metalness: 0.55, roughness: 0.12 }),
+  );
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.018, 8, 14), collarMat);
+  collar.rotation.x = Math.PI / 2;
+  const zipper = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.3, 0.014), darkMat);
+  const ventL = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.012, 0.07), darkMat);
+  const ventR = ventL.clone();
+  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.012), packMat);
+  rider.add(hips, torso, shoulders, shoulderCapL, shoulderCapR, pack, strapL, strapR, neck, head, helmet, visor, glasses, collar, zipper, ventL, ventR, chest);
   rider.traverse((node) => {
     if (node instanceof THREE.Mesh) node.castShadow = true;
   });
 
-  const thighLen = 0.4;
-  const shinLen = 0.4;
+  const thighLen = 0.38;
+  const shinLen = 0.36;
   const upperArmLen = 0.28;
   const lowerArmLen = 0.26;
-  const thighL = limbMesh(0.07, thighLen, shorts);
-  const thighR = limbMesh(0.07, thighLen, shorts);
-  const shinL = limbMesh(0.05, shinLen, skin);
-  const shinR = limbMesh(0.05, shinLen, skin);
-  const shoeL = new THREE.Mesh(new THREE.CapsuleGeometry(0.034, 0.13, 4, 8), shoe);
+  const thighL = limbMesh(0.058, thighLen, shorts);
+  const thighR = limbMesh(0.058, thighLen, shorts);
+  const shinL = limbMesh(0.038, shinLen, skin);
+  const shinR = limbMesh(0.038, shinLen, skin);
+  const kneeL = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), shorts);
+  const kneeR = kneeL.clone();
+  const cuffL = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.044, 0.12, 10), shorts);
+  const cuffR = cuffL.clone();
+  const shoeL = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.14, 4, 8), shoe);
   shoeL.rotation.x = Math.PI / 2;
   const shoeR = shoeL.clone();
   const upperL = limbMesh(0.052, upperArmLen, jersey);
@@ -313,7 +334,7 @@ export function createBike(): BikeRig {
   const handL = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.055, 4, 8), glove);
   handL.rotation.z = Math.PI / 2;
   const handR = handL.clone();
-  rider.add(thighL, thighR, shinL, shinR, shoeL, shoeR, upperL, upperR, lowerL, lowerR, handL, handR);
+  rider.add(thighL, thighR, shinL, shinR, kneeL, kneeR, cuffL, cuffR, shoeL, shoeR, upperL, upperR, lowerL, lowerR, handL, handR);
 
   const wingL = createWing(wingMat, wingAccent, -1);
   const wingR = createWing(wingMat, wingAccent, 1);
@@ -358,11 +379,14 @@ export function createBike(): BikeRig {
       (front.userData.spinner as THREE.Group).rotation.z = state.wheelAngle;
       crank.rotation.x = state.crankAngle;
 
-      const hipY = 1.03;
-      const hipZ = 0.16;
-      const torsoPitch = -Math.atan2(0.21, 0.32);
-      hips.position.set(0, hipY, hipZ);
-      torso.position.set(0, hipY + 0.02, hipZ - 0.01);
+      const sprint = state.sprintBlend;
+      const hop = state.hopBlend;
+      const sway = sprint * Math.sin(state.crankAngle * 2) * 0.045;
+      const hipY = 1.03 + sprint * 0.14 + hop * 0.12;
+      const hipZ = 0.16 - sprint * 0.07 - hop * 0.03;
+      const torsoPitch = -Math.atan2(0.21, 0.32) - sprint * 0.2 - hop * 0.12 + state.leanDeg * 0.004;
+      hips.position.set(sway, hipY, hipZ);
+      torso.position.set(sway * 0.6, hipY + 0.02, hipZ - 0.01);
       torso.rotation.x = torsoPitch;
       shoulders.position.set(0, hipY + 0.34, hipZ - 0.22);
       shoulders.rotation.x = 0;
@@ -379,19 +403,31 @@ export function createBike(): BikeRig {
       head.position.set(0, hipY + 0.52, hipZ - 0.36);
       helmet.position.set(0, hipY + 0.56, hipZ - 0.35);
       visor.position.set(0, hipY + 0.5, hipZ - 0.48);
+      glasses.position.set(0, hipY + 0.53, hipZ - 0.44);
+      collar.position.set(0, hipY + 0.4, hipZ - 0.26);
+      zipper.position.set(0, hipY + 0.22, hipZ - 0.12);
+      zipper.rotation.x = torsoPitch;
+      ventL.position.set(-0.045, hipY + 0.62, hipZ - 0.32);
+      ventR.position.set(0.045, hipY + 0.62, hipZ - 0.32);
+      chest.position.set(0, hipY + 0.28, hipZ - 0.02);
+      chest.rotation.x = torsoPitch;
 
       pedalL.getWorldPosition(pedalPosL);
       pedalR.getWorldPosition(pedalPosR);
       lean.worldToLocal(pedalPosL);
       lean.worldToLocal(pedalPosR);
-      hipL.set(-0.09, hipY - 0.02, hipZ);
-      hipR.set(0.09, hipY - 0.02, hipZ);
+      hipL.set(-0.09 + sway, hipY - 0.02, hipZ);
+      hipR.set(0.09 + sway, hipY - 0.02, hipZ);
       const leftLeg = solveTwoBone(hipL, pedalPosL, thighLen, shinLen, new THREE.Vector3(-0.12, hipY - 0.2, hipZ - 0.25));
       const rightLeg = solveTwoBone(hipR, pedalPosR, thighLen, shinLen, new THREE.Vector3(0.12, hipY - 0.2, hipZ - 0.25));
       placeLimb(thighL, hipL, leftLeg.knee);
       placeLimb(shinL, leftLeg.knee, leftLeg.ankle);
+      kneeL.position.copy(leftLeg.knee);
+      cuffL.position.copy(leftLeg.knee).lerp(leftLeg.ankle, 0.28);
       placeLimb(thighR, hipR, rightLeg.knee);
       placeLimb(shinR, rightLeg.knee, rightLeg.ankle);
+      kneeR.position.copy(rightLeg.knee);
+      cuffR.position.copy(rightLeg.knee).lerp(rightLeg.ankle, 0.28);
       shoeL.position.copy(leftLeg.ankle);
       shoeR.position.copy(rightLeg.ankle);
 
@@ -413,7 +449,7 @@ export function createBike(): BikeRig {
       wingL.visible = fly > 0.05;
       wingR.visible = fly > 0.05;
       const mat = particles.material as THREE.PointsMaterial;
-      mat.opacity = fly * 0.42 + (state.turbo ? 0.22 : 0);
+      mat.opacity = fly * 0.16 + (state.turbo ? 0.12 : 0);
       const attr = particleGeo.getAttribute("position") as THREE.BufferAttribute;
       for (let i = 0; i < particleCount; i++) {
         const drift = (time * 8 + i) % 6;

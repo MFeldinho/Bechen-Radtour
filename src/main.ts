@@ -4,6 +4,7 @@ import { ChaseCamera } from "./camera/chase";
 import { GameAudio } from "./game/audio";
 import { CHECKPOINTS, collectNearby, headingToCheckpoint, nextOpenCheckpoint } from "./game/checkpoints";
 import { headingBetween, localToLonLat, lonLatToLocal } from "./game/coords";
+import { districtName } from "./game/districts";
 import type { BuildingFeature, RoadFeature } from "./game/worldData";
 import { pointInPolygon } from "./world/geom";
 import { InputController } from "./game/input";
@@ -22,7 +23,9 @@ import {
 } from "./game/storage";
 import { createHud } from "./ui/hud";
 import { Minimap } from "./ui/minimap";
+import { createStartScreen } from "./ui/startScreen";
 import { markCheckpointCollected, pulseCheckpoints, resetCheckpointMarkers } from "./world/props";
+import { collectRoadSamples, nearestRoad } from "./world/roadside";
 import { buildWorld } from "./world/scene";
 
 const app = document.querySelector<HTMLDivElement>("#app");
@@ -32,11 +35,15 @@ if (!app) {
 
 app.innerHTML = `<div id="scene" data-testid="scene"></div><div id="hudRoot"></div>`;
 
+const qaMode = new URLSearchParams(window.location.search).get("qa") === "1";
+const audio = new GameAudio();
+audio.setMuted(loadMuted());
+const startScreen = createStartScreen(app, () => audio.unlock());
+if (qaMode) startScreen.hideImmediate();
+
 const hud = createHud(document.querySelector("#hudRoot") as HTMLElement);
 const input = new InputController();
 const cameraRig = new ChaseCamera();
-const audio = new GameAudio();
-audio.setMuted(loadMuted());
 
 let ride: RideState = createRideState();
 let collected = loadCollected();
@@ -62,6 +69,7 @@ async function boot(): Promise<void> {
   }
   const minimap = new Minimap(hud.minimapCanvas, data.roads);
   minimap.setCollected(collected);
+  const roadSamples = collectRoadSamples(data.roads, 480);
 
   const groundNow = () => world.sample(ride.x, ride.z);
   ride = createRideState(groundNow());
@@ -70,10 +78,12 @@ async function boot(): Promise<void> {
     onTeleport: (poi: Poi) => {
       const local = lonLatToLocal(poi.lon, poi.lat);
       if (poi.id === "antonius") {
-        ride.x = -38.2;
-        ride.z = -16.0;
-        ride.headingDeg = headingBetween(ride.x, ride.z, -136.14, -16.08);
+        ride.x = -80;
+        ride.z = -0.4;
+        ride.headingDeg = headingBetween(ride.x, ride.z, -126, -14);
+        cameraRig.lookLift = 2.6;
       } else {
+        cameraRig.lookLift = 0;
         const snapped = scenicRoadPoint(data.roads, data.buildings, local.x, local.z, poi.id);
         ride.x = snapped.x;
         ride.z = snapped.z;
@@ -108,6 +118,12 @@ async function boot(): Promise<void> {
         input.touchFly = false;
       }, 80);
     },
+    onHop: () => {
+      input.touchHop = true;
+      window.setTimeout(() => {
+        input.touchHop = false;
+      }, 80);
+    },
     onClimb: (value) => {
       input.touchClimb = value;
     },
@@ -125,28 +141,34 @@ async function boot(): Promise<void> {
   document.body.dataset.checkpointsReady = "1";
   hud.setStatus("Gute Fahrt durch Bechen!");
 
-  const qaMode = new URLSearchParams(window.location.search).get("qa") === "1";
+  startScreen.setReady(true);
 
   const renderScene = (now: number) => {
     bike.update(ride, now / 1000);
-    cameraRig.update(world.camera, ride, 0.016);
+    world.traffic.update(now / 1000, 0.016, ride.x, ride.z);
+    cameraRig.update(world.camera, ride, 0.016, world.sample);
     world.sky.update(ride.x, ride.height, ride.z);
     world.vegetation.update(now / 1000);
     pulseCheckpoints(world.checkpoints, now / 1000);
     hud.update(ride, collected.size, score, null);
+    const near = nearestRoad(roadSamples, ride.x, ride.z);
+    hud.setDistrict(districtName(ride.x, ride.z, near?.sample.name ?? ""));
     minimap.draw(ride);
     world.renderer.render(world.scene, world.camera);
   };
 
   const applyQaMode = (mode: string) => {
+    cameraRig.close = mode === "nah";
     if (mode === "kirche" || mode === "antonius") {
-      ride.x = -38.2;
-      ride.z = -16.0;
-      ride.headingDeg = headingBetween(ride.x, ride.z, -136.14, -16.08);
+      ride.x = -80;
+      ride.z = -0.4;
+      ride.headingDeg = headingBetween(ride.x, ride.z, -126, -14);
+      cameraRig.lookLift = 2.6;
       ride.mode = "ground";
       ride.flyBlend = 0;
       ride.height = world.sample(ride.x, ride.z) + 1.05;
     } else if (mode === "flug" || mode === "fly") {
+      cameraRig.lookLift = 0;
       ride.x = 5;
       ride.z = 24;
       ride.headingDeg = 18;
@@ -154,7 +176,16 @@ async function boot(): Promise<void> {
       ride.flyBlend = 1;
       ride.speedMps = 12;
       ride.height = world.sample(ride.x, ride.z) + 32;
+    } else if (mode === "nah") {
+      cameraRig.lookLift = 0.15;
+      ride.x = 8.4;
+      ride.z = 27.6;
+      ride.headingDeg = headingBetween(ride.x, ride.z, 5, 18);
+      ride.mode = "ground";
+      ride.flyBlend = 0;
+      ride.height = world.sample(ride.x, ride.z) + 1.05;
     } else {
+      cameraRig.lookLift = 0;
       ride = createRideState(world.sample(5, 24));
     }
     const geo = localToLonLat(ride.x, ride.z);
@@ -196,27 +227,36 @@ async function boot(): Promise<void> {
     return;
   }
 
+  await startScreen.waitUntilStarted();
+
   const frame = (now: number) => {
     const frameDt = Math.min(1.25, Math.max(0, (now - lastTime) / 1000));
     lastTime = now;
     let remaining = frameDt;
     const controls = input.sample();
     const groundHeight = groundNow();
+    const dirX = Math.sin((ride.headingDeg * Math.PI) / 180);
+    const dirZ = -Math.cos((ride.headingDeg * Math.PI) / 180);
+    const ahead = world.sample(ride.x + dirX * 4, ride.z + dirZ * 4);
+    const slope = (ahead - groundHeight) / 4;
     while (remaining > 0) {
       const step = Math.min(0.05, remaining);
-      ride = stepRide(ride, controls, step, { groundHeight, ramps: undefined });
+      ride = stepRide(ride, controls, step, { groundHeight, slope, ramps: undefined });
+      ride = world.traffic.bumpPlayer(ride);
       remaining -= step;
       controls.toggleFly = false;
+      controls.hop = false;
       controls.reset = false;
     }
 
     bike.update(ride, now / 1000);
+    world.traffic.update(now / 1000, frameDt || 0.016, ride.x, ride.z);
     if (Math.hypot(ride.x - lastCamX, ride.z - lastCamZ) > 18) {
       cameraRig.snap();
     }
     lastCamX = ride.x;
     lastCamZ = ride.z;
-    cameraRig.update(world.camera, ride, Math.min(0.08, frameDt || 0.016));
+    cameraRig.update(world.camera, ride, Math.min(0.08, frameDt || 0.016), world.sample);
     world.sky.update(ride.x, ride.height, ride.z);
     world.vegetation.update(now / 1000);
     pulseCheckpoints(world.checkpoints, now / 1000);
@@ -225,6 +265,8 @@ async function boot(): Promise<void> {
     const arrowDeg = next ? headingToCheckpoint(ride.lon, ride.lat, next) : null;
     score = decayCombo(score, now);
     hud.update(ride, collected.size, score, arrowDeg);
+    const nearRoad = nearestRoad(roadSamples, ride.x, ride.z);
+    hud.setDistrict(districtName(ride.x, ride.z, nearRoad?.sample.name ?? ""));
     minimap.draw(ride);
 
     if (ride.turbo && !lastTurbo) audio.playBoost();

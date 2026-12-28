@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { RoadFeature } from "../game/worldData";
 import { MeshAccum } from "./geom";
+import { ROUNDABOUT_INNER_R, ROUNDABOUT_ISLAND, ROUNDABOUT_OUTER_R } from "./landmarks";
 import { pbrMaterial, type WorldTextures } from "./textures";
 
 type RoadClass = "asphalt" | "cobble" | "gravel";
@@ -120,6 +121,218 @@ function addRibbon(
   }
 }
 
+const ROUNDABOUT_CLEAR_M = ROUNDABOUT_OUTER_R + 2.4;
+
+function inRoundaboutMouth(x: number, z: number): boolean {
+  return Math.hypot(x - ROUNDABOUT_ISLAND.x, z - ROUNDABOUT_ISLAND.z) < ROUNDABOUT_CLEAR_M;
+}
+
+function distToRoundabout(x: number, z: number): number {
+  return Math.hypot(x - ROUNDABOUT_ISLAND.x, z - ROUNDABOUT_ISLAND.z);
+}
+
+export function splitOutsideRoundabout(pts: [number, number][], radius = ROUNDABOUT_OUTER_R + 0.02): [number, number][][] {
+  if (pts.length < 2) return [];
+  const pieces: [number, number][][] = [];
+  let current: [number, number][] = [];
+  const push = (p: [number, number]) => {
+    const last = current[current.length - 1];
+    if (last && Math.hypot(last[0] - p[0], last[1] - p[1]) < 0.04) return;
+    current.push(p);
+  };
+  const flush = () => {
+    if (current.length >= 2) pieces.push(current);
+    current = [];
+  };
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i]!;
+    const inside = distToRoundabout(p[0], p[1]) < radius;
+    if (!inside) {
+      if (i > 0) {
+        const prev = pts[i - 1]!;
+        if (distToRoundabout(prev[0], prev[1]) < radius) {
+          push(intersectRing(prev, p, radius));
+        }
+      }
+      push(p);
+    } else if (i > 0) {
+      const prev = pts[i - 1]!;
+      if (distToRoundabout(prev[0], prev[1]) >= radius) {
+        push(intersectRing(prev, p, radius));
+        flush();
+      }
+    }
+  }
+  flush();
+  return pieces;
+}
+
+function intersectRing(a: [number, number], b: [number, number], radius: number): [number, number] {
+  const ax = a[0] - ROUNDABOUT_ISLAND.x;
+  const az = a[1] - ROUNDABOUT_ISLAND.z;
+  const bx = b[0] - ROUNDABOUT_ISLAND.x;
+  const bz = b[1] - ROUNDABOUT_ISLAND.z;
+  const dx = bx - ax;
+  const dz = bz - az;
+  const A = dx * dx + dz * dz;
+  const B = 2 * (ax * dx + az * dz);
+  const C = ax * ax + az * az - radius * radius;
+  const disc = Math.max(0, B * B - 4 * A * C);
+  const sqrt = Math.sqrt(disc);
+  const t1 = A < 1e-8 ? 0 : (-B - sqrt) / (2 * A);
+  const t2 = A < 1e-8 ? 0 : (-B + sqrt) / (2 * A);
+  const t = t1 >= 0 && t1 <= 1 ? t1 : t2 >= 0 && t2 <= 1 ? t2 : Math.max(0, Math.min(1, t1));
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+}
+
+function addRoundaboutRing(
+  asphalt: MeshAccum,
+  curbs: MeshAccum,
+  sample: (x: number, z: number) => number,
+  lift: number,
+): void {
+  const segments = 72;
+  for (let i = 0; i < segments; i++) {
+    const a0 = (i / segments) * Math.PI * 2;
+    const a1 = ((i + 1) / segments) * Math.PI * 2;
+    const innerA: [number, number] = [
+      ROUNDABOUT_ISLAND.x + Math.cos(a0) * ROUNDABOUT_INNER_R,
+      ROUNDABOUT_ISLAND.z + Math.sin(a0) * ROUNDABOUT_INNER_R,
+    ];
+    const innerB: [number, number] = [
+      ROUNDABOUT_ISLAND.x + Math.cos(a1) * ROUNDABOUT_INNER_R,
+      ROUNDABOUT_ISLAND.z + Math.sin(a1) * ROUNDABOUT_INNER_R,
+    ];
+    const outerA: [number, number] = [
+      ROUNDABOUT_ISLAND.x + Math.cos(a0) * ROUNDABOUT_OUTER_R,
+      ROUNDABOUT_ISLAND.z + Math.sin(a0) * ROUNDABOUT_OUTER_R,
+    ];
+    const outerB: [number, number] = [
+      ROUNDABOUT_ISLAND.x + Math.cos(a1) * ROUNDABOUT_OUTER_R,
+      ROUNDABOUT_ISLAND.z + Math.sin(a1) * ROUNDABOUT_OUTER_R,
+    ];
+    const yIA = sample(innerA[0], innerA[1]) + lift;
+    const yIB = sample(innerB[0], innerB[1]) + lift;
+    const yOA = sample(outerA[0], outerA[1]) + lift;
+    const yOB = sample(outerB[0], outerB[1]) + lift;
+    asphalt.addQuad(
+      innerA[0],
+      yIA,
+      innerA[1],
+      outerA[0],
+      yOA,
+      outerA[1],
+      outerB[0],
+      yOB,
+      outerB[1],
+      innerB[0],
+      yIB,
+      innerB[1],
+      1.4,
+      1.1,
+    );
+    const drop = (x: number, z: number) => sample(x, z) - CURB_DROP;
+    curbs.addQuad(
+      innerA[0],
+      yIA,
+      innerA[1],
+      innerB[0],
+      yIB,
+      innerB[1],
+      innerB[0],
+      drop(innerB[0], innerB[1]),
+      innerB[1],
+      innerA[0],
+      drop(innerA[0], innerA[1]),
+      innerA[1],
+      1,
+      1,
+    );
+  }
+}
+
+function addParkingBay(
+  parks: MeshAccum,
+  pts: [number, number][],
+  width: number,
+  sample: (x: number, z: number) => number,
+  lift: number,
+): void {
+  const line = densify(pts, 3.2);
+  const inner = width * 0.5 + 1.78;
+  const outer = inner + 2.28;
+  const parkLift = lift + 0.045;
+  for (const sign of [-1, 1]) {
+    for (let i = 0; i < line.length - 1; i++) {
+      const a = line[i]!;
+      const b = line[i + 1]!;
+      if (inRoundaboutMouth((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5)) continue;
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      const len = Math.hypot(dx, dz) || 1;
+      const nx = (-dz / len) * sign;
+      const nz = (dx / len) * sign;
+      const iA: [number, number] = [a[0] + nx * inner, a[1] + nz * inner];
+      const oA: [number, number] = [a[0] + nx * outer, a[1] + nz * outer];
+      const iB: [number, number] = [b[0] + nx * inner, b[1] + nz * inner];
+      const oB: [number, number] = [b[0] + nx * outer, b[1] + nz * outer];
+      parks.addQuad(
+        iA[0],
+        sample(iA[0], iA[1]) + parkLift,
+        iA[1],
+        oA[0],
+        sample(oA[0], oA[1]) + parkLift,
+        oA[1],
+        oB[0],
+        sample(oB[0], oB[1]) + parkLift,
+        oB[1],
+        iB[0],
+        sample(iB[0], iB[1]) + parkLift,
+        iB[1],
+        1,
+        1,
+      );
+    }
+  }
+}
+
+function addSidewalk(
+  walks: MeshAccum,
+  curbs: MeshAccum,
+  pts: [number, number][],
+  width: number,
+  sample: (x: number, z: number) => number,
+  lift: number,
+): void {
+  const line = densify(pts, 3.2);
+  const inner = width * 0.5 + 0.08;
+  const outer = inner + 1.55;
+  const walkLift = lift + 0.13;
+  for (const sign of [-1, 1]) {
+    for (let i = 0; i < line.length - 1; i++) {
+      const a = line[i]!;
+      const b = line[i + 1]!;
+      if (inRoundaboutMouth((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5)) continue;
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      const len = Math.hypot(dx, dz) || 1;
+      const nx = (-dz / len) * sign;
+      const nz = (dx / len) * sign;
+      const iA: [number, number] = [a[0] + nx * inner, a[1] + nz * inner];
+      const oA: [number, number] = [a[0] + nx * outer, a[1] + nz * outer];
+      const iB: [number, number] = [b[0] + nx * inner, b[1] + nz * inner];
+      const oB: [number, number] = [b[0] + nx * outer, b[1] + nz * outer];
+      const yIA = sample(iA[0], iA[1]) + walkLift;
+      const yOA = sample(oA[0], oA[1]) + walkLift;
+      const yIB = sample(iB[0], iB[1]) + walkLift;
+      const yOB = sample(oB[0], oB[1]) + walkLift;
+      walks.addQuad(iA[0], yIA, iA[1], oA[0], yOA, oA[1], oB[0], yOB, oB[1], iB[0], yIB, iB[1], 1, 1);
+      const roadY = sample(iA[0], iA[1]) + lift;
+      curbs.addQuad(iA[0], yIA, iA[1], iB[0], yIB, iB[1], iB[0], roadY, iB[1], iA[0], roadY, iA[1], 1, 1);
+    }
+  }
+}
+
 function addEdgeLines(
   accum: MeshAccum,
   pts: [number, number][],
@@ -133,6 +346,7 @@ function addEdgeLines(
     for (let i = 0; i < line.length - 1; i++) {
       const a = line[i]!;
       const b = line[i + 1]!;
+      if (inRoundaboutMouth(a[0], a[1]) || inRoundaboutMouth(b[0], b[1])) continue;
       const dx = b[0] - a[0];
       const dz = b[1] - a[1];
       const len = Math.hypot(dx, dz) || 1;
@@ -211,6 +425,7 @@ function addCenterLine(
   for (let i = 0; i < line.length - 1; i += 2) {
     const a = line[i]!;
     const b = line[Math.min(line.length - 1, i + 1)]!;
+    if (inRoundaboutMouth(a[0], a[1]) || inRoundaboutMouth(b[0], b[1])) continue;
     const dx = b[0] - a[0];
     const dz = b[1] - a[1];
     const len = Math.hypot(dx, dz);
@@ -239,10 +454,13 @@ export function createRoads(
   textures: WorldTextures,
 ): THREE.Group {
   const asphaltMain = new MeshAccum();
+  const asphaltRing = new MeshAccum();
   const asphaltSide = new MeshAccum();
   const cobble = new MeshAccum();
   const gravel = new MeshAccum();
   const curbs = new MeshAccum();
+  const walks = new MeshAccum();
+  const parks = new MeshAccum();
   const lines = new MeshAccum();
   const lined = new Set(["primary", "primary_link", "secondary", "tertiary"]);
   const centerLined = new Set(["primary", "primary_link", "secondary"]);
@@ -285,15 +503,33 @@ export function createRoads(
     const lift =
       kind === "gravel" ? GRAVEL_LIFT : kind === "cobble" ? COBBLE_LIFT : mainAsphalt ? ASPHALT_MAIN_LIFT : ASPHALT_SIDE_LIFT;
     const target = kind === "asphalt" ? (mainAsphalt ? asphaltMain : asphaltSide) : kind === "cobble" ? cobble : gravel;
-    addRibbon(target, curbs, road.pts, width, sample, lift, kind === "asphalt" ? undefined : overlapsAsphalt);
     const roundabout = isRoundaboutArc(road);
-    if (!roundabout && (lined.has(road.type) || namedMain) && kind === "asphalt") {
-      addEdgeLines(lines, road.pts, width, sample, lift + 0.025);
+    if (roundabout) continue;
+    const pieces =
+      kind === "asphalt" ? splitOutsideRoundabout(road.pts) : [road.pts];
+    for (const piece of pieces) {
+      addRibbon(target, curbs, piece, width, sample, lift, kind === "asphalt" ? undefined : overlapsAsphalt);
+    }
+    const villageCore = road.pts.some((p) => Math.abs(p[0]) < 240 && Math.abs(p[1]) < 240);
+    if (
+      kind === "asphalt" &&
+      villageCore &&
+      (namedMain || road.type === "primary" || road.type === "secondary" || road.type === "tertiary")
+    ) {
+      for (const piece of pieces) addSidewalk(walks, curbs, piece, width, sample, lift);
+      if (namedMain || road.type === "primary" || road.type === "secondary") {
+        for (const piece of pieces) addParkingBay(parks, piece, width, sample, lift);
+      }
+    }
+    if ((lined.has(road.type) || namedMain) && kind === "asphalt") {
+      for (const piece of pieces) addEdgeLines(lines, piece, width, sample, lift + 0.025);
     }
     if ((centerLined.has(road.type) || namedMain) && kind === "asphalt" && !skipDashedCenter(road)) {
-      addCenterLine(lines, road.pts, sample, lift + 0.025);
+      for (const piece of pieces) addCenterLine(lines, piece, sample, lift + 0.025);
     }
   }
+
+  addRoundaboutRing(asphaltRing, curbs, sample, ASPHALT_MAIN_LIFT + 0.028);
 
   const root = new THREE.Group();
   const add = (accum: MeshAccum, material: THREE.Material, renderOrder: number) => {
@@ -329,8 +565,12 @@ export function createRoads(
   add(
     asphaltSide,
     pbrMaterial(textures.asphalt, {
-      color: 0xb7b4ae,
-      roughness: 0.86,
+      color: 0x4a4744,
+      roughness: 1,
+      metalness: 0.0,
+      envMapIntensity: 0,
+      normalMap: null,
+      roughnessMap: null,
       polygonOffset: true,
       polygonOffsetFactor: -3,
       polygonOffsetUnits: -3,
@@ -340,13 +580,54 @@ export function createRoads(
   add(
     asphaltMain,
     pbrMaterial(textures.asphalt, {
-      color: 0xb4b1ab,
-      roughness: 0.84,
+      color: 0x454240,
+      roughness: 1,
+      metalness: 0.0,
+      envMapIntensity: 0,
+      normalMap: null,
+      roughnessMap: null,
       polygonOffset: true,
-      polygonOffsetFactor: -4,
-      polygonOffsetUnits: -4,
+      polygonOffsetFactor: -5,
+      polygonOffsetUnits: -5,
     }),
     4,
+  );
+  add(
+    asphaltRing,
+    new THREE.MeshStandardMaterial({
+      color: 0x3c3a38,
+      roughness: 1,
+      metalness: 0,
+      envMapIntensity: 0,
+      polygonOffset: true,
+      polygonOffsetFactor: -6,
+      polygonOffsetUnits: -6,
+    }),
+    5,
+  );
+  add(
+    walks,
+    new THREE.MeshStandardMaterial({
+      color: 0xb0aaa0,
+      roughness: 0.88,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
+    2,
+  );
+  add(
+    parks,
+    new THREE.MeshStandardMaterial({
+      color: 0x4a4743,
+      roughness: 1,
+      metalness: 0,
+      envMapIntensity: 0,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    }),
+    3,
   );
   add(
     curbs,
@@ -362,7 +643,7 @@ export function createRoads(
   add(
     lines,
     new THREE.MeshStandardMaterial({
-      color: 0xf4f1e8,
+      color: 0xe4dfd4,
       roughness: 0.55,
       polygonOffset: true,
       polygonOffsetFactor: -6,

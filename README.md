@@ -1,6 +1,6 @@
-# Bechen Radtour
+# GTA: Bechen
 
-Realistisch-natürliches 3D-Mountainbike-Spiel durch **Bechen (51515 Kürten, Bergisches Land)**. Die Welt umfasst den echten **4-km-Durchmesser rund um den Bechener Esel** (`51.040517, 7.209935`). Die App läuft komplett im Browser, ohne laufende Serverkosten und ohne externe Karten- oder GIS-Server. Hosting ist für GitHub Pages unter [https://mfeldinho.github.io/Bechen-Radtour/](https://mfeldinho.github.io/Bechen-Radtour/) gedacht.
+Filmisches 3D-Open-World-Spiel durch **Bechen (51515 Kürten, Bergisches Land)**. Untertitel: **51515 Kürten · 4 km um den Bechener Esel**. Die Welt umfasst den echten **4-km-Durchmesser rund um den Bechener Esel** (`51.040517, 7.209935`). Die App läuft komplett im Browser, ohne laufende Serverkosten und ohne externe Karten- oder GIS-Server. Hosting ist für GitHub Pages unter [https://mfeldinho.github.io/Bechen-Radtour/](https://mfeldinho.github.io/Bechen-Radtour/) gedacht.
 
 Die 3D-Welt wird mit **Three.js** aus lokalen Geobasis-NRW-Daten (LoD2, DGM1), UTM-projizierten OpenStreetMap-Daten und CC0-PBR-Texturen aufgebaut.
 
@@ -20,14 +20,15 @@ Punkte und Kombo steigen, wenn du Ringe zügig hintereinander einsammelst. Sprü
 | `S` / `↓` | Bremsen, im Stand rückwärts |
 | `A` / `←` | Nach links drehen (auch im Stand) |
 | `D` / `→` | Nach rechts drehen (auch im Stand) |
-| `Shift` | Turbo bis ca. 65 km/h, mit aufladbarer Turbo-Leiste |
-| `Leertaste` oder `F` | Flugmodus ein/aus |
+| `Shift` | Wiegetritt-Sprint bis ca. 65 km/h, mit aufladbarer Turbo-Leiste |
+| `Leertaste` | Bunny-Hop über Bordsteine und Rampen |
+| `F` | Flugmodus ein/aus |
 | `E` / `Q` | Im Flug steigen / sinken |
 | `R` | Zurück zum Startpunkt Bechener Esel |
 
 ### Handy
 
-Links liegt der virtuelle Joystick (Lenken und Gas). Rechts: Turbo, Fliegen, im Flugmodus Hoch/Runter, Start. Unter 768 px ist das Menü standardmäßig eingeklappt. Die Seite nutzt `touch-action: none`, damit der Browser beim Steuern nicht scrollt.
+Links liegt der virtuelle Joystick (Lenken und Gas). Rechts: Turbo, Sprung, Fliegen, im Flugmodus Hoch/Runter, Start. Das rechte Bedienpanel ist über den kompakten Menü-Button eingeklappt. Die Seite nutzt `touch-action: none`, damit der Browser beim Steuern nicht scrollt.
 
 ## Checkpoints
 

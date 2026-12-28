@@ -8,6 +8,7 @@ import type { ScoreState } from "../game/score";
 export interface HudHandles {
   setStatus: (text: string) => void;
   setCollectFlash: (text: string) => void;
+  setDistrict: (name: string) => void;
   update: (state: RideState, collected: number, score: ScoreState, arrowDeg: number | null) => void;
   bind: (handlers: HudHandlers) => void;
   minimapCanvas: HTMLCanvasElement;
@@ -19,6 +20,7 @@ export interface HudHandlers {
   onToggleMute: () => void;
   onTurbo: (active: boolean) => void;
   onFly: () => void;
+  onHop: () => void;
   onClimb: (value: number) => void;
   onResetRide: () => void;
   onStick: (steer: number, throttle: number) => void;
@@ -29,7 +31,7 @@ export function createHud(root: HTMLElement): HudHandles {
     <div class="hud" data-testid="hud">
       <header class="topbar">
         <div>
-          <h1>Bechen Radtour</h1>
+          <h1>GTA: Bechen</h1>
           <p class="subtitle">51515 Kürten · 4 km um den Bechener Esel</p>
         </div>
         <div class="stats">
@@ -48,6 +50,7 @@ export function createHud(root: HTMLElement): HudHandles {
         <div class="turbo-bar" data-testid="turbo-bar"><div class="turbo-fill"></div></div>
       </div>
       <canvas class="minimap" data-testid="minimap" width="168" height="168"></canvas>
+      <div class="district" data-testid="district"></div>
       <button type="button" class="menu-toggle" data-testid="menu-toggle" aria-expanded="false">Menü</button>
       <aside class="panel" data-testid="menu-panel">
         <button type="button" data-testid="checkpoint-reset">Checkpoints zurücksetzen</button>
@@ -64,13 +67,14 @@ export function createHud(root: HTMLElement): HudHandles {
         <p class="flash" data-testid="flash"></p>
         <details>
           <summary>Steuerung</summary>
-          <p>W/S fahren, A/D lenken (auch im Stand), Shift Turbo, Leertaste/F fliegen, E/Q steigen/sinken, R Start.</p>
+          <p>W/S fahren, A/D lenken (auch im Stand), Shift Wiegetritt, Leertaste Bunny-Hop, F fliegen, E/Q steigen/sinken, R Start.</p>
         </details>
       </aside>
       <div class="touch" data-testid="touch-controls">
         <div class="stick" data-testid="joystick"><div class="knob"></div></div>
         <div class="touch-buttons">
           <button type="button" data-testid="btn-turbo">Turbo</button>
+          <button type="button" data-testid="btn-hop">Sprung</button>
           <button type="button" data-testid="btn-fly">Fliegen</button>
           <button type="button" data-testid="btn-up" class="fly-only">Hoch</button>
           <button type="button" data-testid="btn-down" class="fly-only">Runter</button>
@@ -96,18 +100,15 @@ export function createHud(root: HTMLElement): HudHandles {
   const menuToggle = root.querySelector("[data-testid=menu-toggle]") as HTMLButtonElement;
   const panel = root.querySelector("[data-testid=menu-panel]") as HTMLElement;
   const minimapCanvas = root.querySelector("[data-testid=minimap]") as HTMLCanvasElement;
+  const districtEl = root.querySelector("[data-testid=district]") as HTMLElement;
+  let districtName = "";
+  let districtUntil = 0;
   const mobileQuery = window.matchMedia("(max-width: 767px)");
   const syncMenu = () => {
-    const mobile = mobileQuery.matches;
-    menuToggle.hidden = !mobile;
-    if (!mobile) {
-      panel.classList.add("open");
-      menuToggle.setAttribute("aria-expanded", "true");
-    } else {
-      panel.classList.remove("open");
-      menuToggle.setAttribute("aria-expanded", "false");
-      menuToggle.textContent = "Menü";
-    }
+    menuToggle.hidden = false;
+    panel.classList.remove("open");
+    menuToggle.setAttribute("aria-expanded", "false");
+    menuToggle.textContent = "Menü";
   };
   menuToggle.addEventListener("click", () => {
     const open = panel.classList.toggle("open");
@@ -130,6 +131,14 @@ export function createHud(root: HTMLElement): HudHandles {
     setCollectFlash(text: string) {
       flashEl.textContent = text;
     },
+    setDistrict(name: string) {
+      if (!name || name === districtName) return;
+      districtName = name;
+      districtEl.textContent = name;
+      districtEl.classList.add("show");
+      districtEl.style.opacity = "1";
+      districtUntil = performance.now() + 5200;
+    },
     update(state, collected, score, arrowDeg) {
       speedEl.textContent = `${speedKmh(state).toFixed(0)} km/h`;
       altEl.textContent = `Höhe ${relativeToNhn(state.height).toFixed(0)} m`;
@@ -140,6 +149,10 @@ export function createHud(root: HTMLElement): HudHandles {
       compassEl.textContent = headingLabel(state.headingDeg);
       turboFill.style.width = `${Math.round(state.turboCharge * 100)}%`;
       muteToggle.textContent = muteToggle.dataset.muted === "1" ? "Ton an" : "Ton aus";
+      if (districtUntil && performance.now() > districtUntil) {
+        districtEl.classList.remove("show");
+        districtEl.style.opacity = "";
+      }
       if (arrowDeg === null) {
         arrowEl.style.opacity = "0.25";
       } else {
@@ -167,6 +180,7 @@ export function createHud(root: HTMLElement): HudHandles {
       });
       bindHold(root.querySelector("[data-testid=btn-turbo]") as HTMLButtonElement, handlers.onTurbo);
       (root.querySelector("[data-testid=btn-fly]") as HTMLButtonElement).addEventListener("click", handlers.onFly);
+      (root.querySelector("[data-testid=btn-hop]") as HTMLButtonElement).addEventListener("click", handlers.onHop);
       bindClimb(root.querySelector("[data-testid=btn-up]") as HTMLButtonElement, 1, handlers.onClimb);
       bindClimb(root.querySelector("[data-testid=btn-down]") as HTMLButtonElement, -1, handlers.onClimb);
       (root.querySelector("[data-testid=btn-reset]") as HTMLButtonElement).addEventListener("click", handlers.onResetRide);

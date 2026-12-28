@@ -64,20 +64,27 @@ function makeRing(checkpoint: Checkpoint, sample: (x: number, z: number) => numb
   const ringAt =
     checkpoint.poiId === "esel" && !checkpoint.aerial ? eselCheckpointRing() : { x: checkpoint.x, z: checkpoint.z };
   const ground = sample(ringAt.x, ringAt.z);
-  const color = checkpoint.aerial ? 0x7bdff2 : 0x80ed99;
+  const color = 0xf0c14a;
   const material = new THREE.MeshStandardMaterial({
     color,
-    emissive: color,
-    emissiveIntensity: 1.15,
+    emissive: 0xffc94a,
+    emissiveIntensity: 1.55,
     transparent: true,
-    opacity: 0.82,
-    roughness: 0.3,
+    opacity: 0.9,
+    roughness: 0.28,
   });
-  const mesh = new THREE.Mesh(new THREE.TorusGeometry(checkpoint.aerial ? 2.6 : 1.55, 0.12, 10, 28), material);
+  const group = new THREE.Group();
+  const mesh = new THREE.Mesh(new THREE.TorusGeometry(checkpoint.aerial ? 2.8 : 2.15, 0.18, 10, 32), material);
   mesh.rotation.x = Math.PI / 2;
-  mesh.position.set(ringAt.x, ground + checkpoint.heightOffsetM, ringAt.z);
-  mesh.userData.checkpointId = checkpoint.id;
-  return mesh;
+  const glow = new THREE.Mesh(
+    new THREE.RingGeometry(checkpoint.aerial ? 1.6 : 1.05, checkpoint.aerial ? 2.7 : 2.05, 28),
+    new THREE.MeshBasicMaterial({ color: 0xffd56a, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  glow.rotation.x = -Math.PI / 2;
+  group.add(mesh, glow);
+  group.position.set(ringAt.x, checkpoint.aerial ? ground + checkpoint.heightOffsetM : ground + 0.08, ringAt.z);
+  group.userData.checkpointId = checkpoint.id;
+  return group;
 }
 
 export function markCheckpointCollected(view: CheckpointView, id: string): void {
@@ -96,7 +103,8 @@ export function resetCheckpointMarkers(view: CheckpointView): void {
 export function pulseCheckpoints(view: CheckpointView, time: number): void {
   for (const ring of view.rings.values()) {
     if (!ring.visible) continue;
-    ring.rotation.z = time * 0.8;
-    ring.position.y += Math.sin(time * 2.2 + ring.position.x) * 0.002;
+    ring.rotation.y = time * 0.7;
+    const pulse = 1 + Math.sin(time * 2.4 + ring.position.x) * 0.04;
+    ring.scale.setScalar(pulse);
   }
 }
