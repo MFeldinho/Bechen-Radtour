@@ -1,115 +1,169 @@
 import * as THREE from "three";
-import { WORLD_EAST, WORLD_NORTH, WORLD_SOUTH, WORLD_WEST } from "../game/constants";
-import { lonLatToLocal } from "../game/coords";
-import { sampleGroundHeight } from "../game/elevation";
-import type { AreaFeature, ElevationGrid } from "../game/worldData";
-import { pointInPolygon } from "./geom";
-import { SpatialIndex } from "./spatial";
-import { pbr, type WorldTextures } from "./textures";
+import { sampleDgm1, type Dgm1Grid } from "../game/dgm1";
+import type { AreaFeature } from "../game/worldData";
+import type { WorldTextures } from "./textures";
 
 export interface TerrainMesh {
   mesh: THREE.Mesh;
   sample: (x: number, z: number) => number;
 }
 
-function landColor(kind: string | null, y: number): [number, number, number] {
-  const t = THREE.MathUtils.clamp((y - 170) / 110, 0, 1);
-  if (kind === "forest" || kind === "wood" || kind === "scrub") return [0.18, 0.34 + t * 0.05, 0.14];
-  if (kind === "farmland") return [0.46, 0.4, 0.2];
-  if (kind === "residential") return [0.42, 0.46, 0.32];
-  if (kind === "meadow" || kind === "grass" || kind === "grassland" || kind === "orchard") return [0.34, 0.52, 0.22];
-  if (kind === "water") return [0.18, 0.34, 0.42];
-  return [0.28 + t * 0.08, 0.46 + t * 0.08, 0.22];
-}
+function rasterizeSplat(areas: AreaFeature[], size: number, min: number, max: number): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    throw new Error("Splat-Canvas fehlt.");
+  }
+  ctx.fillStyle = "rgb(255,0,0)";
+  ctx.fillRect(0, 0, size, size);
+  ctx.globalAlpha = 1;
+  const span = max - min;
+  const toPx = (x: number, z: number): [number, number] => [((x - min) / span) * size, ((z - min) / span) * size];
 
-function buildAreaLookup(areas: AreaFeature[]): (x: number, z: number) => string | null {
-  const index = new SpatialIndex(48);
-  areas.forEach((area, id) => {
-    let x = 0;
-    let z = 0;
-    for (const p of area.pts) {
-      x += p[0];
-      z += p[1];
-    }
-    const n = Math.max(1, area.pts.length);
-    index.insert(x / n, z / n, id);
-  });
-  return (x, z) => {
-    for (const id of index.query(x, z, 80)) {
-      const area = areas[id];
-      if (area && pointInPolygon(x, z, area.pts)) {
-        return area.kind;
+  const paint = (kind: string, color: string) => {
+    ctx.fillStyle = color;
+    for (const area of areas) {
+      if (area.kind !== kind || area.pts.length < 3) continue;
+      ctx.beginPath();
+      const first = toPx(area.pts[0]![0], area.pts[0]![1]);
+      ctx.moveTo(first[0], first[1]);
+      for (let i = 1; i < area.pts.length; i++) {
+        const p = toPx(area.pts[i]![0], area.pts[i]![1]);
+        ctx.lineTo(p[0], p[1]);
       }
+      ctx.closePath();
+      ctx.fill();
     }
-    return null;
   };
+
+  paint("residential", "rgb(180,40,40)");
+  paint("farmland", "rgb(0,0,255)");
+  paint("orchard", "rgb(220,40,0)");
+  paint("meadow", "rgb(255,0,0)");
+  paint("grass", "rgb(255,0,0)");
+  paint("grassland", "rgb(255,0,0)");
+  paint("scrub", "rgb(40,180,0)");
+  paint("wood", "rgb(0,255,0)");
+  paint("forest", "rgb(0,255,0)");
+  paint("water", "rgb(20,40,80)");
+
+  const [cx, cy] = toPx(0, 0);
+  ctx.fillStyle = "rgb(255,255,0)";
+  ctx.beginPath();
+  ctx.arc(cx, cy, (8.2 / span) * size, 0, Math.PI * 2);
+  ctx.fill();
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.colorSpace = THREE.NoColorSpace;
+  texture.flipY = false;
+  texture.needsUpdate = true;
+  return texture;
 }
 
-export function createTerrain(grid: ElevationGrid, textures: WorldTextures, areas: AreaFeature[] = []): TerrainMesh {
-  const sw = lonLatToLocal(WORLD_WEST, WORLD_SOUTH);
-  const ne = lonLatToLocal(WORLD_EAST, WORLD_NORTH);
-  const minX = Math.min(sw.x, ne.x);
-  const maxX = Math.max(sw.x, ne.x);
-  const minZ = Math.min(sw.z, ne.z);
-  const maxZ = Math.max(sw.z, ne.z);
-  const segments = 192;
+function applySplat(material: THREE.MeshStandardMaterial, splat: THREE.Texture, textures: WorldTextures): void {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uSplat = { value: splat };
+    shader.uniforms.uGrassMap = { value: textures.grass.map };
+    shader.uniforms.uGrassN = { value: textures.grass.normalMap };
+    shader.uniforms.uForestMap = { value: textures.forest.map };
+    shader.uniforms.uForestN = { value: textures.forest.normalMap };
+    shader.uniforms.uCobbleMap = { value: textures.cobble.map };
+    shader.uniforms.uCobbleN = { value: textures.cobble.normalMap };
+    shader.uniforms.uMin = { value: -2050 };
+    shader.uniforms.uSpan = { value: 4100 };
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vWorldPos;")
+      .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+varying vec3 vWorldPos;
+uniform sampler2D uSplat;
+uniform sampler2D uGrassMap;
+uniform sampler2D uGrassN;
+uniform sampler2D uForestMap;
+uniform sampler2D uForestN;
+uniform sampler2D uCobbleMap;
+uniform sampler2D uCobbleN;
+uniform float uMin;
+uniform float uSpan;`,
+      )
+      .replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>
+vec2 splatUv = vec2((vWorldPos.x - uMin) / uSpan, (vWorldPos.z - uMin) / uSpan);
+vec4 splat = texture(uSplat, splatUv);
+float forestW = smoothstep(0.35, 0.7, splat.g) * (1.0 - smoothstep(0.35, 0.7, splat.r));
+float farmW = smoothstep(0.45, 0.8, splat.b);
+float cobbleW = step(0.75, splat.r) * step(0.75, splat.g) * (1.0 - step(0.35, splat.b));
+float waterW = (1.0 - step(0.2, splat.r)) * (1.0 - step(0.2, splat.g)) * step(0.15, splat.b);
+vec3 grassNear = texture(uGrassMap, vWorldPos.xz / 2.0).rgb;
+vec3 grassFar = texture(uGrassMap, vWorldPos.xz / 7.4 + vec2(0.17, 0.31)).rgb;
+vec3 grassCol = mix(grassNear, grassFar, 0.38) * vec3(0.90, 1.02, 0.78);
+float macro = 0.90 + 0.10 * sin(vWorldPos.x * 0.035) * cos(vWorldPos.z * 0.028);
+grassCol *= macro;
+vec3 forestCol = texture(uForestMap, vWorldPos.xz / 3.15).rgb * vec3(0.72, 0.90, 0.62);
+vec3 cobbleCol = texture(uCobbleMap, vWorldPos.xz / 1.5).rgb;
+vec3 farmCol = mix(grassCol, vec3(0.46, 0.34, 0.14), 0.62);
+vec3 land = mix(grassCol, forestCol, forestW);
+land = mix(land, farmCol, farmW);
+land = mix(land, cobbleCol, cobbleW);
+land = mix(land, vec3(0.12, 0.22, 0.28), waterW * 0.75);
+diffuseColor.rgb = land;`,
+      )
+      .replace(
+        "#include <normal_fragment_maps>",
+        `#include <normal_fragment_maps>
+vec3 nGrass = texture(uGrassN, vWorldPos.xz / 2.0).xyz * 2.0 - 1.0;
+vec3 nForest = texture(uForestN, vWorldPos.xz / 3.15).xyz * 2.0 - 1.0;
+vec3 nCobble = texture(uCobbleN, vWorldPos.xz / 1.5).xyz * 2.0 - 1.0;
+vec3 nLand = mix(nGrass, nForest, forestW);
+nLand = mix(nLand, nCobble, cobbleW);
+normal = normalize(normal + vec3(nLand.x, 0.0, nLand.y) * 0.72);`,
+      );
+  };
+  material.customProgramCacheKey = () => "bechen-terrain-splat";
+}
+
+export function createTerrain(grid: Dgm1Grid, textures: WorldTextures, areas: AreaFeature[]): TerrainMesh {
+  const { gridN, minX, maxX, minZ, maxZ } = grid.meta;
+  const segments = gridN - 1;
   const geometry = new THREE.PlaneGeometry(maxX - minX, maxZ - minZ, segments, segments);
   geometry.rotateX(-Math.PI / 2);
   const pos = geometry.attributes.position;
   if (!pos) {
     throw new Error("Terrain-Positionen fehlen.");
   }
-  const lookup = buildAreaLookup(areas);
-  const colors = new Float32Array(pos.count * 3);
-  const width = segments + 1;
-  const heights = new Float32Array(pos.count);
+  const uv = geometry.attributes.uv;
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i) + (minX + maxX) * 0.5;
     const z = pos.getZ(i) + (minZ + maxZ) * 0.5;
-    const y = sampleGroundHeight(grid, x, z);
+    const y = sampleDgm1(grid, x, z);
     pos.setXYZ(i, x, y, z);
-    heights[i] = y;
-    const [r, g, b] = landColor(lookup(x, z), y);
-    colors[i * 3] = r;
-    colors[i * 3 + 1] = g;
-    colors[i * 3 + 2] = b;
+    if (uv) {
+      uv.setXY(i, x / 8, z / 8);
+    }
   }
-  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
-  const material = pbr(textures.grass, { vertexColors: true, roughness: 0.92 });
+  const splat = rasterizeSplat(areas, 1024, minX, maxX);
+  const material = new THREE.MeshStandardMaterial({
+    map: textures.grass.map,
+    normalMap: textures.grass.normalMap,
+    roughnessMap: textures.grass.roughnessMap,
+    roughness: 0.92,
+    metalness: 0.02,
+  });
+  applySplat(material, splat, textures);
   const mesh = new THREE.Mesh(geometry, material);
   mesh.receiveShadow = true;
   mesh.castShadow = false;
-
-  const zAtRow0 = pos.getZ(0);
-  const zAtLastRow = pos.getZ(segments * width);
-  const zIncreasesWithRow = zAtLastRow >= zAtRow0;
-  const sampleMesh = (x: number, z: number) => {
-    const u = THREE.MathUtils.clamp((x - minX) / (maxX - minX), 0, 1);
-    const vRaw = THREE.MathUtils.clamp((z - minZ) / (maxZ - minZ), 0, 1);
-    const v = zIncreasesWithRow ? vRaw : 1 - vRaw;
-    const fx = u * segments;
-    const fz = v * segments;
-    const x0 = Math.min(segments - 1, Math.floor(fx));
-    const z0 = Math.min(segments - 1, Math.floor(fz));
-    const tx = fx - x0;
-    const tz = fz - z0;
-    const i00 = z0 * width + x0;
-    const i10 = z0 * width + x0 + 1;
-    const i01 = (z0 + 1) * width + x0;
-    const i11 = (z0 + 1) * width + x0 + 1;
-    const h00 = heights[i00] ?? 0;
-    const h10 = heights[i10] ?? h00;
-    const h01 = heights[i01] ?? h00;
-    const h11 = heights[i11] ?? h00;
-    if (tx + tz <= 1) {
-      return h00 + (h10 - h00) * tx + (h01 - h00) * tz;
-    }
-    return h11 + (h01 - h11) * (1 - tx) + (h10 - h11) * (1 - tz);
-  };
-
   return {
     mesh,
-    sample: sampleMesh,
+    sample: (x, z) => sampleDgm1(grid, x, z),
   };
 }

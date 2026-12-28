@@ -1,172 +1,127 @@
 import * as THREE from "three";
-import type { BuildingFeature } from "../game/worldData";
-import { hashString, MeshAccum, polygonCentroid } from "./geom";
-import { pbr, type WorldTextures } from "./textures";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { bechenAsset } from "../game/assets";
+import { pbrMaterial, type WorldTextures } from "./textures";
 
-const WALL_COLORS = [0xf3eee4, 0xe7d7bf, 0xd9dde0, 0xcfc6b8];
-const FOUNDATION_M = 4;
+const WALL_GROUPS = new Set(["walls_plaster_warm", "walls_plaster_cool", "walls_civic"]);
 
-function wallHeight(type: string, seed: number): number {
-  if (["garage", "garages", "shed", "hut", "carport", "roof"].includes(type)) return 2.8 + seed * 0.5;
-  if (type === "apartments") return 8.4 + seed * 1.2;
-  if (type === "church" || type === "chapel") return 9.2;
-  if (type === "school") return 8.1;
-  if (type === "fire_station") return 6.4;
-  if (type === "industrial" || type === "warehouse") return 7.4;
-  return 5.8 + seed * 1.3;
-}
+type FacadeKind = "plaster" | "slate" | "civic";
 
-function longestEdgeAngle(pts: [number, number][]): number {
-  let best = 0;
-  let angle = 0;
-  for (let i = 0; i < pts.length; i++) {
-    const a = pts[i]!;
-    const b = pts[(i + 1) % pts.length]!;
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    if (len > best) {
-      best = len;
-      angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
-    }
-  }
-  return angle;
-}
-
-function addBuilding(
-  walls: MeshAccum,
-  roofs: MeshAccum,
-  building: BuildingFeature,
-  sample: (x: number, z: number) => number,
-): void {
-  const pts = building.pts;
-  if (pts.length < 3) return;
-  const first = pts[0]!;
-  const last = pts[pts.length - 1]!;
-  const ring = first[0] === last[0] && first[1] === last[1] ? pts.slice(0, -1) : pts;
-  if (ring.length < 3) return;
-  const c = polygonCentroid(ring);
-  const seed = hashString(`${c.x.toFixed(1)}:${c.z.toFixed(1)}:${building.type}`);
-  const height = wallHeight(building.type, seed);
-  const roofH = building.type === "garage" || building.type === "shed" ? 0.9 : 2.45;
-
-  let minGround = Infinity;
-  let maxGround = -Infinity;
-  for (const [x, z] of ring) {
-    const y = sample(x, z);
-    minGround = Math.min(minGround, y);
-    maxGround = Math.max(maxGround, y);
-  }
-  const base = minGround - FOUNDATION_M;
-  const eave = maxGround + height;
-  const ridgeY = eave + roofH;
-
-  for (let i = 0; i < ring.length; i++) {
-    const a = ring[i]!;
-    const b = ring[(i + 1) % ring.length]!;
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-    walls.addQuad(
-      a[0],
-      base,
-      a[1],
-      b[0],
-      base,
-      b[1],
-      b[0],
-      eave,
-      b[1],
-      a[0],
-      eave,
-      a[1],
-      Math.max(0.7, len / 3.6),
-      Math.max(1, height / 2.9),
+function applyWindowLayer(material: THREE.MeshStandardMaterial, kind: FacadeKind): void {
+  const bay = kind === "civic" ? 3.15 : kind === "slate" ? 2.35 : 2.45;
+  const storey = kind === "civic" ? 3.35 : 2.72;
+  const frame = kind === "slate" ? "vec3(0.86, 0.84, 0.78)" : "vec3(0.95, 0.94, 0.90)";
+  const wallMix =
+    kind === "slate"
+      ? "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.28, 0.30, 0.32), 0.18);"
+      : kind === "civic"
+        ? "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.56, 0.46), 0.22);"
+        : "";
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <map_fragment>",
+      `#include <map_fragment>
+float uM = vMapUv.x;
+float vM = -vMapUv.y;
+float bay = ${bay.toFixed(2)};
+float storey = ${storey.toFixed(2)};
+float fu = fract(uM / bay);
+float fv = fract(vM / storey);
+float storeyIndex = floor(vM / storey);
+float bayIndex = floor(uM / bay);
+float skip = step(0.82, fract(sin(bayIndex * 12.9898 + storeyIndex * 78.233) * 43758.5453));
+float plinth = 1.0 - step(0.48, vM);
+float inBand = step(0.22, fv) * step(fv, 0.74) * (1.0 - skip);
+float frame = inBand * step(0.27, fu) * step(fu, 0.73);
+float glass = inBand * step(0.33, fu) * step(fu, 0.67) * step(0.28, fv) * step(fv, 0.68);
+float mullion = glass * (1.0 - step(0.018, abs(fu - 0.5)));
+float transom = glass * (1.0 - step(0.016, abs(fv - 0.49)));
+float sill = step(0.25, fu) * step(fu, 0.75) * step(0.18, fv) * step(fv, 0.23) * (1.0 - skip);
+float door = (1.0 - step(0.5, storeyIndex)) * step(0.40, fu) * step(fu, 0.60) * step(0.02, fv) * step(fv, 0.70) * step(0.35, fract(bayIndex * 0.37));
+vec3 plaster = diffuseColor.rgb;
+${wallMix}
+vec3 frameCol = ${frame};
+vec3 glassCol = vec3(0.07, 0.12, 0.16);
+vec3 sillCol = vec3(0.58, 0.55, 0.50);
+vec3 stoneCol = vec3(0.42, 0.40, 0.36);
+vec3 doorCol = vec3(0.24, 0.16, 0.11);
+diffuseColor.rgb = mix(plaster, stoneCol, plinth * 0.78);
+diffuseColor.rgb = mix(diffuseColor.rgb, frameCol, frame * 0.96);
+diffuseColor.rgb = mix(diffuseColor.rgb, glassCol, glass);
+diffuseColor.rgb = mix(diffuseColor.rgb, frameCol, max(mullion, transom));
+diffuseColor.rgb = mix(diffuseColor.rgb, sillCol, sill);
+diffuseColor.rgb = mix(diffuseColor.rgb, doorCol, door);`,
     );
-  }
-
-  const angle = longestEdgeAngle(ring);
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  let minL = Infinity;
-  let maxL = -Infinity;
-  let minW = Infinity;
-  let maxW = -Infinity;
-  for (const [x, z] of ring) {
-    const dx = x - c.x;
-    const dz = z - c.z;
-    const l = dx * cos + dz * sin;
-    const w = -dx * sin + dz * cos;
-    minL = Math.min(minL, l);
-    maxL = Math.max(maxL, l);
-    minW = Math.min(minW, w);
-    maxW = Math.max(maxW, w);
-  }
-  const eavePad = 0.34;
-  minL -= eavePad;
-  maxL += eavePad;
-  minW -= eavePad;
-  maxW += eavePad;
-  const toWorld = (l: number, w: number): [number, number] => [c.x + l * cos - w * sin, c.z + l * sin + w * cos];
-  const [x0, z0] = toWorld(minL, minW);
-  const [x1, z1] = toWorld(maxL, minW);
-  const [x2, z2] = toWorld(maxL, maxW);
-  const [x3, z3] = toWorld(minL, maxW);
-  const [rx0, rz0] = toWorld(minL, 0);
-  const [rx1, rz1] = toWorld(maxL, 0);
-
-  roofs.addQuad(x0, eave, z0, x1, eave, z1, rx1, ridgeY, rz1, rx0, ridgeY, rz0, 2.2, 1.3);
-  roofs.addQuad(x2, eave, z2, x3, eave, z3, rx0, ridgeY, rz0, rx1, ridgeY, rz1, 2.2, 1.3);
-  roofs.addTri(x0, eave, z0, rx0, ridgeY, rz0, x3, eave, z3);
-  roofs.addTri(x1, eave, z1, x2, eave, z2, rx1, ridgeY, rz1);
-  walls.addTri(x0, eave, z0, x3, eave, z3, rx0, ridgeY, rz0);
-  walls.addTri(x1, eave, z1, rx1, ridgeY, rz1, x2, eave, z2);
-}
-
-function geometryFrom(accum: MeshAccum): THREE.BufferGeometry {
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(accum.positions, 3));
-  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(accum.normals, 3));
-  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(accum.uvs, 2));
-  geometry.setIndex(accum.indices);
-  geometry.computeVertexNormals();
-  return geometry;
-}
-
-export function createBuildings(
-  buildings: BuildingFeature[],
-  sample: (x: number, z: number) => number,
-  textures: WorldTextures,
-): THREE.Group {
-  const wallBuckets = WALL_COLORS.map(() => new MeshAccum());
-  const tileRoofs = new MeshAccum();
-  const slateRoofs = new MeshAccum();
-
-  for (const building of buildings) {
-    const c = polygonCentroid(building.pts);
-    const seed = hashString(`${c.x.toFixed(1)}:${building.type}`);
-    const walls = wallBuckets[Math.floor(seed * wallBuckets.length)] ?? wallBuckets[0]!;
-    const roofs = seed > 0.48 ? slateRoofs : tileRoofs;
-    addBuilding(walls, roofs, building, sample);
-  }
-
-  const root = new THREE.Group();
-  wallBuckets.forEach((accum, index) => {
-    if (accum.isEmpty()) return;
-    const material = pbr(textures.facade, {
-      color: WALL_COLORS[index],
-      roughness: 0.78,
-    });
-    const mesh = new THREE.Mesh(geometryFrom(accum), material);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    root.add(mesh);
-  });
-
-  const addRoof = (accum: MeshAccum, map: THREE.Texture) => {
-    if (accum.isEmpty()) return;
-    const mesh = new THREE.Mesh(geometryFrom(accum), pbr(map, { roughness: 0.7, side: THREE.DoubleSide }));
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    root.add(mesh);
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <roughnessmap_fragment>",
+      `#include <roughnessmap_fragment>
+float fuR = fract(vMapUv.x / ${bay.toFixed(2)});
+float fvR = fract((-vMapUv.y) / ${storey.toFixed(2)});
+float glassR = step(0.33, fuR) * step(fuR, 0.67) * step(0.28, fvR) * step(fvR, 0.68);
+roughnessFactor = mix(roughnessFactor, 0.06, glassR);`,
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <metalnessmap_fragment>",
+      `#include <metalnessmap_fragment>
+float fuM = fract(vMapUv.x / ${bay.toFixed(2)});
+float fvM = fract((-vMapUv.y) / ${storey.toFixed(2)});
+float glassM = step(0.33, fuM) * step(fuM, 0.67) * step(0.28, fvM) * step(fvM, 0.68);
+metalnessFactor = mix(metalnessFactor, 0.72, glassM);`,
+    );
   };
-  addRoof(tileRoofs, textures.roofTile);
-  addRoof(slateRoofs, textures.roofSlate);
+  material.customProgramCacheKey = () => `bechen-facade-${kind}`;
+}
+
+function paintMesh(root: THREE.Object3D, textures: WorldTextures): void {
+  root.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    const name = node.name || (Array.isArray(node.material) ? "" : node.material.name);
+    node.castShadow = true;
+    node.receiveShadow = true;
+    if (WALL_GROUPS.has(name) || name.startsWith("walls_")) {
+      const civic = name === "walls_civic";
+      const slateWall = name === "walls_plaster_cool";
+      const kind: FacadeKind = civic ? "civic" : slateWall ? "slate" : "plaster";
+      const material = pbrMaterial(
+        slateWall ? textures.roofSlate : textures.plaster,
+        {
+          color: civic ? 0xcbb892 : slateWall ? 0x6f7276 : 0xf3eadc,
+          roughness: slateWall ? 0.7 : 0.84,
+        },
+        true,
+      );
+      applyWindowLayer(material, kind);
+      node.material = material;
+      return;
+    }
+    if (name === "roofs_red") {
+      node.material = pbrMaterial(textures.roofRed, { color: 0xb85a3c, roughness: 0.7 }, true);
+      return;
+    }
+    if (name === "roofs_slate") {
+      node.material = pbrMaterial(textures.roofSlate, { color: 0x5c5e62, roughness: 0.58 }, true);
+      return;
+    }
+    if (name === "roofs_flat") {
+      node.material = pbrMaterial(textures.roofSlate, { color: 0x4e5154, roughness: 0.76 }, true);
+      return;
+    }
+    if (name === "foundation") {
+      node.material = pbrMaterial(textures.plaster, { color: 0x7d756a, roughness: 0.92 }, true);
+    }
+  });
+}
+
+export async function loadLod2Buildings(textures: WorldTextures): Promise<THREE.Group> {
+  const loader = new GLTFLoader();
+  const [lod2, foundations] = await Promise.all([
+    loader.loadAsync(bechenAsset("bechen-lod2.glb")),
+    loader.loadAsync(bechenAsset("bechen-lod2-foundations.glb")),
+  ]);
+  const root = new THREE.Group();
+  root.name = "lod2";
+  paintMesh(lod2.scene, textures);
+  paintMesh(foundations.scene, textures);
+  root.add(lod2.scene, foundations.scene);
   return root;
 }

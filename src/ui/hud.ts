@@ -1,5 +1,6 @@
 import { CHECKPOINTS } from "../game/checkpoints";
 import { POIS, type Poi } from "../game/pois";
+import { relativeToNhn } from "../game/coords";
 import type { RideState } from "../game/physics";
 import { speedKmh } from "../game/physics";
 import type { ScoreState } from "../game/score";
@@ -75,7 +76,7 @@ export function createHud(root: HTMLElement): HudHandles {
           <button type="button" data-testid="btn-reset">Start</button>
         </div>
       </div>
-      <footer class="credits">OSM · EU-DEM · Three.js · offline</footer>
+      <footer class="credits">Geobasis NRW LoD2/DGM1 · OSM · Poly Haven · Three.js</footer>
     </div>
   `;
 
@@ -131,7 +132,7 @@ export function createHud(root: HTMLElement): HudHandles {
     },
     update(state, collected, score, arrowDeg) {
       speedEl.textContent = `${speedKmh(state).toFixed(0)} km/h`;
-      altEl.textContent = `Höhe ${state.height.toFixed(0)} m`;
+      altEl.textContent = `Höhe ${relativeToNhn(state.height).toFixed(0)} m`;
       modeEl.textContent = state.mode === "fly" ? "Flug" : state.airborne ? "Sprung" : "Boden";
       cpEl.textContent = `${collected} / ${CHECKPOINTS.length}`;
       scoreEl.textContent = `${score.points} Pkt`;

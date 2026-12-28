@@ -9,10 +9,11 @@ export interface CheckpointView {
 
 export function createRamps(sample: (x: number, z: number) => number): THREE.Group {
   const root = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a32, roughness: 0.78 });
-  const dirt = new THREE.MeshStandardMaterial({ color: 0x6b5340, roughness: 0.92 });
+  const wood = new THREE.MeshStandardMaterial({ color: 0x7a5230, roughness: 0.78, metalness: 0.04 });
+  const dirt = new THREE.MeshStandardMaterial({ color: 0x5c4a38, roughness: 0.94 });
+  const rail = new THREE.MeshStandardMaterial({ color: 0x5a3c24, roughness: 0.74 });
   for (const ramp of JUMP_RAMPS) {
-    root.add(makeRamp(ramp, sample, wood, dirt));
+    root.add(makeRamp(ramp, sample, wood, dirt, rail));
   }
   return root;
 }
@@ -22,6 +23,7 @@ function makeRamp(
   sample: (x: number, z: number) => number,
   wood: THREE.Material,
   dirt: THREE.Material,
+  rail: THREE.Material,
 ): THREE.Group {
   const group = new THREE.Group();
   const y = sample(ramp.x, ramp.z);
@@ -35,7 +37,14 @@ function makeRamp(
   const fill = new THREE.Mesh(new THREE.BoxGeometry(ramp.widthM * 0.92, ramp.heightM * 0.5, ramp.lengthM * 0.7), dirt);
   fill.position.set(0, ramp.heightM * 0.22, 0.4);
   fill.castShadow = true;
-  group.add(deck, fill);
+  const leftRail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.18, ramp.lengthM), rail);
+  leftRail.position.set(-ramp.widthM * 0.48, ramp.heightM * 0.55, 0);
+  leftRail.rotation.x = deck.rotation.x;
+  const rightRail = leftRail.clone();
+  rightRail.position.x = ramp.widthM * 0.48;
+  leftRail.castShadow = true;
+  rightRail.castShadow = true;
+  group.add(deck, fill, leftRail, rightRail);
   return group;
 }
 

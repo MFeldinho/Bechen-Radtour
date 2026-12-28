@@ -1,33 +1,120 @@
 import * as THREE from "three";
+import { bechenAsset } from "../game/assets";
+
+export interface PbrSet {
+  map: THREE.Texture;
+  normalMap: THREE.Texture;
+  roughnessMap: THREE.Texture;
+  tileM: number;
+}
+
+export interface WorldTextures {
+  asphalt: PbrSet;
+  cobble: PbrSet;
+  grass: PbrSet;
+  forest: PbrSet;
+  plaster: PbrSet;
+  roofRed: PbrSet;
+  roofSlate: PbrSet;
+  bark: PbrSet;
+  leaf: THREE.CanvasTexture;
+  needle: THREE.CanvasTexture;
+  hedge: THREE.CanvasTexture;
+  hdri: THREE.DataTexture;
+}
+
+const loader = new THREE.TextureLoader();
+
+function configureMap(texture: THREE.Texture, colorSpace: THREE.ColorSpace, flipY: boolean): THREE.Texture {
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.colorSpace = colorSpace;
+  texture.anisotropy = 8;
+  texture.flipY = flipY;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+async function loadTexture(path: string, colorSpace: THREE.ColorSpace, flipY = true): Promise<THREE.Texture> {
+  const texture = await loader.loadAsync(bechenAsset(path));
+  return configureMap(texture, colorSpace, flipY);
+}
+
+async function loadPbr(prefix: string, tileM: number, diffuse = `${prefix}_diffuse.webp`): Promise<PbrSet> {
+  const [map, normalMap, roughnessMap] = await Promise.all([
+    loadTexture(`textures/${diffuse}`, THREE.SRGBColorSpace, true),
+    loadTexture(`textures/${prefix}_normal.webp`, THREE.NoColorSpace, true),
+    loadTexture(`textures/${prefix}_roughness.webp`, THREE.NoColorSpace, true),
+  ]);
+  return { map, normalMap, roughnessMap, tileM };
+}
 
 function hash(x: number, y: number): number {
   const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
   return n - Math.floor(n);
 }
 
-function noise(x: number, y: number): number {
-  const x0 = Math.floor(x);
-  const y0 = Math.floor(y);
-  const fx = x - x0;
-  const fy = y - y0;
-  const sx = fx * fx * (3 - 2 * fx);
-  const sy = fy * fy * (3 - 2 * fy);
-  const n00 = hash(x0, y0);
-  const n10 = hash(x0 + 1, y0);
-  const n01 = hash(x0, y0 + 1);
-  const n11 = hash(x0 + 1, y0 + 1);
-  return THREE.MathUtils.lerp(THREE.MathUtils.lerp(n00, n10, sx), THREE.MathUtils.lerp(n01, n11, sx), sy);
+function oakLeaf(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  scale: number,
+  rot: number,
+  hueShift: number,
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.scale(scale, scale);
+  const g = 68 + hueShift * 28;
+  ctx.fillStyle = `rgba(${22 + hueShift * 16}, ${g}, ${20 + hueShift * 10}, 0.96)`;
+  ctx.beginPath();
+  ctx.moveTo(0, -18);
+  ctx.bezierCurveTo(7, -16, 11, -10, 8, -6);
+  ctx.bezierCurveTo(14, -5, 15, 1, 8, 3);
+  ctx.bezierCurveTo(13, 6, 11, 12, 5, 12);
+  ctx.bezierCurveTo(4, 16, 1, 18, 0, 19);
+  ctx.bezierCurveTo(-1, 18, -4, 16, -5, 12);
+  ctx.bezierCurveTo(-11, 12, -13, 6, -8, 3);
+  ctx.bezierCurveTo(-15, 1, -14, -5, -8, -6);
+  ctx.bezierCurveTo(-11, -10, -7, -16, 0, -18);
+  ctx.fill();
+  ctx.strokeStyle = `rgba(${18 + hueShift * 10}, ${58 + hueShift * 20}, ${16}, 0.55)`;
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(0, -16);
+  ctx.lineTo(0, 16);
+  ctx.stroke();
+  ctx.restore();
 }
 
-function fbm(x: number, y: number): number {
-  return noise(x, y) * 0.55 + noise(x * 2.1, y * 2.1) * 0.28 + noise(x * 4.3, y * 4.3) * 0.17;
+function beechLeaf(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  scale: number,
+  rot: number,
+  hueShift: number,
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rot);
+  ctx.scale(scale, scale * 1.15);
+  ctx.fillStyle = `rgba(${28 + hueShift * 18}, ${78 + hueShift * 26}, ${24 + hueShift * 8}, 0.95)`;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 7.5, 13, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = `rgba(24, 70, 22, 0.45)`;
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  ctx.moveTo(0, -11);
+  ctx.lineTo(0, 11);
+  ctx.stroke();
+  ctx.restore();
 }
 
-function canvasTexture(
-  size: number,
-  paint: (ctx: CanvasRenderingContext2D, size: number) => void,
-  repeat = 8,
-): THREE.CanvasTexture {
+function makeLeafTexture(kind: "leaf" | "needle" | "hedge"): THREE.CanvasTexture {
+  const size = 1024;
   const canvas = document.createElement("canvas");
   canvas.width = size;
   canvas.height = size;
@@ -35,161 +122,136 @@ function canvasTexture(
   if (!ctx) {
     throw new Error("Canvas-Kontext fehlt.");
   }
-  paint(ctx, size);
+  ctx.clearRect(0, 0, size, size);
+
+  if (kind === "needle") {
+    const clusters = 14;
+    for (let c = 0; c < clusters; c++) {
+      const cx = 180 + hash(c, 1) * 664;
+      const cy = 140 + hash(c, 2) * 720;
+      const stemAng = -Math.PI / 2 + (hash(c, 3) - 0.5) * 0.9;
+      ctx.strokeStyle = "rgba(62, 42, 24, 0.9)";
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + 70);
+      ctx.lineTo(cx + Math.cos(stemAng) * 150, cy + Math.sin(stemAng) * 150);
+      ctx.stroke();
+      for (let i = 0; i < 120; i++) {
+        const t = hash(c * 40 + i, 4);
+        const px = cx + Math.cos(stemAng) * t * 150;
+        const py = cy + 70 + Math.sin(stemAng) * t * 150 - 70;
+        const side = i % 2 === 0 ? 1 : -1;
+        const ang = stemAng + side * (0.7 + hash(i, c) * 0.45);
+        const len = 16 + hash(i, c + 2) * 22;
+        const g = 70 + hash(i, 8) * 48;
+        ctx.strokeStyle = `rgba(${18 + hash(i, 5) * 16}, ${g}, ${28 + hash(i, 6) * 14}, 0.94)`;
+        ctx.lineWidth = 1.5 + hash(i, 9) * 1.1;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(px + Math.cos(ang) * len, py + Math.sin(ang) * len);
+        ctx.stroke();
+      }
+    }
+  } else {
+    const clusters = kind === "hedge" ? 10 : 9;
+    for (let c = 0; c < clusters; c++) {
+      const cx = 180 + hash(c, 1.2) * 664;
+      const cy = 170 + hash(c, 2.4) * 640;
+      ctx.strokeStyle = "rgba(72, 48, 26, 0.95)";
+      ctx.lineWidth = kind === "hedge" ? 3.4 : 5.2;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + 120);
+      ctx.quadraticCurveTo(cx + (hash(c, 3) - 0.5) * 60, cy + 10, cx + (hash(c, 4) - 0.5) * 90, cy - 100);
+      ctx.stroke();
+      const leaves = kind === "hedge" ? 68 : 88;
+      for (let i = 0; i < leaves; i++) {
+        const ang = hash(c * 80 + i, 5) * Math.PI * 2;
+        const rad = 6 + hash(c * 80 + i, 6) * (kind === "hedge" ? 92 : 118);
+        const x = cx + Math.cos(ang) * rad * 0.95;
+        const y = cy + Math.sin(ang) * rad * 0.82;
+        const scale = 1.2 + hash(i, c) * 0.75;
+        const rot = ang + hash(i, 7) * 0.8;
+        const hue = hash(i, c + 3);
+        if (kind === "hedge" || i % 3 !== 0) {
+          beechLeaf(ctx, x, y, scale, rot, hue);
+        } else {
+          oakLeaf(ctx, x, y, scale, rot, hue);
+        }
+      }
+    }
+  }
+
   const texture = new THREE.CanvasTexture(canvas);
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.repeat.set(repeat, repeat);
-  texture.anisotropy = 8;
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  texture.premultiplyAlpha = false;
+  texture.generateMipmaps = false;
+  texture.minFilter = THREE.LinearFilter;
+  texture.magFilter = THREE.LinearFilter;
   texture.needsUpdate = true;
   return texture;
 }
 
-function fillNoise(
-  ctx: CanvasRenderingContext2D,
-  size: number,
-  colorAt: (n: number, x: number, y: number) => [number, number, number],
-): void {
-  const image = ctx.createImageData(size, size);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const n = fbm(x / 18, y / 18);
-      const [r, g, b] = colorAt(n, x, y);
-      const i = (y * size + x) * 4;
-      image.data[i] = r;
-      image.data[i + 1] = g;
-      image.data[i + 2] = b;
-      image.data[i + 3] = 255;
-    }
-  }
-  ctx.putImageData(image, 0, 0);
-}
-
-export interface WorldTextures {
-  grass: THREE.CanvasTexture;
-  meadow: THREE.CanvasTexture;
-  forest: THREE.CanvasTexture;
-  farmland: THREE.CanvasTexture;
-  asphalt: THREE.CanvasTexture;
-  cobble: THREE.CanvasTexture;
-  gravel: THREE.CanvasTexture;
-  plaster: THREE.CanvasTexture;
-  facade: THREE.CanvasTexture;
-  roofTile: THREE.CanvasTexture;
-  roofSlate: THREE.CanvasTexture;
-  plaza: THREE.CanvasTexture;
-  water: THREE.CanvasTexture;
-}
-
-export function createWorldTextures(): WorldTextures {
+export async function loadWorldTextures(): Promise<WorldTextures> {
+  const { RGBELoader } = await import("three/examples/jsm/loaders/RGBELoader.js");
+  const hdriLoader = new RGBELoader();
+  const [asphalt, cobble, grass, forest, plaster, roofRed, roofSlate, bark, hdri] = await Promise.all([
+    loadPbr("asphalt", 4.04),
+    loadPbr("cobblestone", 1.5),
+    loadPbr("grass", 2.0, "grass_summer_diffuse.webp"),
+    loadPbr("forest", 3.15),
+    loadPbr("plaster", 1.0),
+    loadPbr("roof_red", 2.0),
+    loadPbr("roof_slate", 3.0),
+    loadPbr("bark", 1.0),
+    hdriLoader.loadAsync(bechenAsset("textures/kloofendal_48d_partly_cloudy_puresky_1k.hdr")),
+  ]);
+  hdri.mapping = THREE.EquirectangularReflectionMapping;
   return {
-    grass: canvasTexture(512, (ctx, size) => {
-      fillNoise(ctx, size, (n, x, y) => {
-        const blade = hash(x * 0.7, y * 1.3) > 0.82 ? 18 : 0;
-        return [46 + n * 28, 92 + n * 46 + blade, 38 + n * 18];
-      });
-    }, 28),
-    meadow: canvasTexture(512, (ctx, size) => {
-      fillNoise(ctx, size, (n) => [78 + n * 30, 118 + n * 40, 48 + n * 16]);
-    }, 22),
-    forest: canvasTexture(512, (ctx, size) => {
-      fillNoise(ctx, size, (n, x, y) => {
-        const leaf = hash(x, y) > 0.9 ? 22 : 0;
-        return [42 + n * 20 + leaf, 62 + n * 24, 28 + n * 12];
-      });
-    }, 18),
-    farmland: canvasTexture(512, (ctx, size) => {
-      fillNoise(ctx, size, (n, _x, y) => {
-        const furrow = Math.sin(y * 0.35) * 10;
-        return [118 + n * 24 + furrow, 96 + n * 16, 52 + n * 10];
-      });
-    }, 16),
-    asphalt: canvasTexture(512, (ctx, size) => {
-      fillNoise(ctx, size, (n, x, y) => {
-        const grain = hash(x, y) * 18;
-        const v = 52 + n * 16 + grain;
-        return [v, v, v + 2];
-      });
-    }, 6),
-    cobble: canvasTexture(512, (ctx, size) => {
-      ctx.fillStyle = "#8d8a84";
-      ctx.fillRect(0, 0, size, size);
-      for (let y = 0; y < size; y += 18) {
-        for (let x = 0; x < size; x += 22) {
-          const ox = (y / 18) % 2 === 0 ? 0 : 11;
-          const shade = 120 + hash(x, y) * 40;
-          ctx.fillStyle = `rgb(${shade},${shade - 4},${shade - 10})`;
-          ctx.fillRect(x + ox + 1, y + 1, 20, 16);
-        }
-      }
-    }, 10),
-    gravel: canvasTexture(512, (ctx, size) => {
-      fillNoise(ctx, size, (n, x, y) => {
-        const pebble = hash(x * 1.7, y * 1.9) * 30;
-        return [118 + n * 20 + pebble, 104 + n * 14, 78 + n * 10];
-      });
-    }, 12),
-    plaster: canvasTexture(256, (ctx, size) => {
-      fillNoise(ctx, size, (n) => [214 + n * 18, 206 + n * 14, 190 + n * 10]);
-    }, 2),
-    facade: canvasTexture(256, (ctx, size) => {
-      ctx.fillStyle = "#efe4d2";
-      ctx.fillRect(0, 0, size, size);
-      const drawWindow = (x: number, y: number) => {
-        ctx.fillStyle = "#d5c6b0";
-        ctx.fillRect(x - 8, y - 8, 86, 118);
-        ctx.fillStyle = "#6d8eaa";
-        ctx.fillRect(x, y, 70, 102);
-        ctx.fillStyle = "#e7f1f7";
-        ctx.fillRect(x + 5, y + 5, 28, 42);
-        ctx.fillStyle = "#4d4338";
-        ctx.fillRect(x + 33, y, 4, 102);
-        ctx.fillRect(x, y + 49, 70, 4);
-        ctx.fillStyle = "#cfc3b0";
-        ctx.fillRect(x - 10, y + 102, 90, 10);
-      };
-      drawWindow(36, 70);
-      drawWindow(150, 70);
-    }, 1),
-    roofTile: canvasTexture(256, (ctx, size) => {
-      ctx.fillStyle = "#8d3a2a";
-      ctx.fillRect(0, 0, size, size);
-      for (let y = 0; y < size; y += 10) {
-        for (let x = 0; x < size; x += 16) {
-          const ox = (y / 10) % 2 === 0 ? 0 : 8;
-          ctx.fillStyle = hash(x, y) > 0.5 ? "#a34430" : "#7a2f22";
-          ctx.fillRect(x + ox, y, 15, 9);
-        }
-      }
-    }, 4),
-    roofSlate: canvasTexture(256, (ctx, size) => {
-      fillNoise(ctx, size, (n) => [78 + n * 18, 82 + n * 16, 88 + n * 16]);
-    }, 5),
-    plaza: canvasTexture(256, (ctx, size) => {
-      ctx.fillStyle = "#b7b1a6";
-      ctx.fillRect(0, 0, size, size);
-      for (let y = 0; y < size; y += 32) {
-        for (let x = 0; x < size; x += 32) {
-          ctx.strokeStyle = "#9a948a";
-          ctx.strokeRect(x + 1, y + 1, 30, 30);
-        }
-      }
-    }, 4),
-    water: canvasTexture(256, (ctx, size) => {
-      fillNoise(ctx, size, (n) => [42 + n * 16, 92 + n * 20, 118 + n * 24]);
-    }, 8),
+    asphalt,
+    cobble,
+    grass,
+    forest,
+    plaster,
+    roofRed,
+    roofSlate,
+    bark,
+    leaf: makeLeafTexture("leaf"),
+    needle: makeLeafTexture("needle"),
+    hedge: makeLeafTexture("hedge"),
+    hdri,
   };
 }
 
-export function pbr(
-  map: THREE.Texture,
+export function pbrMaterial(
+  set: PbrSet,
   extras: THREE.MeshStandardMaterialParameters = {},
+  repeatFromUvMeters = false,
 ): THREE.MeshStandardMaterial {
+  const map = set.map.clone();
+  const normalMap = set.normalMap.clone();
+  const roughnessMap = set.roughnessMap.clone();
+  for (const texture of [map, normalMap, roughnessMap]) {
+    texture.wrapS = THREE.RepeatWrapping;
+    texture.wrapT = THREE.RepeatWrapping;
+    texture.needsUpdate = true;
+  }
+  if (repeatFromUvMeters) {
+    const repeat = 1 / set.tileM;
+    map.repeat.set(repeat, repeat);
+    normalMap.repeat.set(repeat, repeat);
+    roughnessMap.repeat.set(repeat, repeat);
+    map.flipY = false;
+    normalMap.flipY = false;
+    roughnessMap.flipY = false;
+  }
   return new THREE.MeshStandardMaterial({
     map,
-    roughness: 0.86,
+    normalMap,
+    roughnessMap,
+    roughness: 1,
     metalness: 0.04,
+    envMapIntensity: 0.85,
     ...extras,
   });
 }

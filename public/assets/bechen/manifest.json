@@ -1,0 +1,1202 @@
+{
+  "name": "Bechen Radtour – reale 3D-Weltdaten und CC0-PBR-Assets",
+  "created": "2026-12-28",
+  "root": "/workspace/bechen-v2-assets",
+  "pathConvention": "Relative paths are relative to /workspace/bechen-v2-assets/. Deploy only files listed in files; _raw/ and _scripts/ are working files.",
+  "coordinates": {
+    "center": {
+      "name": "Bechener Esel",
+      "wgs84": {
+        "lat": 51.040517,
+        "lon": 7.209935
+      },
+      "epsg25832": {
+        "E0": 374505.5,
+        "N0": 5655855.1
+      }
+    },
+    "horizontalCRS": "EPSG:25832 (ETRS89 / UTM zone 32N)",
+    "verticalDatum": "DHHN2016, metres above NHN",
+    "units": "metres",
+    "axes": {
+      "x": "E - E0; positive = UTM grid east",
+      "y": "elevationM - baseElevation; positive = up",
+      "z": "-(N - N0); positive = UTM grid south, negative = UTM grid north"
+    },
+    "inverse": {
+      "E": "x + E0",
+      "N": "N0 - z",
+      "elevationM": "y + baseElevation"
+    },
+    "wgs84": "Use a proper WGS84 <-> EPSG:25832 projection, then apply the local formulas.",
+    "baseElevation": 240.0,
+    "radiusM": 2050,
+    "selection": "LoD2 buildings selected by footprint centroid within 2050 m; selected buildings are retained in full, including parts crossing the boundary.",
+    "existingOSM": {
+      "path": "/workspace/bechen-world-data.json",
+      "axes": "pts = [x, z]; x positive east, z positive south, z negative north. Same axis directions as the new data.",
+      "projection": "Local equirectangular approximation aligned to true north.",
+      "forward": "x = (lon - centerLon) * mPerLon; z = -(lat - centerLat) * mPerLat",
+      "inverse": "lon = centerLon + x / mPerLon; lat = centerLat - z / mPerLat",
+      "parameters": {
+        "centerLat": 51.040517,
+        "centerLon": 7.209935,
+        "south": 51.0225,
+        "north": 51.0585,
+        "west": 7.1814,
+        "east": 7.2384,
+        "mPerLat": 111320,
+        "mPerLon": 69994.75110133957,
+        "radiusM": 2000
+      },
+      "oldElevationGrid": "10 x 10; flat index = row*10 + col; row 0 is south, row 9 is north; col 0 is west. Corner samples. Opposite row order to the new DGM1 grid.",
+      "alignmentIssue": "The old OSM projection ignores UTM meridian convergence (about -1.392 degrees at the center) and scale. Axis directions agree, but numeric positions differ increasingly away from the center.",
+      "differenceOriginalToReprojectedM": {
+        "roads": {
+          "maxM": 82.246,
+          "meanM": 36.48,
+          "p95M": 64.188
+        },
+        "buildings": {
+          "maxM": 67.631,
+          "meanM": 26.841,
+          "p95M": 61.739
+        },
+        "areas": {
+          "maxM": 95.076,
+          "meanM": 38.013,
+          "p95M": 64.613
+        }
+      },
+      "correctedFile": "bechen-osm-utm.json",
+      "requiredAction": "Use bechen-osm-utm.json for roads, buildings and areas. Do not overlay the original /workspace/bechen-world-data.json coordinates directly onto LoD2/DGM1.",
+      "counts": {
+        "roads": 995,
+        "buildings": 1876,
+        "areas": 1257
+      }
+    }
+  },
+  "lod2": {
+    "source": "Geobasis NRW, LoD2 CityGML",
+    "attribution": "© Geobasis NRW, Datenlizenz Deutschland – Zero – Version 2.0",
+    "buildingCount": 3299,
+    "townCenterBuildingCount": 963,
+    "townCenterDefinition": "Distance from Bechener Esel <= 400 m (approximation; no official town-center boundary supplied).",
+    "file": "bechen-lod2.glb",
+    "metadata": "bechen-lod2-meta.json",
+    "foundations": "bechen-lod2-foundations.glb",
+    "format": "Standard glTF 2.0 binary; Float32 POSITION, NORMAL, TEXCOORD_0; indexed triangles; no decoder extensions required.",
+    "groups": {
+      "walls_plaster_warm": {
+        "vertices": 49228,
+        "triangles": 23980,
+        "textureRole": "plaster"
+      },
+      "walls_plaster_cool": {
+        "vertices": 60431,
+        "triangles": 29434,
+        "textureRole": "plaster"
+      },
+      "walls_civic": {
+        "vertices": 2803,
+        "triangles": 1389,
+        "textureRole": "plaster"
+      },
+      "roofs_red": {
+        "vertices": 10165,
+        "triangles": 5523,
+        "textureRole": "roof_red"
+      },
+      "roofs_slate": {
+        "vertices": 21775,
+        "triangles": 11585,
+        "textureRole": "roof_slate"
+      },
+      "roofs_flat": {
+        "vertices": 9314,
+        "triangles": 5628,
+        "textureRole": null
+      }
+    },
+    "totalTriangles": 77539,
+    "functionCounts": {
+      "Wohngebäude": 1086,
+      "Gebäude zum Parken": 854,
+      "Überdachung": 459,
+      "Gebäude für Land- und Forstwirtschaft": 226,
+      "Nach Quellenlage nicht zu spezifizieren": 170,
+      "Carport": 166,
+      "Gebäude für Wirtschaft oder Gewerbe": 111,
+      "Gebäude zur Freizeitgestaltung": 72,
+      "Gemischt genutztes Gebäude mit Wohnen": 61,
+      "Gebäude zur Versorgung": 28,
+      "Betriebsgebäude zu Verkehrsanlagen": 11,
+      "Treibhaus, Gewächshaus": 10,
+      "Gebäude für soziale Zwecke": 8,
+      "Bauwerk oder Anlage für Industrie und Gewerbe (1251)": 6,
+      "Kirche": 4,
+      "Silo": 4,
+      "Gebäude zur Entsorgung": 3,
+      "Brücke": 2,
+      "Kapelle": 2,
+      "Pumpstation": 2,
+      "Sonstiges Bauwerk oder Anlage für Industrie und Gewerbe": 2,
+      "Allgemein bildende Schule": 2,
+      "Feuerwehr": 2,
+      "Gebäude für Sicherheit und Ordnung": 2,
+      "Funkmast": 1,
+      "Sport-, Turnhalle": 1,
+      "Gebäude für religiöse Zwecke": 1,
+      "Friedhofsgebäude": 1,
+      "Verwaltungsgebäude": 1,
+      "Wasserbehälter": 1
+    },
+    "roofTypeCounts": {
+      "Flachdach": 939,
+      "Satteldach": 824,
+      "Pultdach": 760,
+      "Mischform": 671,
+      "Sonstiges": 66,
+      "Walmdach": 20,
+      "Krüppelwalmdach": 16,
+      "Dachtyp 3500": 2,
+      "Kegeldach": 1
+    },
+    "uv": {
+      "units": "1 UV unit = 1 metre",
+      "projection": "Orthonormal planar projection into each face plane, oriented by the face normal. U follows the horizontal direction of the face; V follows the in-plane slope (vertical on walls). This avoids the stretching of axis-aligned box projection on diagonal walls and pitched roofs.",
+      "usage": "Set texture.wrapS = texture.wrapT = THREE.RepeatWrapping and texture.repeat.set(1/tileWidthM, 1/tileHeightM).",
+      "orientation": "glTF UV convention: V decreases with increasing height. GLTFLoader handles this with flipY=false; keep flipY=false for textures assigned to these meshes."
+    },
+    "normals": "Counter-clockwise front faces; original CityGML outward orientation preserved. All 3299 source solids have positive signed volume.",
+    "materials": "Facade and roof colours are deterministic visual assignments, not surveyed surface colours.",
+    "foundationsNote": "Separate optional foundation skirts close gaps between unchanged LoD2 buildings and the 257x257 terrain. Load together with the main GLB. Bridges have no foundations.",
+    "landmarks": [
+      {
+        "id": "DENW45AL0000g45V",
+        "functionLabel": "Allgemein bildende Schule",
+        "center": [
+          196.663,
+          -109.533
+        ],
+        "baseElevationM": 250.522,
+        "topElevationM": 257.893,
+        "measuredHeight": 7.371,
+        "name": "Musikhaus"
+      },
+      {
+        "id": "DENW45AL0001kbEm",
+        "functionLabel": "Kirche",
+        "center": [
+          -117.981,
+          -26.57
+        ],
+        "baseElevationM": 247.599,
+        "topElevationM": 258.784,
+        "measuredHeight": 11.184,
+        "name": "St. Antonius Einsiedler"
+      },
+      {
+        "id": "DENW45AL0000g45w",
+        "functionLabel": "Feuerwehr",
+        "center": [
+          137.386,
+          -117.867
+        ],
+        "baseElevationM": 247.976,
+        "topElevationM": 255.101,
+        "measuredHeight": 7.125
+      },
+      {
+        "id": "DENW45AL0000g45F",
+        "functionLabel": "Feuerwehr",
+        "center": [
+          151.81,
+          -130.21
+        ],
+        "baseElevationM": 248.194,
+        "topElevationM": 254.299,
+        "measuredHeight": 6.105
+      },
+      {
+        "id": "DENW45AL0000g46t",
+        "functionLabel": "Allgemein bildende Schule",
+        "center": [
+          132.311,
+          -83.921
+        ],
+        "baseElevationM": 250.314,
+        "topElevationM": 264.147,
+        "measuredHeight": 13.833
+      },
+      {
+        "id": "DENW45AL0000g45W",
+        "functionLabel": "Kirche",
+        "center": [
+          169.428,
+          19.917
+        ],
+        "baseElevationM": 245.687,
+        "topElevationM": 256.568,
+        "measuredHeight": 10.881,
+        "name": "Versöhnungskirche Bechen"
+      },
+      {
+        "id": "DENW45AL0000g462",
+        "functionLabel": "Kirche",
+        "center": [
+          150.305,
+          16.957
+        ],
+        "baseElevationM": 248.802,
+        "topElevationM": 260.967,
+        "measuredHeight": 12.165
+      },
+      {
+        "id": "DENW45AL0000K2m9",
+        "functionLabel": "Kirche",
+        "center": [
+          -136.142,
+          -16.081
+        ],
+        "baseElevationM": 248.936,
+        "topElevationM": 291.681,
+        "measuredHeight": 42.745,
+        "name": "St. Antonius Einsiedler – Kirchturm"
+      }
+    ],
+    "tilesDownloaded": 23,
+    "tilesSkippedOutsideRadius": [
+      "LoD2_32_372_5653_1_NW.gml",
+      "LoD2_32_376_5653_1_NW.gml"
+    ],
+    "parseStats": {
+      "parsed": 5157,
+      "outside": 1858,
+      "buildingParts": 1750,
+      "selected": 3299
+    },
+    "triangulationStats": {
+      "fanPolygons": 35112,
+      "earcutPolygons": 2628,
+      "buildingsWithFoundation": 1732,
+      "degenerateTrianglesRemoved": 677,
+      "nonPlanarPolygonsOver5cm": 2,
+      "trianglesFlipped": 1,
+      "repairedPolygons": 5,
+      "areaMismatchPolygons": 4
+    },
+    "triangulationNote": "Five source polygons were repaired. Four of these are self-intersecting source wall quads; their triangulated union differs from the signed polygon area. Seven tiny sliver triangles were reoriented after Float32 conversion."
+  },
+  "dgm1": {
+    "source": "https://www.wcs.nrw.de/geobasis/wcs_nw_dgm",
+    "coverage": "nw_dgm",
+    "attribution": "© Geobasis NRW, Datenlizenz Deutschland – Zero – Version 2.0",
+    "metadata": "bechen-dgm1-grid.json",
+    "data": "bechen-dgm1-grid.bin",
+    "gridN": 257,
+    "spacingM": 16.015625,
+    "minElevationM": 138.17,
+    "maxElevationM": 294.42,
+    "source1mCircleRangeM": [
+      137.93,
+      295.62
+    ],
+    "centerElevationM": 250.238,
+    "resamplingErrorM": {
+      "meanAbsolute": 0.199,
+      "p95Absolute": 0.745,
+      "p99Absolute": 1.53,
+      "maxAbsolute": 5.916
+    },
+    "optionalDetail": {
+      "metadata": "bechen-dgm1-grid-513.json",
+      "data": "bechen-dgm1-grid-513.bin.gz",
+      "gridN": 513,
+      "spacingM": 8.0078125,
+      "minElevationM": 138.1,
+      "maxElevationM": 295.57,
+      "resamplingErrorM": {
+        "meanAbsolute": 0.09,
+        "p95Absolute": 0.353,
+        "p99Absolute": 0.767,
+        "maxAbsolute": 3.051
+      },
+      "loading": "Decompress with DecompressionStream(\"gzip\"), then read Uint16Array. If the web server already removes Content-Encoding, use the received bytes directly."
+    }
+  },
+  "osm": {
+    "file": "bechen-osm-utm.json",
+    "attribution": "© OpenStreetMap contributors, ODbL 1.0"
+  },
+  "polyHaven": {
+    "license": "CC0-1.0",
+    "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "normalConvention": "OpenGL (+Y), suitable for Three.js",
+    "textureColorSpace": "Set diffuse/map colorSpace to SRGBColorSpace; normal and roughness maps to NoColorSpace. Roughness is stored in grayscale (same value in R, G and B).",
+    "assets": {
+      "asphalt": {
+        "slug": "asphalt_04",
+        "license": "CC0-1.0",
+        "source": "https://polyhaven.com/a/asphalt_04",
+        "maps": {
+          "diffuse": {
+            "path": "textures/asphalt_diffuse.webp",
+            "width": 1024,
+            "height": 1024,
+            "bytes": 265778,
+            "colorSpace": "srgb",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_diff_1k.jpg",
+            "meanRGB": [
+              133.6,
+              129.4,
+              126.2
+            ]
+          },
+          "normal": {
+            "path": "textures/asphalt_normal.webp",
+            "width": 512,
+            "height": 512,
+            "bytes": 16696,
+            "colorSpace": "linear",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_nor_gl_1k.jpg",
+            "meanRGB": [
+              127.5,
+              127.5,
+              248.3
+            ]
+          },
+          "roughness": {
+            "path": "textures/asphalt_roughness.webp",
+            "width": 512,
+            "height": 512,
+            "bytes": 1866,
+            "colorSpace": "linear",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_04/asphalt_04_rough_1k.jpg",
+            "meanRGB": [
+              237.5,
+              237.5,
+              237.5
+            ]
+          }
+        },
+        "physicalDimensionsMm": [
+          4039.9999618530273,
+          4039.9999618530273
+        ],
+        "recommendedTileSizeM": [
+          4.04,
+          4.04
+        ]
+      },
+      "cobblestone": {
+        "slug": "cobblestone_floor_04",
+        "license": "CC0-1.0",
+        "source": "https://polyhaven.com/a/cobblestone_floor_04",
+        "maps": {
+          "diffuse": {
+            "path": "textures/cobblestone_diffuse.webp",
+            "width": 1024,
+            "height": 1024,
+            "bytes": 163482,
+            "colorSpace": "srgb",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_floor_04/cobblestone_floor_04_diff_1k.jpg",
+            "meanRGB": [
+              137.8,
+              125.3,
+              97.8
+            ]
+          },
+          "normal": {
+            "path": "textures/cobblestone_normal.webp",
+            "width": 512,
+            "height": 512,
+            "bytes": 53114,
+            "colorSpace": "linear",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_floor_04/cobblestone_floor_04_nor_gl_1k.jpg",
+            "meanRGB": [
+              137.2,
+              137.3,
+              246.8
+            ]
+          },
+          "roughness": {
+            "path": "textures/cobblestone_roughness.webp",
+            "width": 512,
+            "height": 512,
+            "bytes": 46410,
+            "colorSpace": "linear",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cobblestone_floor_04/cobblestone_floor_04_rough_1k.jpg",
+            "meanRGB": [
+              159.8,
+              159.8,
+              159.8
+            ]
+          }
+        },
+        "physicalDimensionsMm": [
+          1500,
+          1500
+        ],
+        "recommendedTileSizeM": [
+          1.5,
+          1.5
+        ]
+      },
+      "grass": {
+        "slug": "leafy_grass",
+        "license": "CC0-1.0",
+        "source": "https://polyhaven.com/a/leafy_grass",
+        "maps": {
+          "diffuse": {
+            "path": "textures/grass_diffuse.webp",
+            "width": 1024,
+            "height": 1024,
+            "bytes": 319738,
+            "colorSpace": "srgb",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_diff_1k.jpg",
+            "meanRGB": [
+              151.0,
+              131.3,
+              89.1
+            ]
+          },
+          "normal": {
+            "path": "textures/grass_normal.webp",
+            "width": 512,
+            "height": 512,
+            "bytes": 98866,
+            "colorSpace": "linear",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_nor_gl_1k.jpg",
+            "meanRGB": [
+              127.4,
+              127.6,
+              225.7
+            ]
+          },
+          "roughness": {
+            "path": "textures/grass_roughness.webp",
+            "width": 512,
+            "height": 512,
+            "bytes": 6290,
+            "colorSpace": "linear",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/leafy_grass/leafy_grass_rough_1k.jpg",
+            "meanRGB": [
+              174.7,
+              174.7,
+              174.7
+            ]
+          }
+        },
+        "physicalDimensionsMm": [
+          2000,
+          2000
+        ],
+        "summerDiffuse": {
+          "path": "textures/grass_summer_diffuse.webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 219240,
+          "colorSpace": "srgb",
+          "derivedFrom": "leafy_grass",
+          "note": "Recoloured derivative for a greener summer meadow; original diffuse map retained."
+        },
+        "recommendedTileSizeM": [
+          2.0,
+          2.0
+        ]
+      },
+      "forest": {
+        "slug": "forest_ground_04",
+        "license": "CC0-1.0",
+        "source": "https://polyhaven.com/a/forest_ground_04",
+        "maps": {
+          "diffuse": {
+            "path": "textures/forest_diffuse.webp",
+            "width": 1024,
+            "height": 1024,
+            "bytes": 316806,
+            "colorSpace": "srgb",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_diff_1k.jpg",
+            "meanRGB": [
+              106.3,
+              89.8,
+              67.7
+            ]
+          },
+          "normal": {
+            "path": "textures/forest_normal.webp",
+            "width": 512,
+            "height": 512,
+            "bytes": 84522,
+            "colorSpace": "linear",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_nor_gl_1k.jpg",
+            "meanRGB": [
+              126.1,
+              127.4,
+              235.9
+            ]
+          },
+          "roughness": {
+            "path": "textures/forest_roughness.webp",
+            "width": 512,
+            "height": 512,
+            "bytes": 21678,
+            "colorSpace": "linear",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_rough_1k.jpg",
+            "meanRGB": [
+              229.8,
+              229.8,
+              229.8
+            ]
+          }
+        },
+        "physicalDimensionsMm": [
+          3150.0000953674316,
+          3150.0000953674316
+        ],
+        "recommendedTileSizeM": [
+          3.15,
+          3.15
+        ]
+      },
+      "plaster": {
+        "slug": "white_plaster_02",
+        "license": "CC0-1.0",
+        "source": "https://polyhaven.com/a/white_plaster_02",
+        "maps": {
+          "diffuse": {
+            "path": "textures/plaster_diffuse.webp",
+            "width": 1024,
+            "height": 1024,
+            "bytes": 195608,
+            "colorSpace": "srgb",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_plaster_02/white_plaster_02_diff_1k.jpg",
+            "meanRGB": [
+              141.7,
+              135.3,
+              122.4
+            ]
+          },
+          "normal": {
+            "path": "textures/plaster_normal.webp",
+            "width": 512,
+            "height": 512,
+            "bytes": 8056,
+            "colorSpace": "linear",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_plaster_02/white_plaster_02_nor_gl_1k.jpg",
+            "meanRGB": [
+              129.4,
+              129.3,
+              252.2
+            ]
+          },
+          "roughness": {
+            "path": "textures/plaster_roughness.webp",
+            "width": 512,
+            "height": 512,
+            "bytes": 5382,
+            "colorSpace": "linear",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_plaster_02/white_plaster_02_rough_1k.jpg",
+            "meanRGB": [
+              231.3,
+              231.3,
+              231.3
+            ]
+          }
+        },
+        "physicalDimensionsMm": [
+          1000,
+          1000
+        ],
+        "recommendedTileSizeM": [
+          1.0,
+          1.0
+        ]
+      },
+      "roof_red": {
+        "slug": "roof_tiles",
+        "license": "CC0-1.0",
+        "source": "https://polyhaven.com/a/roof_tiles",
+        "maps": {
+          "diffuse": {
+            "path": "textures/roof_red_diffuse.webp",
+            "width": 1024,
+            "height": 1024,
+            "bytes": 251244,
+            "colorSpace": "srgb",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/roof_tiles/roof_tiles_diff_1k.jpg",
+            "meanRGB": [
+              172.2,
+              141.8,
+              109.5
+            ]
+          },
+          "normal": {
+            "path": "textures/roof_red_normal.webp",
+            "width": 512,
+            "height": 512,
+            "bytes": 34336,
+            "colorSpace": "linear",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/roof_tiles/roof_tiles_nor_gl_1k.jpg",
+            "meanRGB": [
+              125.8,
+              130.1,
+              242.9
+            ]
+          },
+          "roughness": {
+            "path": "textures/roof_red_roughness.webp",
+            "width": 512,
+            "height": 512,
+            "bytes": 68066,
+            "colorSpace": "linear",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/roof_tiles/roof_tiles_rough_1k.jpg",
+            "meanRGB": [
+              171.8,
+              171.8,
+              171.8
+            ]
+          }
+        },
+        "physicalDimensionsMm": [
+          2000,
+          2000
+        ],
+        "recommendedTileSizeM": [
+          2.0,
+          2.0
+        ]
+      },
+      "roof_slate": {
+        "slug": "roof_slates_03",
+        "license": "CC0-1.0",
+        "source": "https://polyhaven.com/a/roof_slates_03",
+        "maps": {
+          "diffuse": {
+            "path": "textures/roof_slate_diffuse.webp",
+            "width": 1024,
+            "height": 1024,
+            "bytes": 94748,
+            "colorSpace": "srgb",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/roof_slates_03/roof_slates_03_diff_1k.jpg",
+            "meanRGB": [
+              112.6,
+              110.5,
+              103.8
+            ]
+          },
+          "normal": {
+            "path": "textures/roof_slate_normal.webp",
+            "width": 512,
+            "height": 512,
+            "bytes": 28242,
+            "colorSpace": "linear",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/roof_slates_03/roof_slates_03_nor_gl_1k.jpg",
+            "meanRGB": [
+              111.4,
+              114.0,
+              251.4
+            ]
+          },
+          "roughness": {
+            "path": "textures/roof_slate_roughness.webp",
+            "width": 512,
+            "height": 512,
+            "bytes": 528,
+            "colorSpace": "linear",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/roof_slates_03/roof_slates_03_rough_1k.jpg",
+            "meanRGB": [
+              255.0,
+              255.0,
+              255.0
+            ]
+          }
+        },
+        "physicalDimensionsMm": [
+          3000,
+          3000
+        ],
+        "recommendedTileSizeM": [
+          3.0,
+          3.0
+        ]
+      },
+      "bark": {
+        "slug": "bark_brown_02",
+        "license": "CC0-1.0",
+        "source": "https://polyhaven.com/a/bark_brown_02",
+        "maps": {
+          "diffuse": {
+            "path": "textures/bark_diffuse.webp",
+            "width": 1024,
+            "height": 1024,
+            "bytes": 242308,
+            "colorSpace": "srgb",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bark_brown_02/bark_brown_02_diff_1k.jpg",
+            "meanRGB": [
+              94.8,
+              85.9,
+              63.7
+            ]
+          },
+          "normal": {
+            "path": "textures/bark_normal.webp",
+            "width": 512,
+            "height": 512,
+            "bytes": 83644,
+            "colorSpace": "linear",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bark_brown_02/bark_brown_02_nor_gl_1k.jpg",
+            "meanRGB": [
+              127.9,
+              127.9,
+              236.2
+            ]
+          },
+          "roughness": {
+            "path": "textures/bark_roughness.webp",
+            "width": 512,
+            "height": 512,
+            "bytes": 27934,
+            "colorSpace": "linear",
+            "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/bark_brown_02/bark_brown_02_rough_1k.jpg",
+            "meanRGB": [
+              230.1,
+              230.1,
+              230.1
+            ]
+          }
+        },
+        "physicalDimensionsMm": [
+          999.9990463256836,
+          999.998927116394
+        ],
+        "recommendedTileSizeM": [
+          1.0,
+          1.0
+        ]
+      },
+      "hdri": {
+        "slug": "kloofendal_48d_partly_cloudy_puresky",
+        "license": "CC0-1.0",
+        "source": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+        "path": "textures/kloofendal_48d_partly_cloudy_puresky_1k.hdr",
+        "bytes": 1435119,
+        "sourceUrl": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_puresky_1k.hdr",
+        "width": 1024,
+        "height": 512,
+        "loader": "Three.js RGBELoader; use PMREMGenerator for environment lighting"
+      }
+    }
+  },
+  "verification": {
+    "file": "verification.json",
+    "coordinateAlignment": "Verified when using the corrected OSM file; original OSM coordinates require reprojection.",
+    "osmBuildingOverlap": {
+      "original": {
+        "osmBuildings": 1876,
+        "meanBestIoU": 0.1024,
+        "medianBestIoU": 0.0132,
+        "overlapping": 999,
+        "iouAbove0.5": 66,
+        "meanBestIoUWithin400m": 0.2655,
+        "meanBestIoUBeyond400m": 0.0525
+      },
+      "reprojected": {
+        "osmBuildings": 1876,
+        "meanBestIoU": 0.7301,
+        "medianBestIoU": 0.9124,
+        "overlapping": 1565,
+        "iouAbove0.5": 1505,
+        "meanBestIoUWithin400m": 0.8765,
+        "meanBestIoUBeyond400m": 0.6853
+      }
+    },
+    "osmRoadBuildingOverlap": {
+      "original": {
+        "samples": 11195,
+        "insideBuildings": 1029,
+        "fractionInsideBuildings": 0.0919
+      },
+      "reprojected": {
+        "samples": 11259,
+        "insideBuildings": 9,
+        "fractionInsideBuildings": 0.0008
+      }
+    },
+    "referencePoints": [
+      {
+        "name": "Bechener Esel",
+        "x": 0.0,
+        "z": 0.0,
+        "lat": 51.0405166,
+        "lon": 7.2099344,
+        "dgm1AtPointM": 250.238,
+        "gridAtPointM": 250.24,
+        "buildingId": "DENW45AL0000g4C2",
+        "buildingFunction": "Gebäude für Wirtschaft oder Gewerbe",
+        "buildingDistanceM": 21.956,
+        "buildingBaseM": 248.828,
+        "buildingTopM": 252.598,
+        "dgm1AtBuildingCenterM": 249.191,
+        "gridAtBuildingCenterM": 249.099,
+        "baseMinusDgm1AtBuildingCenterM": -0.363,
+        "terrainIntersectionMinusDgm1M": {
+          "min": -0.019,
+          "p05": -0.008,
+          "median": 0.001,
+          "p95": 0.011,
+          "max": 0.014
+        },
+        "foundationDepthM": 0.0
+      },
+      {
+        "name": "Kirche St. Antonius Einsiedler",
+        "x": -117.981,
+        "z": -26.57,
+        "lat": 51.0407296,
+        "lon": 7.2082432,
+        "dgm1AtPointM": 248.525,
+        "gridAtPointM": 248.562,
+        "buildingId": "DENW45AL0001kbEm",
+        "buildingFunction": "Kirche",
+        "buildingDistanceM": 0.0,
+        "buildingBaseM": 247.599,
+        "buildingTopM": 258.784,
+        "dgm1AtBuildingCenterM": 248.525,
+        "gridAtBuildingCenterM": 248.562,
+        "baseMinusDgm1AtBuildingCenterM": -0.926,
+        "terrainIntersectionMinusDgm1M": {
+          "min": -0.061,
+          "p05": -0.02,
+          "median": -0.003,
+          "p95": 0.01,
+          "max": 0.088
+        },
+        "foundationDepthM": 0.0
+      },
+      {
+        "name": "Kölner Straße Süd",
+        "x": 69.192,
+        "z": 701.25,
+        "lat": 51.0342288,
+        "lon": 7.2111637,
+        "dgm1AtPointM": 245.997,
+        "gridAtPointM": 245.821,
+        "buildingId": "DENW45AL0000g4SS",
+        "buildingFunction": "Wohngebäude",
+        "buildingDistanceM": 21.446,
+        "buildingBaseM": 245.903,
+        "buildingTopM": 255.133,
+        "dgm1AtBuildingCenterM": 245.965,
+        "gridAtBuildingCenterM": 246.056,
+        "baseMinusDgm1AtBuildingCenterM": -0.062,
+        "terrainIntersectionMinusDgm1M": {
+          "min": -0.02,
+          "p05": -0.005,
+          "median": 0.001,
+          "p95": 0.009,
+          "max": 0.027
+        },
+        "foundationDepthM": 0.0
+      }
+    ],
+    "allBuildings": {
+      "count": 3299,
+      "uniqueIds": 3299,
+      "maxCenterDistanceM": 2049.251,
+      "terrainIntersectionSamples": 185838,
+      "terrainIntersectionMinusDgm1M": {
+        "min": -0.558,
+        "p05": -0.03,
+        "median": -0.0,
+        "p95": 0.031,
+        "max": 0.475
+      },
+      "terrainIntersectionMeanAbsoluteM": 0.013,
+      "baseMinusDgm1AtCenterM": {
+        "min": -3.316,
+        "p05": -1.649,
+        "median": -0.388,
+        "p95": -0.021,
+        "max": 1.33
+      },
+      "buildingsWithCoarseTerrainGapOver10cm": 1025,
+      "maxCoarseTerrainGapM": 2.934,
+      "buildingsWithRemainingGapOver10cmAfterFoundation": 0,
+      "entirelyBuriedBuildings": 1,
+      "maxFoundationDepthM": 3.284,
+      "bridges": [
+        {
+          "id": "DENWAT01D00067AO",
+          "center": [
+            -1411.836,
+            49.402
+          ],
+          "baseElevationM": 191.947,
+          "terrainCenterM": 172.944
+        },
+        {
+          "id": "DENWAT012at0004w",
+          "center": [
+            678.228,
+            1219.648
+          ],
+          "baseElevationM": 207.128,
+          "terrainCenterM": 195.847
+        }
+      ],
+      "buildingsWithCoarseTerrainAboveBaseOver2m": 66,
+      "buildingsWithCoarseTerrainAboveHalfHeight": 26
+    },
+    "limitations": [
+      "The 257x257 terrain approximates the 1 m DGM1. One small pump station (DENW45AL0000lz5Z) is covered by the 257x257 terrain at its center, but is visible with the 513x513 terrain.",
+      "On slopes, LoD2 bases are generally at the lowest ground point, so uphill walls are partly embedded in the terrain, as in reality.",
+      "Two bridges are elevated above the terrain in the source data and were preserved.",
+      "LoD2 does not contain surveyed facade colours, windows or individual trees."
+    ]
+  },
+  "files": {
+    "bechen-lod2.glb": {
+      "path": "bechen-lod2.glb",
+      "absolutePath": "/workspace/bechen-v2-assets/bechen-lod2.glb",
+      "bytes": 5390560,
+      "sha256": "5dfa4252beff105cd84e47a8ef2066275352ac547bc7c8ef94c7957cf1f58a69",
+      "gzipPath": "compressed/bechen-lod2.glb.gz",
+      "gzipBytes": 2105856
+    },
+    "bechen-lod2-meta.json": {
+      "path": "bechen-lod2-meta.json",
+      "absolutePath": "/workspace/bechen-v2-assets/bechen-lod2-meta.json",
+      "bytes": 1497103,
+      "sha256": "29ef528b9c506cfbeb8cdb2569e14b896dc59afd2bb01b447870832628d80876",
+      "gzipPath": "compressed/bechen-lod2-meta.json.gz",
+      "gzipBytes": 191541
+    },
+    "bechen-lod2-foundations.glb": {
+      "path": "bechen-lod2-foundations.glb",
+      "absolutePath": "/workspace/bechen-v2-assets/bechen-lod2-foundations.glb",
+      "bytes": 1204104,
+      "sha256": "8fe8d2faf6fd7caf2e4ac6571f002d31cdcdfb266a695ab1be7d700086053f30",
+      "gzipPath": "compressed/bechen-lod2-foundations.glb.gz",
+      "gzipBytes": 428143
+    },
+    "bechen-dgm1-grid.json": {
+      "path": "bechen-dgm1-grid.json",
+      "absolutePath": "/workspace/bechen-v2-assets/bechen-dgm1-grid.json",
+      "bytes": 1493,
+      "sha256": "00c8ebde70af7219e6f6103f51cf32af902cc7477b3e5b332bb4af76e4f4b430",
+      "gzipPath": "compressed/bechen-dgm1-grid.json.gz",
+      "gzipBytes": 720
+    },
+    "bechen-dgm1-grid.bin": {
+      "path": "bechen-dgm1-grid.bin",
+      "absolutePath": "/workspace/bechen-v2-assets/bechen-dgm1-grid.bin",
+      "bytes": 132098,
+      "sha256": "a5fb9d5dd57128e1554efd8e361fc7b12c116fc077e6cf9ea26edd9d250dc159",
+      "gzipPath": "compressed/bechen-dgm1-grid.bin.gz",
+      "gzipBytes": 119154
+    },
+    "bechen-osm-utm.json": {
+      "path": "bechen-osm-utm.json",
+      "absolutePath": "/workspace/bechen-v2-assets/bechen-osm-utm.json",
+      "bytes": 1177371,
+      "sha256": "12bcaa385ca5b147be2bbed637dc93b1e16dadb6a81465ca2b627874e02e724b",
+      "gzipPath": "compressed/bechen-osm-utm.json.gz",
+      "gzipBytes": 405794
+    },
+    "bechen-dgm1-grid-513.json": {
+      "path": "bechen-dgm1-grid-513.json",
+      "absolutePath": "/workspace/bechen-v2-assets/bechen-dgm1-grid-513.json",
+      "bytes": 958,
+      "sha256": "4de7e2490ec4e7a0aa1f8100cf3f6be67be5e866002d40bf51f8e19dbc7bfc92"
+    },
+    "bechen-dgm1-grid-513.bin.gz": {
+      "path": "bechen-dgm1-grid-513.bin.gz",
+      "absolutePath": "/workspace/bechen-v2-assets/bechen-dgm1-grid-513.bin.gz",
+      "bytes": 462982,
+      "sha256": "eec5ca0ca234b96287294d3aaa33648507f6e3f80b6f449bd08382d2b4f4958a"
+    },
+    "verification.json": {
+      "path": "verification.json",
+      "absolutePath": "/workspace/bechen-v2-assets/verification.json",
+      "bytes": 5553,
+      "sha256": "3ca0ace81750042c6f94c0c1d0498b68d733146b8fbfd7285cf20782931528c0"
+    },
+    "preview-bechen.jpg": {
+      "path": "preview-bechen.jpg",
+      "absolutePath": "/workspace/bechen-v2-assets/preview-bechen.jpg",
+      "bytes": 176400,
+      "sha256": "08ec351fff4ad5da0be5f5c8e029dad01d20e97ffa274fbf9e14c943ed446113"
+    },
+    "textures/asphalt_diffuse.webp": {
+      "path": "textures/asphalt_diffuse.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/asphalt_diffuse.webp",
+      "bytes": 265778,
+      "sha256": "513c13683f0d1613843e7f8529630e2430e8ea8bf8884a98ff0ca1fe1a930ec0"
+    },
+    "textures/asphalt_normal.webp": {
+      "path": "textures/asphalt_normal.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/asphalt_normal.webp",
+      "bytes": 16696,
+      "sha256": "85dbcb383cade0f84675cfeddf8a385ed8bcf3e17da8bb0e930ef7534c5d2483"
+    },
+    "textures/asphalt_roughness.webp": {
+      "path": "textures/asphalt_roughness.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/asphalt_roughness.webp",
+      "bytes": 1866,
+      "sha256": "db54b02cd84f82330a3728a936cb4ff5fe1887b758a06a0450402efd7b025774"
+    },
+    "textures/bark_diffuse.webp": {
+      "path": "textures/bark_diffuse.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/bark_diffuse.webp",
+      "bytes": 242308,
+      "sha256": "4bc26db47c6fe360a1db111b28b59ea587fa410f07fb86700652a1df33b7e000"
+    },
+    "textures/bark_normal.webp": {
+      "path": "textures/bark_normal.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/bark_normal.webp",
+      "bytes": 83644,
+      "sha256": "84e6f9a19accf0173ce5d93e17e0784298833354239ca0a8ac4fe0fa0722b04e"
+    },
+    "textures/bark_roughness.webp": {
+      "path": "textures/bark_roughness.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/bark_roughness.webp",
+      "bytes": 27934,
+      "sha256": "a07adafae5745745494c9a0e3a98ab9242efffeef4e281a06a2fc856c2385620"
+    },
+    "textures/cobblestone_diffuse.webp": {
+      "path": "textures/cobblestone_diffuse.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/cobblestone_diffuse.webp",
+      "bytes": 163482,
+      "sha256": "5849822eb5d6d6dd77b7759740eb0b78d7894d79ae04157e0fb405cb656f20bd"
+    },
+    "textures/cobblestone_normal.webp": {
+      "path": "textures/cobblestone_normal.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/cobblestone_normal.webp",
+      "bytes": 53114,
+      "sha256": "af9c90d3d0a3880099bb799e7543d2d8d6c4841b5876bd85cc09ce9d34977c48"
+    },
+    "textures/cobblestone_roughness.webp": {
+      "path": "textures/cobblestone_roughness.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/cobblestone_roughness.webp",
+      "bytes": 46410,
+      "sha256": "2f7e7debb0c24a080646e03e0a5885baa3740c4a6e9dd7741ce6aad34d39fde0"
+    },
+    "textures/forest_diffuse.webp": {
+      "path": "textures/forest_diffuse.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/forest_diffuse.webp",
+      "bytes": 316806,
+      "sha256": "0300bbf9c5ecda1cfbbda82ed762c272978f081f13510cb50c4362512cbcb73a"
+    },
+    "textures/forest_normal.webp": {
+      "path": "textures/forest_normal.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/forest_normal.webp",
+      "bytes": 84522,
+      "sha256": "5cd0c841059f6a9fa5711756b85423ea1ebf2d1d78b558a0b6041a7897bdd27e"
+    },
+    "textures/forest_roughness.webp": {
+      "path": "textures/forest_roughness.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/forest_roughness.webp",
+      "bytes": 21678,
+      "sha256": "3ccf587fcc8bfcd6cdc65cee8e303c6ebc880caba9a882e5f2991e2373afe75a"
+    },
+    "textures/grass_diffuse.webp": {
+      "path": "textures/grass_diffuse.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/grass_diffuse.webp",
+      "bytes": 319738,
+      "sha256": "f903d11eb4e95ca84c5d7c7b7c67f03ed5e082445221f71758deea870f74383e"
+    },
+    "textures/grass_normal.webp": {
+      "path": "textures/grass_normal.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/grass_normal.webp",
+      "bytes": 98866,
+      "sha256": "e372f1ffecf210d0634342cf131b07e724e113122476e41c93cd4970f6f733b0"
+    },
+    "textures/grass_roughness.webp": {
+      "path": "textures/grass_roughness.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/grass_roughness.webp",
+      "bytes": 6290,
+      "sha256": "bc75ded50bb580d7ceda0c4b2ecf977243597ed8eed517bfa588b37471250f7b"
+    },
+    "textures/grass_summer_diffuse.webp": {
+      "path": "textures/grass_summer_diffuse.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/grass_summer_diffuse.webp",
+      "bytes": 219240,
+      "sha256": "f05f8908a356d8cdb62a3c3ad133317f9ef5ea81851658d90cb8f8f2368732b0"
+    },
+    "textures/kloofendal_48d_partly_cloudy_puresky_1k.hdr": {
+      "path": "textures/kloofendal_48d_partly_cloudy_puresky_1k.hdr",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/kloofendal_48d_partly_cloudy_puresky_1k.hdr",
+      "bytes": 1435119,
+      "sha256": "fd94c84997b8a3c353b62c2125a9b44e19509956986a126e472684432a02d798"
+    },
+    "textures/plaster_diffuse.webp": {
+      "path": "textures/plaster_diffuse.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/plaster_diffuse.webp",
+      "bytes": 195608,
+      "sha256": "f0f5745f717605ca4b8b4bd563a59366e3ba7133e5f1566486adbad3e1bc7aa0"
+    },
+    "textures/plaster_normal.webp": {
+      "path": "textures/plaster_normal.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/plaster_normal.webp",
+      "bytes": 8056,
+      "sha256": "3f0875d39d7d29f5611619571a325741c110e91a0d6f354f438471831a044655"
+    },
+    "textures/plaster_roughness.webp": {
+      "path": "textures/plaster_roughness.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/plaster_roughness.webp",
+      "bytes": 5382,
+      "sha256": "c5b71d355348f8c26fbf96e3fdf15fad3ae03044d678f71fccb7c84cf6ba24cb"
+    },
+    "textures/roof_red_diffuse.webp": {
+      "path": "textures/roof_red_diffuse.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/roof_red_diffuse.webp",
+      "bytes": 251244,
+      "sha256": "0a5fac136416a19e2c0c1d684cbc787ce1dee5f3a31dd3cafd4834c9390d805c"
+    },
+    "textures/roof_red_normal.webp": {
+      "path": "textures/roof_red_normal.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/roof_red_normal.webp",
+      "bytes": 34336,
+      "sha256": "5ed6d36368473d4bc7aaaac5b29d884a26a34f8895366ac2403414bf261bfaa3"
+    },
+    "textures/roof_red_roughness.webp": {
+      "path": "textures/roof_red_roughness.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/roof_red_roughness.webp",
+      "bytes": 68066,
+      "sha256": "bbb64a1e475b66ce684c2bbf7f3e9f3f253117a18fe1846fe4a167b0ac7a68b9"
+    },
+    "textures/roof_slate_diffuse.webp": {
+      "path": "textures/roof_slate_diffuse.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/roof_slate_diffuse.webp",
+      "bytes": 94748,
+      "sha256": "ac4874ce03351b7a4d3374c760e7b8f0963efd802f8feb9be08d10c7354b2bc4"
+    },
+    "textures/roof_slate_normal.webp": {
+      "path": "textures/roof_slate_normal.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/roof_slate_normal.webp",
+      "bytes": 28242,
+      "sha256": "6378d0e9169add837e3c95283322908a3ebaf81ddaefc042016aa1ff1b114eae"
+    },
+    "textures/roof_slate_roughness.webp": {
+      "path": "textures/roof_slate_roughness.webp",
+      "absolutePath": "/workspace/bechen-v2-assets/textures/roof_slate_roughness.webp",
+      "bytes": 528,
+      "sha256": "f0cc5d2dd66c2783daf61269644758c1b0c8103139927d4dcc004130b485128a"
+    },
+    "README.md": {
+      "path": "README.md",
+      "absolutePath": "/workspace/bechen-v2-assets/README.md",
+      "bytes": 1817,
+      "sha256": "a07f5788937ab2ec546b0a6ce637927978e3640230d6714f5e3d6045b1234dad"
+    }
+  },
+  "totals": {
+    "texturesAndHdriBytes": 4089701,
+    "primaryRuntimeBytes": 13492430,
+    "primaryRuntimeGzipBytes": 7340909,
+    "note": "Runtime totals exclude optional 513x513 terrain, preview and verification report. Gzip totals use compressed geometry/metadata and original texture files."
+  }
+}

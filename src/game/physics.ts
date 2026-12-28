@@ -5,12 +5,10 @@ import {
   MAX_GROUND_KMH,
   MAX_TURBO_KMH,
   START_HEADING_DEG,
-  START_LAT,
-  START_LON,
   START_OFFSET_X,
   START_OFFSET_Z,
 } from "./constants";
-import { headingToVector, localToLonLat, lonLatToLocal, wrapHeading } from "./coords";
+import { headingToVector, localToLonLat, wrapHeading } from "./coords";
 import { findRampAt, JUMP_RAMPS, launchFromRamp, rampSurfaceHeight, type JumpRamp } from "./ramps";
 
 export type RideMode = "ground" | "fly";
@@ -68,9 +66,8 @@ const GRAVITY = 18.5;
 const LAUNCH_SPEED = 5.4;
 
 export function createRideState(groundHeight = FALLBACK_GROUND_M): RideState {
-  const local = lonLatToLocal(START_LON, START_LAT);
-  const x = local.x + START_OFFSET_X;
-  const z = local.z + START_OFFSET_Z;
+  const x = START_OFFSET_X;
+  const z = START_OFFSET_Z;
   const geo = localToLonLat(x, z);
   return {
     lon: geo.lon,

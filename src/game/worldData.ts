@@ -1,3 +1,5 @@
+import { fetchJson } from "./assets";
+
 export interface WorldMeta {
   centerLat: number;
   centerLon: number;
@@ -8,15 +10,9 @@ export interface WorldMeta {
   mPerLat: number;
   mPerLon: number;
   radiusM: number;
-}
-
-export interface ElevationGrid {
-  gridN: number;
-  south: number;
-  north: number;
-  west: number;
-  east: number;
-  elevations: number[];
+  coordinateSystem?: string;
+  E0?: number;
+  N0?: number;
 }
 
 export interface RoadFeature {
@@ -38,17 +34,11 @@ export interface AreaFeature {
 
 export interface WorldData {
   meta: WorldMeta;
-  elevation: ElevationGrid;
   roads: RoadFeature[];
   buildings: BuildingFeature[];
   areas: AreaFeature[];
 }
 
 export async function loadWorldData(): Promise<WorldData> {
-  const url = `${import.meta.env.BASE_URL}data/bechen-world-data.json`;
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error(`Weltdaten konnten nicht geladen werden (${response.status}).`);
-  }
-  return (await response.json()) as WorldData;
+  return fetchJson<WorldData>("bechen-osm-utm.json");
 }

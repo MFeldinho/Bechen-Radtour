@@ -2,11 +2,11 @@
 
 Realistisch-natürliches 3D-Mountainbike-Spiel durch **Bechen (51515 Kürten, Bergisches Land)**. Die Welt umfasst den echten **4-km-Durchmesser rund um den Bechener Esel** (`51.040517, 7.209935`). Die App läuft komplett im Browser, ohne laufende Serverkosten und ohne externe Karten- oder GIS-Server. Hosting ist für GitHub Pages unter [https://mfeldinho.github.io/Bechen-Radtour/](https://mfeldinho.github.io/Bechen-Radtour/) gedacht.
 
-Die 3D-Welt wird mit **Three.js** aus lokal gespeicherten OpenStreetMap- und EU-DEM-Daten aufgebaut.
+Die 3D-Welt wird mit **Three.js** aus lokalen Geobasis-NRW-Daten (LoD2, DGM1), UTM-projizierten OpenStreetMap-Daten und CC0-PBR-Texturen aufgebaut.
 
 ## Spielanleitung
 
-Du startest am **Bechener Esel / Kölner Straße**. Fahre auf Straßenniveau durch Bechen, springe über Holz-/Erd-Rampen, sammle leuchtende Checkpoint-Ringe und wechsle optional in den Flugmodus. Boden- und Luft-Checkpoints liegen exakt an den verifizierten Ortskoordinaten.
+Du startest am **Bechener Esel / Kölner Straße**. Fahre auf Straßenniveau durch Bechen, springe über Holz-/Erd-Rampen, sammle leuchtende Checkpoint-Ringe und wechsle optional in den Flugmodus. Boden- und Luft-Checkpoints liegen an den verifizierten Ortskoordinaten.
 
 Punkte und Kombo steigen, wenn du Ringe zügig hintereinander einsammelst. Sprünge geben Airtime-Bonus. Ein Richtungspfeil und die Minimap zeigen zum nächsten offenen Checkpoint.
 
@@ -42,12 +42,13 @@ Jeder Ort hat einen Boden-Ring und einen Luft-Ring senkrecht darüber:
 
 ## Datenquellen und Lizenzen
 
-- **Straßen, Gebäude und Flächen:** © [OpenStreetMap](https://www.openstreetmap.org/copyright)-Mitwirkende, lokale Meterkoordinaten um den Bechener Esel.
-- **Höhenrelief:** EU-DEM (European Digital Elevation Model), 10×10-Stützraster für den 4×4-km-Ausschnitt, bilinear interpoliert.
-- **Ortsmarken:** Koordinaten aus OpenStreetMap / Nominatim, Stand Dezember 2026.
+- **Gebäude:** 3.299 amtliche LoD2-Modelle, © Geobasis NRW, Datenlizenz Deutschland – Zero – 2.0
+- **Gelände:** DGM1 257×257, © Geobasis NRW, Datenlizenz Deutschland – Zero – 2.0
+- **Straßen, Flächen und Filter-Gebäude:** © [OpenStreetMap](https://www.openstreetmap.org/copyright)-Mitwirkende, lokal nach EPSG:25832 um den Bechener Esel projiziert
+- **PBR-Texturen und HDRI:** Poly Haven, CC0 1.0
 - **Three.js:** MIT-Lizenz. Es werden keine externen Kartenkacheln, kein CesiumJS und kein ArcGIS zur Laufzeit geladen.
 
-Die Weltdatei liegt unter `public/data/bechen-world-data.json` und wird über `import.meta.env.BASE_URL + 'data/bechen-world-data.json'` geladen.
+Die Weltdaten liegen unter `public/assets/bechen/` und werden über `import.meta.env.BASE_URL + 'assets/bechen/…'` geladen.
 
 ## Lokale Entwicklung
 

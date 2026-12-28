@@ -12,7 +12,7 @@ export interface JumpRamp {
 /** Sichtbare Sprungrampen an Straßen und Hügeln in Bechen. */
 export const JUMP_RAMPS: JumpRamp[] = [
   { id: "ramp-esel", name: "Rampe Eselplatz", x: 6, z: 48, headingDeg: 156, lengthM: 7.5, widthM: 3.2, heightM: 1.35 },
-  { id: "ramp-kirche", name: "Rampe Kirchweg", x: -78, z: -8, headingDeg: 248, lengthM: 7.2, widthM: 3.0, heightM: 1.25 },
+  { id: "ramp-kirche", name: "Rampe Kirchweg", x: -168, z: 36, headingDeg: 210, lengthM: 7.2, widthM: 3.0, heightM: 1.25 },
   { id: "ramp-schule", name: "Rampe Schulweg", x: 128, z: -62, headingDeg: 42, lengthM: 7.4, widthM: 3.1, heightM: 1.3 },
   { id: "ramp-mitte", name: "Rampe Dorfmitte", x: 28, z: 96, headingDeg: 168, lengthM: 7.0, widthM: 3.0, heightM: 1.2 },
   { id: "ramp-sued", name: "Rampe Kölner Straße Süd", x: -168, z: 860, headingDeg: 172, lengthM: 8.0, widthM: 3.4, heightM: 1.45 },

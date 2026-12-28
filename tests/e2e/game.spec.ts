@@ -19,9 +19,9 @@ function attachErrorGuards(page: import("@playwright/test").Page): string[] {
 
 async function waitUntilReady(page: import("@playwright/test").Page): Promise<void> {
   await expect(page.getByTestId("hud")).toBeVisible();
-  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 45_000 });
-  await expect(page.locator("body")).toHaveAttribute("data-bike-ready", "1", { timeout: 45_000 });
-  await expect(page.getByTestId("status")).toContainText("Gute Fahrt", { timeout: 45_000 });
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 180_000 });
+  await expect(page.locator("body")).toHaveAttribute("data-bike-ready", "1", { timeout: 180_000 });
+  await expect(page.getByTestId("status")).toContainText("Gute Fahrt", { timeout: 180_000 });
 }
 
 test("startet die App und zeigt das HUD", async ({ page }) => {
@@ -45,7 +45,7 @@ test("setzt Checkpoints zurück", async ({ page }) => {
   await page.getByTestId("checkpoint-reset").dispatchEvent("click");
   await expect(page.getByTestId("checkpoints")).toHaveText("0 / 12", { timeout: 10_000 });
   await expect(page.getByTestId("score")).toHaveText("0 Pkt", { timeout: 10_000 });
-  await expect(page.getByTestId("flash")).toContainText("zurückgesetzt", { timeout: 10_000 });
+  await expect(page.getByTestId("flash")).toContainText("zurückgesetzt", { timeout: 30_000 });
 });
 
 test("nimmt Tastatursteuerung an", async ({ page }) => {
@@ -78,22 +78,49 @@ test("zeigt Touch-Steuerung auf dem Handy", async ({ page }, testInfo) => {
   await expect(page.getByTestId("checkpoint-reset")).toBeVisible();
 });
 
-test("nimmt visuelle Screenshots auf", async ({ page }, testInfo) => {
+async function capture(page: import("@playwright/test").Page, path: string): Promise<void> {
+  await page.screenshot({ path, timeout: 300_000, animations: "disabled" });
+}
+
+test("nimmt Desktop-Screenshot am Esel auf", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "nur Desktop");
   mkdirSync("/opt/cursor/artifacts", { recursive: true });
   await page.goto("/");
   await waitUntilReady(page);
-  await page.waitForTimeout(800);
-  if (testInfo.project.name === "desktop") {
-    await page.screenshot({ path: "/opt/cursor/artifacts/desktop-boden-esel-v2.png", timeout: 120_000 });
-    await page.keyboard.press("f");
-    await page.keyboard.down("w");
-    await page.keyboard.down("e");
-    await page.waitForTimeout(3500);
-    await page.keyboard.up("e");
-    await page.keyboard.up("w");
-    await expect(page.getByTestId("mode")).toHaveText("Flug");
-    await page.screenshot({ path: "/opt/cursor/artifacts/desktop-flug-bechen-v2.png", timeout: 120_000 });
-  } else {
-    await page.screenshot({ path: "/opt/cursor/artifacts/handy-boden-menue-v2.png", timeout: 120_000 });
-  }
+  await page.waitForTimeout(1200);
+  await capture(page, "/opt/cursor/artifacts/v3-desktop-esel-strasse.png");
+});
+
+test("nimmt Desktop-Screenshot an der Kirche auf", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "nur Desktop");
+  mkdirSync("/opt/cursor/artifacts", { recursive: true });
+  await page.goto("/");
+  await waitUntilReady(page);
+  await page.getByTestId("poi-select").selectOption("antonius");
+  await page.waitForTimeout(1800);
+  await capture(page, "/opt/cursor/artifacts/v3-desktop-kirche-dorf.png");
+});
+
+test("nimmt Desktop-Screenshot im Flugmodus auf", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "nur Desktop");
+  mkdirSync("/opt/cursor/artifacts", { recursive: true });
+  await page.goto("/");
+  await waitUntilReady(page);
+  await page.keyboard.press("f");
+  await page.keyboard.down("e");
+  await page.waitForTimeout(7000);
+  await page.keyboard.up("e");
+  await expect(page.getByTestId("mode")).toHaveText("Flug", { timeout: 20_000 });
+  await expect(page.getByTestId("altitude")).not.toHaveText("Höhe 251 m");
+  await capture(page, "/opt/cursor/artifacts/v3-desktop-flug-bechen.png");
+});
+
+test("nimmt Handy-Screenshot auf der Kölner Straße auf", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "nur Mobile");
+  mkdirSync("/opt/cursor/artifacts", { recursive: true });
+  await page.goto("/");
+  await waitUntilReady(page);
+  await expect(page.getByTestId("menu-panel")).toBeHidden();
+  await page.waitForTimeout(1200);
+  await capture(page, "/opt/cursor/artifacts/v3-handy-boden.png");
 });

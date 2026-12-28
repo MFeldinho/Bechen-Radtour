@@ -3,7 +3,9 @@ import { createBike } from "./bike/model";
 import { ChaseCamera } from "./camera/chase";
 import { GameAudio } from "./game/audio";
 import { CHECKPOINTS, collectNearby, headingToCheckpoint, nextOpenCheckpoint } from "./game/checkpoints";
-import { lonLatToLocal } from "./game/coords";
+import { headingBetween, localToLonLat, lonLatToLocal } from "./game/coords";
+import type { BuildingFeature, RoadFeature } from "./game/worldData";
+import { pointInPolygon } from "./world/geom";
 import { InputController } from "./game/input";
 import { createRideState, stepRide, type RideState } from "./game/physics";
 import { type Poi } from "./game/pois";
@@ -18,7 +20,6 @@ import {
   saveMuted,
   saveScore,
 } from "./game/storage";
-import { loadWorldData } from "./game/worldData";
 import { createHud } from "./ui/hud";
 import { Minimap } from "./ui/minimap";
 import { markCheckpointCollected, pulseCheckpoints, resetCheckpointMarkers } from "./world/props";
@@ -45,13 +46,15 @@ let lastTurbo = false;
 let lastMode = ride.mode;
 let lastAirborne = false;
 let collectArmed = false;
+let lastCamX = ride.x;
+let lastCamZ = ride.z;
 
 async function boot(): Promise<void> {
   hud.setStatus("Echte Bechen-Daten werden geladen …");
-  const data = await loadWorldData();
   const container = document.querySelector("#scene") as HTMLElement;
   hud.setStatus("3D-Welt wird aufgebaut …");
-  const world = buildWorld(container, data);
+  const world = await buildWorld(container);
+  const data = world.data;
   const bike = createBike();
   world.scene.add(bike.root);
   for (const id of collected) {
@@ -66,12 +69,22 @@ async function boot(): Promise<void> {
   hud.bind({
     onTeleport: (poi: Poi) => {
       const local = lonLatToLocal(poi.lon, poi.lat);
-      ride.x = local.x;
-      ride.z = local.z;
-      ride.lon = poi.lon;
-      ride.lat = poi.lat;
+      if (poi.id === "antonius") {
+        ride.x = -71.0;
+        ride.z = -4.8;
+        ride.headingDeg = headingBetween(ride.x, ride.z, -136.14, -16.08);
+      } else {
+        const snapped = scenicRoadPoint(data.roads, data.buildings, local.x, local.z, poi.id);
+        ride.x = snapped.x;
+        ride.z = snapped.z;
+        ride.headingDeg = headingBetween(ride.x, ride.z, local.x, local.z);
+      }
+      const geo = localToLonLat(ride.x, ride.z);
+      ride.lon = geo.lon;
+      ride.lat = geo.lat;
       ride.speedMps = 0;
       ride.height = world.sample(ride.x, ride.z) + 1.05;
+      cameraRig.snap();
     },
     onResetCheckpoints: () => {
       collected = new Set();
@@ -113,8 +126,9 @@ async function boot(): Promise<void> {
   hud.setStatus("Gute Fahrt durch Bechen!");
 
   const frame = (now: number) => {
-    let remaining = Math.min(0.25, (now - lastTime) / 1000);
+    const frameDt = Math.min(1.25, Math.max(0, (now - lastTime) / 1000));
     lastTime = now;
+    let remaining = frameDt;
     const controls = input.sample();
     const groundHeight = groundNow();
     while (remaining > 0) {
@@ -126,8 +140,14 @@ async function boot(): Promise<void> {
     }
 
     bike.update(ride, now / 1000);
-    cameraRig.update(world.camera, ride, 0.016);
+    if (Math.hypot(ride.x - lastCamX, ride.z - lastCamZ) > 18) {
+      cameraRig.snap();
+    }
+    lastCamX = ride.x;
+    lastCamZ = ride.z;
+    cameraRig.update(world.camera, ride, Math.min(0.08, frameDt || 0.016));
     world.sky.update(ride.x, ride.z);
+    world.vegetation.update(now / 1000);
     pulseCheckpoints(world.checkpoints, now / 1000);
 
     const next = nextOpenCheckpoint(collected, ride.lon, ride.lat);
@@ -180,3 +200,89 @@ boot().catch((error: unknown) => {
   const message = error instanceof Error ? error.message : String(error);
   hud.setStatus(`Start fehlgeschlagen: ${message}`);
 });
+
+function buildingClearance(buildings: BuildingFeature[], x: number, z: number): number {
+  let best = 40;
+  for (const building of buildings) {
+    if (pointInPolygon(x, z, building.pts)) return 0;
+    let cx = 0;
+    let cz = 0;
+    for (const p of building.pts) {
+      cx += p[0];
+      cz += p[1];
+    }
+    const n = Math.max(1, building.pts.length);
+    best = Math.min(best, Math.hypot(cx / n - x, cz / n - z));
+  }
+  return best;
+}
+
+function scenicRoadPoint(
+  roads: RoadFeature[],
+  buildings: BuildingFeature[],
+  x: number,
+  z: number,
+  poiId: string,
+): { x: number; z: number } {
+  const driveable = new Set(["primary", "primary_link", "secondary", "tertiary", "residential", "unclassified", "living_street"]);
+  const preferredNames =
+    poiId === "antonius"
+      ? ["Odenthaler Straße", "Altenberger Straße", "Alte Schulstraße"]
+      : [];
+  const preferred = roads.filter((road) => driveable.has(road.type));
+  const named = preferred.filter((road) => preferredNames.includes(road.name ?? ""));
+  const pool = named.length > 0 ? named : preferred.length > 0 ? preferred : roads;
+  let best = { x, z, score: Number.NEGATIVE_INFINITY };
+  for (const road of pool) {
+    for (let i = 1; i < road.pts.length; i++) {
+      const a = road.pts[i - 1]!;
+      const b = road.pts[i]!;
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      const len = Math.hypot(dx, dz) || 1;
+      const steps = Math.max(1, Math.ceil(len / 4));
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const px = a[0] + dx * t;
+        const pz = a[1] + dz * t;
+        const dist = Math.hypot(px - x, pz - z);
+        if (dist < 18 || dist > 62) continue;
+        const clearance = buildingClearance(buildings, px, pz);
+        if (clearance < 7) continue;
+        const namedBonus = preferredNames.includes(road.name ?? "") ? 8 : 0;
+        const score = namedBonus + clearance * 0.35 - Math.abs(dist - 36) * 0.12;
+        if (score > best.score) {
+          best = { x: px, z: pz, score };
+        }
+      }
+    }
+  }
+  if (best.score === Number.NEGATIVE_INFINITY) {
+    return nearestRoadPoint(roads, x, z);
+  }
+  return best;
+}
+
+function nearestRoadPoint(roads: RoadFeature[], x: number, z: number): { x: number; z: number } {
+  const driveable = new Set(["primary", "primary_link", "secondary", "tertiary", "residential", "unclassified", "living_street"]);
+  const preferred = roads.filter((road) => driveable.has(road.type));
+  const pool = preferred.length > 0 ? preferred : roads;
+  let best = { x, z, dist: Number.POSITIVE_INFINITY };
+  for (const road of pool) {
+    for (let i = 1; i < road.pts.length; i++) {
+      const a = road.pts[i - 1]!;
+      const b = road.pts[i]!;
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      const len2 = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / len2));
+      const px = a[0] + dx * t;
+      const pz = a[1] + dz * t;
+      const dist = Math.hypot(px - x, pz - z);
+      if (dist < best.dist) {
+        best = { x: px, z: pz, dist };
+      }
+    }
+  }
+  return best;
+}

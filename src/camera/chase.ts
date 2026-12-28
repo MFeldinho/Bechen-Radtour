@@ -9,13 +9,23 @@ export class ChaseCamera {
   private initialized = false;
   fov = 62;
 
+  snap(): void {
+    this.initialized = false;
+  }
+
   update(camera: THREE.PerspectiveCamera, state: RideState, dt: number): void {
     const dir = headingToVector(state.headingDeg);
-    const back = state.mode === "fly" ? 9.2 : CAMERA_BACK_M;
-    const up = state.mode === "fly" ? 3.0 : CAMERA_HEIGHT_M;
-    const desired = new THREE.Vector3(state.x - dir.x * back, state.height + up, state.z - dir.z * back);
-    const lookAhead = state.mode === "fly" ? 3.4 : 5.2;
-    const lookTarget = new THREE.Vector3(state.x + dir.x * lookAhead, state.height + 1.15, state.z + dir.z * lookAhead);
+    const back = state.mode === "fly" ? 22 : CAMERA_BACK_M;
+    const up = state.mode === "fly" ? 14.5 : CAMERA_HEIGHT_M;
+    const side = state.mode === "fly" ? 1.4 : 1.15;
+    const desired = new THREE.Vector3(
+      state.x - dir.x * back + dir.z * side,
+      state.height + up,
+      state.z - dir.z * back - dir.x * side,
+    );
+    const lookAhead = state.mode === "fly" ? 28 : 6.4;
+    const lookY = state.mode === "fly" ? state.height - 10.5 : state.height + 1.05;
+    const lookTarget = new THREE.Vector3(state.x + dir.x * lookAhead, lookY, state.z + dir.z * lookAhead);
     if (!this.initialized) {
       this.current.copy(desired);
       this.look.copy(lookTarget);
@@ -26,7 +36,7 @@ export class ChaseCamera {
       this.current.lerp(desired, alpha);
       this.look.lerp(lookTarget, alpha);
       const offset = this.current.clone().sub(new THREE.Vector3(state.x, state.height, state.z));
-      const maxBack = state.mode === "fly" ? 11 : 7.2;
+      const maxBack = state.mode === "fly" ? 28 : 5.6;
       if (offset.length() > maxBack + 1.5) {
         offset.setLength(maxBack);
         this.current.copy(new THREE.Vector3(state.x, state.height, state.z).add(offset));
