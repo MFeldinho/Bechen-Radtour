@@ -162,6 +162,21 @@ test("zeigt den GTA-Startscreen auf dem Handy", async ({ page }, testInfo) => {
   await waitUntilReady(page, false);
   await expect(page.getByTestId("start-screen")).toBeVisible();
   await expect(page.getByTestId("start-go")).toBeVisible();
+  const scroll = await page.evaluate(() => {
+    window.scrollTo(200, 200);
+    return {
+      x: window.scrollX,
+      y: window.scrollY,
+      width: document.documentElement.scrollWidth,
+      height: document.documentElement.scrollHeight,
+      innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight,
+    };
+  });
+  expect(scroll.x).toBe(0);
+  expect(scroll.y).toBe(0);
+  expect(scroll.width).toBeLessThanOrEqual(scroll.innerWidth);
+  expect(scroll.height).toBeLessThanOrEqual(scroll.innerHeight);
   const client = await page.context().newCDPSession(page);
   const shot = await client.send("Page.captureScreenshot", { format: "png", fromSurface: true });
   writeFileSync("/opt/cursor/artifacts/v7-startscreen-handy.png", Buffer.from(shot.data, "base64"));
