@@ -264,11 +264,11 @@ function addChurch(root: THREE.Group, sample: (x: number, z: number) => number):
   for (const [nx, nz] of faceDirs) {
     const len = Math.hypot(nx, nz) || 1;
     const yaw = Math.atan2(nx / len, nz / len);
-    const clock = new THREE.Mesh(new THREE.CircleGeometry(1.05, 28), clockMat);
+    const clock = new THREE.Mesh(new THREE.CircleGeometry(1.35, 28), clockMat);
     clock.position.set((nx / len) * (CHURCH_TOWER.half + 0.06), clockY, (nz / len) * (CHURCH_TOWER.half + 0.06));
     clock.rotation.y = yaw;
     church.add(clock);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.1, 0.055, 8, 28), stone);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.07, 8, 28), stone);
     ring.position.copy(clock.position);
     ring.rotation.y = yaw;
     church.add(ring);
@@ -342,10 +342,10 @@ function makeTownSign(): THREE.Group {
     ctx.strokeRect(12, 12, 744, 360);
     ctx.fillStyle = "#111";
     ctx.textAlign = "center";
-    ctx.font = "bold 118px sans-serif";
-    ctx.fillText("Bechen", 384, 175);
-    ctx.font = "bold 52px sans-serif";
-    ctx.fillText("Gemeinde Kürten", 384, 268);
+    ctx.font = "bold 128px sans-serif";
+    ctx.fillText("Bechen", 384, 168);
+    ctx.font = "bold 64px sans-serif";
+    ctx.fillText("Gemeinde Kürten", 384, 272);
   }
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;

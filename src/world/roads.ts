@@ -223,49 +223,6 @@ function addCenterLine(
   }
 }
 
-function addRoundaboutEdge(
-  accum: MeshAccum,
-  pts: [number, number][],
-  width: number,
-  sample: (x: number, z: number) => number,
-  lift: number,
-): void {
-  const line = densify(pts, 2.4);
-  const inset = width * 0.38;
-  for (const sign of [-1, 1]) {
-    for (let i = 0; i < line.length - 1; i++) {
-      const a = line[i]!;
-      const b = line[i + 1]!;
-      const dx = b[0] - a[0];
-      const dz = b[1] - a[1];
-      const len = Math.hypot(dx, dz);
-      if (len < 0.2) continue;
-      const ox = (-dz / len) * inset * sign;
-      const oz = (dx / len) * inset * sign;
-      const px = (-dz / len) * 0.055 * sign;
-      const pz = (dx / len) * 0.055 * sign;
-      const y0 = sample(a[0] + ox, a[1] + oz) + lift;
-      const y1 = sample(b[0] + ox, b[1] + oz) + lift;
-      accum.addQuad(
-        a[0] + ox + px,
-        y0,
-        a[1] + oz + pz,
-        a[0] + ox - px,
-        y0,
-        a[1] + oz - pz,
-        b[0] + ox - px,
-        y1,
-        b[1] + oz - pz,
-        b[0] + ox + px,
-        y1,
-        b[1] + oz + pz,
-        1,
-        1,
-      );
-    }
-  }
-}
-
 function toGeometry(accum: MeshAccum): THREE.BufferGeometry {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(accum.positions, 3));
@@ -330,9 +287,7 @@ export function createRoads(
     const target = kind === "asphalt" ? (mainAsphalt ? asphaltMain : asphaltSide) : kind === "cobble" ? cobble : gravel;
     addRibbon(target, curbs, road.pts, width, sample, lift, kind === "asphalt" ? undefined : overlapsAsphalt);
     const roundabout = isRoundaboutArc(road);
-    if (roundabout && kind === "asphalt") {
-      addRoundaboutEdge(lines, road.pts, width, sample, lift + 0.02);
-    } else if ((lined.has(road.type) || namedMain) && kind === "asphalt") {
+    if (!roundabout && (lined.has(road.type) || namedMain) && kind === "asphalt") {
       addEdgeLines(lines, road.pts, width, sample, lift + 0.025);
     }
     if ((centerLined.has(road.type) || namedMain) && kind === "asphalt" && !skipDashedCenter(road)) {
