@@ -127,7 +127,7 @@ export function createVillageLife(
   finish(heads, root, false);
 
   const hedgeMesh = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(2.3, 0.8, 0.42),
+    new THREE.BoxGeometry(0.46, 0.85, 2.4),
     new THREE.MeshStandardMaterial({ color: 0x4a623c, roughness: 0.92 }),
     Math.max(1, hedges.length),
   );
@@ -136,7 +136,7 @@ export function createVillageLife(
   finish(hedgeMesh, root);
 
   const fenceMesh = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(2.1, 0.85, 0.08),
+    new THREE.BoxGeometry(0.08, 0.85, 2.2),
     new THREE.MeshStandardMaterial({ color: 0x8a6238, roughness: 0.78 }),
     Math.max(1, fences.length),
   );
@@ -329,29 +329,37 @@ export function createVillageLife(
       return dist < best.dist ? { item, dist } : best;
     }, { item: samples[0]!, dist: Number.POSITIVE_INFINITY }).item;
   const zebraYaw = zebraRoad.yaw;
-  const zebraFwd = { x: -Math.sin(zebraYaw), z: -Math.cos(zebraYaw) };
-  for (let i = 0; i < 8; i++) {
+  const zebraRight = { x: Math.cos(zebraYaw), z: -Math.sin(zebraYaw) };
+  const zebraMat = new THREE.MeshStandardMaterial({
+    color: 0xf7f4ec,
+    roughness: 0.62,
+    polygonOffset: true,
+    polygonOffsetFactor: -8,
+    polygonOffsetUnits: -8,
+  });
+  for (let i = 0; i < 7; i++) {
     const holder = new THREE.Group();
-    const along = (i - 3.5) * 0.5;
-    const zx = zebraRoad.x + zebraFwd.x * along;
-    const zz = zebraRoad.z + zebraFwd.z * along;
+    const across = (i - 3) * 0.62;
+    const zx = zebraRoad.x + zebraRight.x * across;
+    const zz = zebraRoad.z + zebraRight.z * across;
     holder.position.set(zx, sample(zx, zz) + 0.232, zz);
     holder.rotation.y = zebraYaw;
-    const stripe = new THREE.Mesh(
-      new THREE.PlaneGeometry(zebraRoad.half * 1.78, 0.34),
-      new THREE.MeshStandardMaterial({
-        color: 0xf7f4ec,
-        roughness: 0.5,
-        polygonOffset: true,
-        polygonOffsetFactor: -8,
-        polygonOffsetUnits: -8,
-      }),
-    );
+    const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.38, zebraRoad.half * 1.55), zebraMat);
     stripe.rotation.x = -Math.PI / 2;
     stripe.receiveShadow = true;
     holder.add(stripe);
     root.add(holder);
   }
+  const zebraSign = canvasSign((ctx) => {
+    ctx.fillStyle = "#1d4f91";
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = "#f4f1e8";
+    ctx.fillRect(48, 36, 160, 184);
+    ctx.fillStyle = "#1a1a1a";
+    for (let i = 0; i < 5; i++) ctx.fillRect(78, 58 + i * 30, 100, 14);
+  });
+  addSignBoard(root, sample, zebraRoad.x + zebraRight.x * (zebraRoad.half + 1.7), zebraRoad.z + zebraRight.z * (zebraRoad.half + 1.7), zebraYaw, zebraSign, 0.62, 0.62, 2.4);
+  addSignBoard(root, sample, zebraRoad.x - zebraRight.x * (zebraRoad.half + 1.7), zebraRoad.z - zebraRight.z * (zebraRoad.half + 1.7), zebraYaw + Math.PI, zebraSign, 0.62, 0.62, 2.4);
 
   const extras: { x: number; z: number; kind: "post" | "bin" | "box" }[] = [
     { x: 11, z: 22, kind: "post" },
@@ -379,17 +387,22 @@ export function createVillageLife(
   }
 
   const shops = [
-    { x: 12.6, z: 19.4, title: "Bäckerei", color: 0xc45c3e, yaw: 1.15 },
-    { x: -14.8, z: -2.4, title: "Imbiss", color: 0xb4532a, yaw: 0.35 },
-    { x: 28.6, z: 6.8, title: "Gasthof", color: 0x3e5c45, yaw: -0.8 },
-    { x: 8.6, z: 34.2, title: "Dorfladen", color: 0x3d5f8a, yaw: 1.2 },
+    { x: 11.8, z: 21.2, title: "Bäckerei", color: 0xc45c3e, wall: 0xe8d3b0 },
+    { x: -2.4, z: 18.6, title: "Kiosk & Lotto", color: 0xb4532a, wall: 0xd9c4a4 },
+    { x: 13.4, z: 32.8, title: "Apotheke", color: 0x2f7a4a, wall: 0xe4ddd0 },
+    { x: -1.6, z: 33.4, title: "Gasthaus", color: 0x3e5c45, wall: 0xcbb79a },
+    { x: 16.2, z: 8.4, title: "Bäckerei", color: 0xa33b32, wall: 0xe6d0ae },
+    { x: -8.8, z: 6.2, title: "Kiosk & Lotto", color: 0x8a4a28, wall: 0xd4c2a6 },
+    { x: 26.4, z: -2.2, title: "Gasthaus", color: 0x6a3d2c, wall: 0xd8c4aa },
+    { x: -48, z: -2.4, title: "Apotheke", color: 0x2a6a48, wall: 0xe2d8c8 },
   ];
   for (const shop of shops) {
     const near = samples.reduce((best, item) => (Math.hypot(item.x - shop.x, item.z - shop.z) < Math.hypot(best.x - shop.x, best.z - shop.z) ? item : best), samples[0]!);
     let spot: { x: number; z: number } | null = null;
-    for (const side of [1, -1]) {
-      const candidate = roadsidePoint(samples, near.x, near.z, near.yaw, side, near.half + 2.55);
-      if (!onCarriageway(samples, candidate.x, candidate.z, 0.4) && !blockedSpot(candidate.x, candidate.z)) {
+    const prefer = Math.sign((shop.x - near.x) * Math.cos(near.yaw) + (shop.z - near.z) * -Math.sin(near.yaw)) || 1;
+    for (const side of [prefer, -prefer]) {
+      const candidate = roadsidePoint(samples, near.x, near.z, near.yaw, side, near.half + 5.35);
+      if (!onCarriageway(samples, candidate.x, candidate.z, 1.7) && !blockedSpot(candidate.x, candidate.z)) {
         spot = candidate;
         break;
       }
@@ -398,15 +411,22 @@ export function createVillageLife(
     const g = new THREE.Group();
     g.position.set(spot.x, sample(spot.x, spot.z), spot.z);
     g.rotation.y = Math.atan2(near.x - spot.x, near.z - spot.z);
-    const door = new THREE.Mesh(new THREE.BoxGeometry(0.85, 2.0, 0.08), new THREE.MeshStandardMaterial({ color: 0x4a3424, roughness: 0.6 }));
-    door.position.set(-0.65, 1.02, 0);
+    const plaster = new THREE.MeshStandardMaterial({ color: shop.wall, roughness: 0.82 });
+    const body = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.15, 3.3), plaster);
+    body.position.set(0, 1.58, -1.55);
+    body.castShadow = true;
+    body.receiveShadow = true;
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.18, 3.6), new THREE.MeshStandardMaterial({ color: 0x6a3a30, roughness: 0.7 }));
+    roof.position.set(0, 3.22, -1.55);
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.92, 2.05, 0.08), new THREE.MeshStandardMaterial({ color: 0x4a3424, roughness: 0.6 }));
+    door.position.set(-1.15, 1.05, 0.12);
     const window = new THREE.Mesh(
-      new THREE.BoxGeometry(1.5, 1.2, 0.06),
-      new THREE.MeshStandardMaterial({ color: 0x1c2830, roughness: 0.2, metalness: 0.18 }),
+      new THREE.BoxGeometry(1.85, 1.35, 0.06),
+      new THREE.MeshStandardMaterial({ color: 0x1c2830, roughness: 0.18, metalness: 0.22, emissive: 0x243038, emissiveIntensity: 0.18 }),
     );
-    window.position.set(0.65, 1.3, 0);
-    const awning = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.08, 0.85), new THREE.MeshStandardMaterial({ color: shop.color, roughness: 0.55 }));
-    awning.position.set(0, 2.2, 0.35);
+    window.position.set(0.85, 1.42, 0.12);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.1, 1.05), new THREE.MeshStandardMaterial({ color: shop.color, roughness: 0.52 }));
+    awning.position.set(0, 2.28, 0.55);
     const sign = canvasSign((ctx, w) => {
       ctx.fillStyle = "#f4efe4";
       ctx.fillRect(0, 0, w, 100);
@@ -415,9 +435,19 @@ export function createVillageLife(
       ctx.textAlign = "center";
       ctx.fillText(shop.title, w / 2, 64);
     }, 320, 100);
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.4), new THREE.MeshStandardMaterial({ map: sign, roughness: 0.45 }));
-    board.position.set(0, 2.5, 0.05);
-    g.add(door, window, awning, board);
+    const board = new THREE.Mesh(new THREE.PlaneGeometry(2.35, 0.52), new THREE.MeshStandardMaterial({ map: sign, roughness: 0.45 }));
+    board.position.set(0, 2.72, 0.14);
+    const table = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.06, 10), new THREE.MeshStandardMaterial({ color: 0x6b4a2c, roughness: 0.7 }));
+    table.position.set(1.55, 0.72, 0.85);
+    const chair = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.44, 0.34), new THREE.MeshStandardMaterial({ color: 0x3d342c, roughness: 0.68 }));
+    chair.position.set(1.95, 0.28, 0.85);
+    const chair2 = chair.clone();
+    chair2.position.set(1.15, 0.28, 0.85);
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.3, 8), new THREE.MeshStandardMaterial({ color: 0x8a4a32, roughness: 0.7 }));
+    pot.position.set(-1.85, 0.16, 0.7);
+    const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), new THREE.MeshStandardMaterial({ color: 0xd45b6a, roughness: 0.55 }));
+    bloom.position.set(-1.85, 0.4, 0.7);
+    g.add(body, roof, door, window, awning, board, table, chair, chair2, pot, bloom);
     root.add(g);
   }
 
@@ -496,5 +526,288 @@ export function createVillageLife(
     finish(chimneyMesh, root);
   }
 
+  densifyOrtskern(root, samples, sample, tryPlace);
+  addManholes(root, samples, sample);
+  dressFacades(root, lod2, samples, sample);
+
   return root;
+}
+
+function densifyOrtskern(
+  root: THREE.Group,
+  samples: ReturnType<typeof collectRoadSamples>,
+  sample: (x: number, z: number) => number,
+  tryPlace: (x: number, z: number) => boolean,
+): void {
+  const hedges: { x: number; y: number; z: number; yaw: number; s: number }[] = [];
+  const walls: { x: number; y: number; z: number; yaw: number }[] = [];
+  const fences: { x: number; y: number; z: number; yaw: number }[] = [];
+  const shrubs: { x: number; y: number; z: number; s: number }[] = [];
+  const trees: { x: number; y: number; z: number; s: number }[] = [];
+  const drives: { x: number; y: number; z: number; yaw: number }[] = [];
+  const gardens: { x: number; y: number; z: number; yaw: number }[] = [];
+  const bins: { x: number; y: number; z: number }[] = [];
+  const boxes: { x: number; y: number; z: number; yaw: number }[] = [];
+  const racks: { x: number; y: number; z: number; yaw: number }[] = [];
+
+  const coreRoad = (road: (typeof samples)[number]) => {
+    if (Math.hypot(road.x - 4, road.z - 8) > 95 && Math.hypot(road.x + 110, road.z + 4) > 42) return false;
+    return (
+      road.name.includes("Kölner") ||
+      road.name.includes("Odenthaler") ||
+      road.name.includes("Altenberger") ||
+      road.name.includes("Schul") ||
+      road.name.includes("Antonius") ||
+      road.type === "primary" ||
+      road.type === "secondary" ||
+      road.type === "residential"
+    );
+  };
+
+  const gardenOk = (x: number, z: number) => tryPlace(x, z) && !onCarriageway(samples, x, z, 1.72);
+
+  for (let i = 0; i < samples.length; i += 1) {
+    const road = samples[i]!;
+    if (!coreRoad(road)) continue;
+    for (const side of [1, -1]) {
+      const garden = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 4.55);
+      if (gardenOk(garden.x, garden.z)) {
+        gardens.push({ x: garden.x, y: sample(garden.x, garden.z), z: garden.z, yaw: road.yaw });
+      }
+      const hedge = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 4.35);
+      if (gardenOk(hedge.x, hedge.z)) {
+        hedges.push({ x: hedge.x, y: sample(hedge.x, hedge.z), z: hedge.z, yaw: road.yaw, s: 0.95 + hashString(`${hedge.x}:h`) * 0.28 });
+      }
+      const wall = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 2.12);
+      if (hashString(`${road.x}:${side}:wall`) > 0.38 && gardenOk(wall.x, wall.z)) {
+        walls.push({ x: wall.x, y: sample(wall.x, wall.z), z: wall.z, yaw: road.yaw });
+      } else if (hashString(`${road.x}:${side}:fence`) > 0.42 && gardenOk(wall.x, wall.z)) {
+        fences.push({ x: wall.x, y: sample(wall.x, wall.z), z: wall.z, yaw: road.yaw });
+      }
+      const shrub = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 5.15);
+      if (gardenOk(shrub.x, shrub.z) && hashString(`${shrub.x}:bush`) > 0.18) {
+        shrubs.push({ x: shrub.x, y: sample(shrub.x, shrub.z), z: shrub.z, s: 0.78 + hashString(`${shrub.z}:s`) * 0.55 });
+      }
+      const backShrub = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 6.6);
+      if (gardenOk(backShrub.x, backShrub.z) && hashString(`${backShrub.x}:back`) > 0.34) {
+        shrubs.push({ x: backShrub.x, y: sample(backShrub.x, backShrub.z), z: backShrub.z, s: 0.9 + hashString(`${backShrub.z}:b`) * 0.5 });
+      }
+      const tree = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 5.9);
+      if (gardenOk(tree.x, tree.z) && hashString(`${tree.x}:tree`) > 0.58) {
+        trees.push({ x: tree.x, y: sample(tree.x, tree.z), z: tree.z, s: 0.9 + hashString(`${tree.z}:t`) * 0.45 });
+      }
+      const farTree = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 8.1);
+      if (gardenOk(farTree.x, farTree.z) && hashString(`${farTree.x}:far`) > 0.7) {
+        trees.push({ x: farTree.x, y: sample(farTree.x, farTree.z), z: farTree.z, s: 1.05 + hashString(`${farTree.z}:f`) * 0.4 });
+      }
+      if (hashString(`${road.x}:${road.z}:${side}:drive`) > 0.7) {
+        const drive = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 3.45);
+        if (gardenOk(drive.x, drive.z)) {
+          drives.push({ x: drive.x, y: sample(drive.x, drive.z), z: drive.z, yaw: road.yaw });
+        }
+      }
+      const prop = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 2.05);
+      if (gardenOk(prop.x, prop.z) && hashString(`${prop.x}:bin`) > 0.78) {
+        bins.push({ x: prop.x, y: sample(prop.x, prop.z), z: prop.z });
+      }
+      if (gardenOk(prop.x, prop.z) && hashString(`${prop.z}:box`) > 0.84) {
+        boxes.push({ x: prop.x, y: sample(prop.x, prop.z), z: prop.z, yaw: road.yaw });
+      }
+      if (gardenOk(prop.x + 0.6, prop.z) && hashString(`${prop.x}:rack`) > 0.88) {
+        racks.push({ x: prop.x, y: sample(prop.x, prop.z), z: prop.z, yaw: road.yaw });
+      }
+    }
+  }
+
+  const gardenMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(3.6, 0.06, 4.8),
+    new THREE.MeshStandardMaterial({ color: 0x4a5a32, roughness: 0.96 }),
+    Math.max(1, gardens.length),
+  );
+  gardens.forEach((item, i) => place(gardenMesh, i, item.x, item.y + 0.03, item.z, item.yaw));
+  gardenMesh.count = gardens.length;
+  finish(gardenMesh, root, false);
+
+  const hedgeMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.55, 1.15, 4.6),
+    new THREE.MeshStandardMaterial({ color: 0x3d6230, roughness: 0.92 }),
+    Math.max(1, hedges.length),
+  );
+  hedges.forEach((item, i) => place(hedgeMesh, i, item.x, item.y + 0.48, item.z, item.yaw, item.s));
+  hedgeMesh.count = hedges.length;
+  finish(hedgeMesh, root);
+
+  const wallMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.28, 0.42, 4.4),
+    new THREE.MeshStandardMaterial({ color: 0x8a8174, roughness: 0.86 }),
+    Math.max(1, walls.length),
+  );
+  walls.forEach((item, i) => place(wallMesh, i, item.x, item.y + 0.22, item.z, item.yaw));
+  wallMesh.count = walls.length;
+  finish(wallMesh, root);
+
+  const fenceMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.08, 0.9, 4.2),
+    new THREE.MeshStandardMaterial({ color: 0x7a5430, roughness: 0.78 }),
+    Math.max(1, fences.length),
+  );
+  fences.forEach((item, i) => place(fenceMesh, i, item.x, item.y + 0.5, item.z, item.yaw));
+  fenceMesh.count = fences.length;
+  finish(fenceMesh, root);
+
+  const shrubMesh = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(0.42, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0x4d6a38, roughness: 0.9 }),
+    Math.max(1, shrubs.length),
+  );
+  shrubs.forEach((item, i) => place(shrubMesh, i, item.x, item.y + 0.32, item.z, 0, item.s));
+  shrubMesh.count = shrubs.length;
+  finish(shrubMesh, root);
+
+  const trunkMesh = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.08, 0.11, 1.5, 6),
+    new THREE.MeshStandardMaterial({ color: 0x5a3c28, roughness: 0.86 }),
+    Math.max(1, trees.length),
+  );
+  const crownMesh = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(0.85, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0x3d5c30, roughness: 0.88 }),
+    Math.max(1, trees.length),
+  );
+  trees.forEach((item, i) => {
+    place(trunkMesh, i, item.x, item.y + 0.75, item.z, 0, item.s);
+    place(crownMesh, i, item.x, item.y + 1.7 * item.s, item.z, 0, item.s);
+  });
+  trunkMesh.count = trees.length;
+  crownMesh.count = trees.length;
+  finish(trunkMesh, root);
+  finish(crownMesh, root);
+
+  const driveMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(3.2, 0.05, 2.6),
+    new THREE.MeshStandardMaterial({ color: 0x8d8680, roughness: 0.9 }),
+    Math.max(1, drives.length),
+  );
+  drives.forEach((item, i) => place(driveMesh, i, item.x, item.y + 0.04, item.z, item.yaw));
+  driveMesh.count = drives.length;
+  finish(driveMesh, root, false);
+
+  const binMesh = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.2, 0.18, 0.7, 8),
+    new THREE.MeshStandardMaterial({ color: 0x3a4540, roughness: 0.62 }),
+    Math.max(1, bins.length),
+  );
+  bins.forEach((item, i) => place(binMesh, i, item.x, item.y + 0.36, item.z));
+  binMesh.count = bins.length;
+  finish(binMesh, root);
+
+  const boxMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.28, 0.38, 0.12),
+    new THREE.MeshStandardMaterial({ color: 0xc4a03a, roughness: 0.5 }),
+    Math.max(1, boxes.length),
+  );
+  boxes.forEach((item, i) => place(boxMesh, i, item.x, item.y + 0.95, item.z, item.yaw));
+  boxMesh.count = boxes.length;
+  finish(boxMesh, root);
+
+  const rackMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1.1, 0.55, 0.08),
+    new THREE.MeshStandardMaterial({ color: 0x8b9198, metalness: 0.45, roughness: 0.38 }),
+    Math.max(1, racks.length),
+  );
+  racks.forEach((item, i) => place(rackMesh, i, item.x, item.y + 0.3, item.z, item.yaw));
+  rackMesh.count = racks.length;
+  finish(rackMesh, root);
+}
+
+function addManholes(
+  root: THREE.Group,
+  samples: ReturnType<typeof collectRoadSamples>,
+  sample: (x: number, z: number) => number,
+): void {
+  const spots: { x: number; y: number; z: number }[] = [];
+  for (let i = 0; i < samples.length; i += 7) {
+    const road = samples[i]!;
+    if (Math.hypot(road.x, road.z) > 140) continue;
+    const right = { x: Math.cos(road.yaw), z: -Math.sin(road.yaw) };
+    const side = i % 2 === 0 ? 1 : -1;
+    const x = road.x + right.x * side * (road.half - 0.55);
+    const z = road.z + right.z * side * (road.half - 0.55);
+    spots.push({ x, y: sample(x, z) + 0.225, z });
+  }
+  const mesh = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.32, 0.32, 0.03, 12),
+    new THREE.MeshStandardMaterial({ color: 0x3a3a3c, roughness: 0.55, metalness: 0.35 }),
+    Math.max(1, spots.length),
+  );
+  spots.forEach((item, i) => place(mesh, i, item.x, item.y, item.z));
+  mesh.count = spots.length;
+  finish(mesh, root, false);
+}
+
+function dressFacades(
+  root: THREE.Group,
+  lod2: Lod2Building[],
+  samples: ReturnType<typeof collectRoadSamples>,
+  sample: (x: number, z: number) => number,
+): void {
+  const doors: { x: number; y: number; z: number; yaw: number }[] = [];
+  const shutters: { x: number; y: number; z: number; yaw: number }[] = [];
+  const beams: { x: number; y: number; z: number; yaw: number }[] = [];
+  const dormers: { x: number; y: number; z: number; yaw: number }[] = [];
+  for (const building of lod2) {
+    const [bx, bz] = building.center;
+    if (Math.hypot(bx - 6, bz - 4) > 92 && Math.hypot(bx + 120, bz + 6) > 48) continue;
+    const near = samples.reduce((best, item) => (Math.hypot(item.x - bx, item.z - bz) < Math.hypot(best.x - bx, best.z - bz) ? item : best), samples[0]!);
+    const side = Math.sign((bx - near.x) * Math.cos(near.yaw) + (bz - near.z) * -Math.sin(near.yaw)) || 1;
+    const walk = roadsidePoint(samples, near.x, near.z, near.yaw, side, near.half + 2.05);
+    const towardX = bx - walk.x;
+    const towardZ = bz - walk.z;
+    const len = Math.hypot(towardX, towardZ) || 1;
+    const fx = walk.x + (towardX / len) * 0.85;
+    const fz = walk.z + (towardZ / len) * 0.85;
+    if (onCarriageway(samples, fx, fz, 0.2)) continue;
+    const yaw = Math.atan2(near.x - fx, near.z - fz);
+    const y = sample(fx, fz);
+    doors.push({ x: fx, y, z: fz, yaw });
+    shutters.push({ x: fx + Math.cos(yaw) * 1.15, y: y + 1.85, z: fz - Math.sin(yaw) * 1.15, yaw });
+    if (hashString(`${bx}:fach`) > 0.45) beams.push({ x: fx, y: y + 2.6, z: fz, yaw });
+    if (hashString(`${bz}:dorm`) > 0.55) dormers.push({ x: bx, y: building.topElevationM - 241.4, z: bz, yaw });
+  }
+
+  const doorMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.9, 2.05, 0.08),
+    new THREE.MeshStandardMaterial({ color: 0x4a3020, roughness: 0.62 }),
+    Math.max(1, doors.length),
+  );
+  doors.forEach((item, i) => place(doorMesh, i, item.x, item.y + 1.05, item.z, item.yaw));
+  doorMesh.count = doors.length;
+  finish(doorMesh, root);
+
+  const shutterMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(0.28, 1.15, 0.05),
+    new THREE.MeshStandardMaterial({ color: 0x3d5a3a, roughness: 0.7 }),
+    Math.max(1, shutters.length),
+  );
+  shutters.forEach((item, i) => place(shutterMesh, i, item.x, item.y, item.z, item.yaw));
+  shutterMesh.count = shutters.length;
+  finish(shutterMesh, root);
+
+  const beamMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(2.4, 0.1, 0.08),
+    new THREE.MeshStandardMaterial({ color: 0x3a2a22, roughness: 0.74 }),
+    Math.max(1, beams.length),
+  );
+  beams.forEach((item, i) => place(beamMesh, i, item.x, item.y, item.z, item.yaw));
+  beamMesh.count = beams.length;
+  finish(beamMesh, root);
+
+  const dormerMesh = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1.1, 0.9, 0.8),
+    new THREE.MeshStandardMaterial({ color: 0x6a5344, roughness: 0.7 }),
+    Math.max(1, dormers.length),
+  );
+  dormers.forEach((item, i) => place(dormerMesh, i, item.x, item.y, item.z, item.yaw));
+  dormerMesh.count = dormers.length;
+  finish(dormerMesh, root);
 }

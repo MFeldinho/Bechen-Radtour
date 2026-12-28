@@ -515,8 +515,10 @@ export function createRoads(
   add(
     asphaltSide,
     pbrMaterial(textures.asphalt, {
-      color: 0x8e8b86,
-      roughness: 0.86,
+      color: 0x5c5956,
+      roughness: 0.9,
+      metalness: 0.02,
+      envMapIntensity: 0.1,
       polygonOffset: true,
       polygonOffsetFactor: -3,
       polygonOffsetUnits: -3,
@@ -526,8 +528,10 @@ export function createRoads(
   add(
     asphaltMain,
     pbrMaterial(textures.asphalt, {
-      color: 0x86837e,
-      roughness: 0.84,
+      color: 0x54514e,
+      roughness: 0.91,
+      metalness: 0.02,
+      envMapIntensity: 0.08,
       polygonOffset: true,
       polygonOffsetFactor: -5,
       polygonOffsetUnits: -5,

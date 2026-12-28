@@ -8,6 +8,7 @@ import type { ScoreState } from "../game/score";
 export interface HudHandles {
   setStatus: (text: string) => void;
   setCollectFlash: (text: string) => void;
+  setDistrict: (name: string) => void;
   update: (state: RideState, collected: number, score: ScoreState, arrowDeg: number | null) => void;
   bind: (handlers: HudHandlers) => void;
   minimapCanvas: HTMLCanvasElement;
@@ -49,6 +50,7 @@ export function createHud(root: HTMLElement): HudHandles {
         <div class="turbo-bar" data-testid="turbo-bar"><div class="turbo-fill"></div></div>
       </div>
       <canvas class="minimap" data-testid="minimap" width="168" height="168"></canvas>
+      <div class="district" data-testid="district"></div>
       <button type="button" class="menu-toggle" data-testid="menu-toggle" aria-expanded="false">Menü</button>
       <aside class="panel" data-testid="menu-panel">
         <button type="button" data-testid="checkpoint-reset">Checkpoints zurücksetzen</button>
@@ -98,6 +100,9 @@ export function createHud(root: HTMLElement): HudHandles {
   const menuToggle = root.querySelector("[data-testid=menu-toggle]") as HTMLButtonElement;
   const panel = root.querySelector("[data-testid=menu-panel]") as HTMLElement;
   const minimapCanvas = root.querySelector("[data-testid=minimap]") as HTMLCanvasElement;
+  const districtEl = root.querySelector("[data-testid=district]") as HTMLElement;
+  let districtName = "";
+  let districtUntil = 0;
   const mobileQuery = window.matchMedia("(max-width: 767px)");
   const syncMenu = () => {
     menuToggle.hidden = false;
@@ -126,6 +131,13 @@ export function createHud(root: HTMLElement): HudHandles {
     setCollectFlash(text: string) {
       flashEl.textContent = text;
     },
+    setDistrict(name: string) {
+      if (!name || name === districtName) return;
+      districtName = name;
+      districtEl.textContent = name;
+      districtEl.classList.add("show");
+      districtUntil = performance.now() + 2600;
+    },
     update(state, collected, score, arrowDeg) {
       speedEl.textContent = `${speedKmh(state).toFixed(0)} km/h`;
       altEl.textContent = `Höhe ${relativeToNhn(state.height).toFixed(0)} m`;
@@ -136,6 +148,7 @@ export function createHud(root: HTMLElement): HudHandles {
       compassEl.textContent = headingLabel(state.headingDeg);
       turboFill.style.width = `${Math.round(state.turboCharge * 100)}%`;
       muteToggle.textContent = muteToggle.dataset.muted === "1" ? "Ton an" : "Ton aus";
+      if (districtUntil && performance.now() > districtUntil) districtEl.classList.remove("show");
       if (arrowDeg === null) {
         arrowEl.style.opacity = "0.25";
       } else {

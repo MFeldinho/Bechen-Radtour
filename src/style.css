@@ -38,6 +38,14 @@ html, body, #app, #scene {
   color: white;
 }
 
+.hud::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 48%, rgba(28, 12, 4, 0.42) 100%);
+}
+
 .topbar, .panel, .touch, .credits, .compass, .arrow-hud, .turbo-wrap, button, select, summary {
   pointer-events: auto;
 }
@@ -216,6 +224,28 @@ h1 { margin: 0; font-size: 1.28rem; letter-spacing: 0.04em; font-weight: 700; }
   pointer-events: none;
 }
 
+.district {
+  position: absolute;
+  right: 18px;
+  bottom: 214px;
+  max-width: min(280px, 46vw);
+  color: #f4efe4;
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-align: right;
+  text-shadow: 0 0 2px #000, 2px 2px 0 #000, -2px 2px 0 #000, 2px -2px 0 #000, -2px -2px 0 #000;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  pointer-events: none;
+}
+
+.district.show {
+  opacity: 1;
+  transform: none;
+}
+
 .credits {
   position: absolute;
   left: 12px;
@@ -278,6 +308,12 @@ h1 { margin: 0; font-size: 1.28rem; letter-spacing: 0.04em; font-weight: 700; }
     right: 8px;
     bottom: auto;
     border-radius: 50%;
+  }
+  .district {
+    top: 160px;
+    right: 10px;
+    bottom: auto;
+    font-size: 1.02rem;
   }
   .credits { display: none; }
   .touch {

@@ -18,16 +18,16 @@ interface PathPoint {
   yaw: number;
 }
 
-const CAR_COLORS = [0xb4b1ab, 0x2a2d31, 0x2c3c4e, 0xd5d0c6, 0x5a3234, 0x314038];
+const CAR_COLORS = [0xc43c32, 0x1f4f8a, 0xe8e2d4, 0x1c1e22, 0xd4a017, 0x2f6b45, 0x6b3a78, 0xc46a28];
 const PED_LOOKS = [
-  { jacket: 0x1e3a5f, pants: 0x2a3344, hair: 0x2a2118, skin: 0xd7a07c, accent: 0x243044 },
-  { jacket: 0x4d5a32, pants: 0x3a3a32, hair: 0x4a3420, skin: 0xc48a68, accent: 0x2f3824 },
-  { jacket: 0x7a2e3a, pants: 0x2c3038, hair: 0x1a1410, skin: 0xe0b090, accent: 0x4a2028 },
-  { jacket: 0xcbb892, pants: 0x3d4a62, hair: 0x6a4a28, skin: 0xd7a07c, accent: 0x8a7858 },
-  { jacket: 0x3a3d42, pants: 0x1e2228, hair: 0x111111, skin: 0xb87a58, accent: 0x22262c },
-  { jacket: 0xb8863a, pants: 0x3a3428, hair: 0x3a2818, skin: 0xd7a07c, accent: 0x6a4e22 },
-  { jacket: 0x3d5f8a, pants: 0x2f4a72, hair: 0x2c2018, skin: 0xc99574, accent: 0x2a4468 },
-  { jacket: 0xe8dcc4, pants: 0x4a5560, hair: 0x8a6a40, skin: 0xe8c0a0, accent: 0xb8aa90 },
+  { jacket: 0x1f4f8a, pants: 0x243044, hair: 0x2a2118, skin: 0xd7a07c, accent: 0x16365e },
+  { jacket: 0x3f6a32, pants: 0x2f3428, hair: 0x4a3420, skin: 0xc48a68, accent: 0x2a4424 },
+  { jacket: 0xa33a42, pants: 0x2c3038, hair: 0x1a1410, skin: 0xe0b090, accent: 0x6a242c },
+  { jacket: 0xd4b06a, pants: 0x3d4a62, hair: 0x6a4a28, skin: 0xd7a07c, accent: 0x8a6a32 },
+  { jacket: 0x2a2e34, pants: 0x1e2228, hair: 0x111111, skin: 0xb87a58, accent: 0x3a4048 },
+  { jacket: 0xc46a28, pants: 0x3a3428, hair: 0x3a2818, skin: 0xd7a07c, accent: 0x7a3e18 },
+  { jacket: 0x3d6aaa, pants: 0x2a4068, hair: 0x2c2018, skin: 0xc99574, accent: 0x244878 },
+  { jacket: 0xe8d8b8, pants: 0x3a4550, hair: 0x8a6a40, skin: 0xe8c0a0, accent: 0xb8a888 },
 ];
 const dummy = new THREE.Object3D();
 
@@ -111,12 +111,14 @@ function mergeParts(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   const positions: number[] = [];
   const normals: number[] = [];
   for (const part of parts) {
-    const p = part.getAttribute("position");
-    const n = part.getAttribute("normal");
+    const prepared = part.index ? part.toNonIndexed() : part;
+    const p = prepared.getAttribute("position");
+    const n = prepared.getAttribute("normal");
     for (let i = 0; i < p.count; i++) {
       positions.push(p.getX(i), p.getY(i), p.getZ(i));
       normals.push(n.getX(i), n.getY(i), n.getZ(i));
     }
+    if (prepared !== part) prepared.dispose();
     part.dispose();
   }
   const geo = new THREE.BufferGeometry();
@@ -129,36 +131,50 @@ function makeCarGeometry(kind: number): THREE.BufferGeometry {
   const { length, width, height } = carSize(kind);
   const body = new THREE.BoxGeometry(width, height * 0.34, length * 0.9);
   body.translate(0, 0.46, 0);
-  const hood = new THREE.BoxGeometry(width * 0.92, height * 0.12, length * 0.3);
+  const hood = new THREE.BoxGeometry(width * 0.92, height * 0.12, length * 0.26);
   hood.translate(0, 0.62, length * 0.3);
-  hood.rotateX(-0.08);
   const nose = new THREE.BoxGeometry(width * 0.86, height * 0.16, length * 0.1);
-  nose.translate(0, 0.5, length * 0.46);
-  const cabinLen = kind === 3 ? 0.7 : kind === 1 ? 0.5 : 0.4;
-  const cabin = new THREE.BoxGeometry(width * 0.84, height * 0.36, length * cabinLen);
-  cabin.translate(0, 0.5 + height * 0.32, kind === 1 ? -0.18 : kind === 3 ? -0.04 : 0.0);
-  const roof = new THREE.BoxGeometry(width * 0.76, 0.07, length * (cabinLen - 0.06));
-  roof.translate(0, 0.54 + height * 0.5, kind === 1 ? -0.18 : kind === 3 ? -0.04 : 0.0);
-  const bumperF = new THREE.BoxGeometry(width * 0.98, 0.18, 0.18);
-  bumperF.translate(0, 0.3, length * 0.5);
-  const bumperR = new THREE.BoxGeometry(width * 0.98, 0.18, 0.18);
-  bumperR.translate(0, 0.3, -length * 0.5);
-  const wellL = new THREE.BoxGeometry(0.12, 0.28, length * 0.72);
-  wellL.translate(-width * 0.5, 0.34, 0);
+  nose.translate(0, 0.48, length * 0.46);
+  const cabinLen = kind === 3 ? 0.7 : kind === 1 ? 0.5 : kind === 2 ? 0.44 : 0.36;
+  const cabinZ = kind === 1 ? -0.18 : kind === 3 ? -0.02 : 0.0;
+  const cabin = new THREE.BoxGeometry(width * 0.84, height * 0.32, length * cabinLen);
+  cabin.translate(0, 0.58 + height * 0.22, cabinZ);
+  const roof = new THREE.BoxGeometry(width * 0.78, 0.07, length * (cabinLen + 0.02));
+  roof.translate(0, 0.62 + height * 0.38, cabinZ);
+  const rear = new THREE.BoxGeometry(width * 0.86, height * 0.18, length * 0.12);
+  rear.translate(0, 0.56, -length * 0.42);
+  const bumperF = new THREE.BoxGeometry(width * 0.98, 0.14, 0.14);
+  bumperF.translate(0, 0.28, length * 0.5);
+  const bumperR = new THREE.BoxGeometry(width * 0.98, 0.14, 0.14);
+  bumperR.translate(0, 0.28, -length * 0.5);
+  const wellL = new THREE.BoxGeometry(0.12, 0.28, 0.62);
+  wellL.translate(-width * 0.5, 0.32, length * 0.28);
+  const wellL2 = wellL.clone();
+  wellL2.translate(0, 0, -length * 0.56);
   const wellR = wellL.clone();
   wellR.translate(width, 0, 0);
-  return mergeParts([body, hood, nose, cabin, roof, bumperF, bumperR, wellL, wellR]);
+  const wellR2 = wellL2.clone();
+  wellR2.translate(width, 0, 0);
+  const mirrorL = new THREE.BoxGeometry(0.14, 0.08, 0.1);
+  mirrorL.translate(-width * 0.54, 0.74, length * 0.1);
+  const mirrorR = mirrorL.clone();
+  mirrorR.translate(width * 1.08, 0, 0);
+  return mergeParts([body, hood, nose, cabin, roof, rear, bumperF, bumperR, wellL, wellL2, wellR, wellR2, mirrorL, mirrorR]);
 }
 
 function makeGlassGeometry(kind: number): THREE.BufferGeometry {
   const { length, width, height } = carSize(kind);
-  const cabinLen = kind === 3 ? 0.58 : kind === 1 ? 0.4 : 0.32;
-  const glass = new THREE.BoxGeometry(width * 0.76, height * 0.24, length * cabinLen);
-  glass.translate(0, 0.56 + height * 0.32, kind === 1 ? -0.18 : kind === 3 ? -0.04 : 0.0);
-  const windshield = new THREE.BoxGeometry(width * 0.72, height * 0.2, 0.06);
-  windshield.translate(0, 0.7 + height * 0.18, length * (kind === 3 ? 0.28 : 0.18));
-  windshield.rotateX(-0.35);
-  return mergeParts([glass, windshield]);
+  const cabinLen = kind === 3 ? 0.6 : kind === 1 ? 0.42 : 0.32;
+  const cabinZ = kind === 1 ? -0.22 : kind === 3 ? -0.02 : 0.02;
+  const glass = new THREE.BoxGeometry(width * 0.74, height * 0.22, length * cabinLen);
+  glass.translate(0, 0.58 + height * 0.3, cabinZ);
+  const windshield = new THREE.BoxGeometry(width * 0.7, height * 0.22, 0.05);
+  windshield.translate(0, 0.72 + height * 0.16, length * (kind === 3 ? 0.3 : 0.2));
+  windshield.rotateX(-0.48);
+  const rearGlass = new THREE.BoxGeometry(width * 0.68, height * 0.18, 0.05);
+  rearGlass.translate(0, 0.7 + height * 0.14, -length * (kind === 1 ? 0.42 : 0.28));
+  rearGlass.rotateX(0.42);
+  return mergeParts([glass, windshield, rearGlass]);
 }
 
 function plateTexture(): THREE.CanvasTexture {
@@ -204,64 +220,78 @@ function setMatrix(
 
 function makePedestrian(index: number): THREE.Group {
   const look = PED_LOOKS[index % PED_LOOKS.length]!;
+  const outfit = index % 5;
   const group = new THREE.Group();
-  const jacket = new THREE.MeshStandardMaterial({ color: look.jacket, roughness: 0.7 });
-  const pants = new THREE.MeshStandardMaterial({ color: look.pants, roughness: 0.74 });
+  const jacket = new THREE.MeshStandardMaterial({ color: look.jacket, roughness: outfit === 2 ? 0.42 : 0.68 });
+  const pants = new THREE.MeshStandardMaterial({ color: outfit === 3 ? 0x3a3f46 : look.pants, roughness: 0.74 });
   const skin = new THREE.MeshStandardMaterial({ color: look.skin, roughness: 0.62 });
   const hair = new THREE.MeshStandardMaterial({ color: look.hair, roughness: 0.78 });
   const shoe = new THREE.MeshStandardMaterial({ color: 0x1c1c1e, roughness: 0.55 });
   const accent = new THREE.MeshStandardMaterial({ color: look.accent, roughness: 0.68 });
+  const lens = new THREE.MeshStandardMaterial({ color: 0x14181c, metalness: 0.4, roughness: 0.18 });
 
-  const hips = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.16), pants);
-  hips.position.y = 0.86;
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.4, 0.18), jacket);
-  torso.position.y = 1.14;
-  const shoulderL = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), jacket);
-  shoulderL.position.set(-0.18, 1.3, 0);
-  const shoulderR = shoulderL.clone();
-  shoulderR.position.x = 0.18;
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.08, 8), skin);
-  neck.position.y = 1.38;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 10), skin);
-  head.position.y = 1.52;
+  const hips = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.16, 8), pants);
+  hips.position.y = 0.88;
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.17, 0.42, 8), jacket);
+  torso.position.y = 1.16;
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.018, 6, 10), accent);
+  collar.rotation.x = Math.PI / 2;
+  collar.position.y = 1.36;
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.04, 8), accent);
+  belt.position.y = 0.96;
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.048, 0.08, 8), skin);
+  neck.position.y = 1.4;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.108, 12, 10), skin);
+  head.position.y = 1.54;
   const hairMesh =
     index % 3 === 0
-      ? new THREE.Mesh(new THREE.SphereGeometry(0.112, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), hair)
-      : new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.08, 10), accent);
-  hairMesh.position.y = index % 3 === 0 ? 1.56 : 1.62;
-  group.add(hips, torso, shoulderL, shoulderR, neck, head, hairMesh);
+      ? new THREE.Mesh(new THREE.SphereGeometry(0.114, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), hair)
+      : new THREE.Mesh(new THREE.CylinderGeometry(0.112, 0.12, 0.07, 10), accent);
+  hairMesh.position.y = index % 3 === 0 ? 1.58 : 1.64;
+  const glasses = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.03), lens);
+  glasses.position.set(0, 1.55, -0.09);
+  group.add(hips, torso, collar, belt, neck, head, hairMesh, glasses);
+  if (outfit === 0) {
+    const hood = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.6), jacket);
+    hood.position.set(0, 1.5, 0.04);
+    group.add(hood);
+  }
 
-  const makeLimb = (w: number, h: number, d: number, mat: THREE.Material) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  const limb = (r: number, h: number, mat: THREE.Material) => {
+    const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(r, h, 4, 8), mat);
     mesh.castShadow = true;
     return mesh;
   };
-  const thighL = makeLimb(0.09, 0.34, 0.1, pants);
+  const thighL = limb(0.05, 0.22, pants);
   const thighR = thighL.clone();
-  const shinL = makeLimb(0.08, 0.32, 0.09, pants);
+  const shinL = limb(0.042, 0.22, pants);
   const shinR = shinL.clone();
-  const shoeL = makeLimb(0.09, 0.06, 0.18, shoe);
+  const shoeL = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.1, 3, 6), shoe);
+  shoeL.rotation.x = Math.PI / 2;
   const shoeR = shoeL.clone();
-  const armL = makeLimb(0.07, 0.28, 0.08, jacket);
+  const armL = limb(0.04, 0.18, jacket);
   const armR = armL.clone();
-  const foreL = makeLimb(0.06, 0.26, 0.07, skin);
+  const foreL = limb(0.034, 0.16, outfit === 1 ? jacket : skin);
   const foreR = foreL.clone();
-  group.add(thighL, thighR, shinL, shinR, shoeL, shoeR, armL, armR, foreL, foreR);
+  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 6), skin);
+  const handR = handL.clone();
+  group.add(thighL, thighR, shinL, shinR, shoeL, shoeR, armL, armR, foreL, foreR, handL, handR);
 
   if (index % 4 === 0) {
-    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.28, 0.1), accent);
-    pack.position.set(0, 1.16, 0.14);
+    const pack = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.16, 4, 8), accent);
+    pack.position.set(0, 1.16, 0.16);
     group.add(pack);
   } else if (index % 4 === 1) {
-    const bag = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, 0.18), accent);
-    bag.position.set(0.22, 0.92, 0.02);
+    const bag = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.18, 0.16), accent);
+    bag.position.set(0.24, 0.9, 0.02);
     group.add(bag);
   }
 
   group.traverse((node) => {
     if (node instanceof THREE.Mesh) node.castShadow = true;
   });
-  group.userData = { thighL, thighR, shinL, shinR, shoeL, shoeR, armL, armR, foreL, foreR };
+  group.scale.setScalar(1.08);
+  group.userData = { thighL, thighR, shinL, shinR, shoeL, shoeR, armL, armR, foreL, foreR, handL, handR };
   return group;
 }
 
@@ -323,7 +353,7 @@ export function createTraffic(
 
   const stitched = paths.map(stitchPath);
   const carCount = 16;
-  const parkedCount = 18;
+  const parkedCount = 28;
   const cyclistCount = 8;
   const pedCount = 30;
 
@@ -354,7 +384,14 @@ export function createTraffic(
     new THREE.MeshStandardMaterial({ color: 0x161616, roughness: 0.82 }),
     (carCount + parkedCount) * 4,
   );
-  group.add(wheels);
+  const rimGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.23, 10);
+  rimGeo.rotateZ(Math.PI / 2);
+  const rims = new THREE.InstancedMesh(
+    rimGeo,
+    new THREE.MeshStandardMaterial({ color: 0xc5ccd2, metalness: 0.7, roughness: 0.28 }),
+    (carCount + parkedCount) * 4,
+  );
+  group.add(wheels, rims);
   const plateMap = plateTexture();
   const plate = new THREE.InstancedMesh(
     new THREE.PlaneGeometry(0.5, 0.14),
@@ -369,9 +406,10 @@ export function createTraffic(
   );
   const tailMesh = new THREE.InstancedMesh(
     new THREE.BoxGeometry(0.22, 0.09, 0.05),
-    new THREE.MeshStandardMaterial({ color: 0x8a1515, emissive: 0x6a0808, emissiveIntensity: 0.4 }),
+    new THREE.MeshStandardMaterial({ color: 0x8a1515, emissive: 0x6a0808, emissiveIntensity: 0.55 }),
     (carCount + parkedCount) * 2,
   );
+  tailMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array((carCount + parkedCount) * 6), 3);
   group.add(lampMesh, tailMesh);
 
   interface Car {
@@ -386,6 +424,7 @@ export function createTraffic(
     yaw: number;
     pitch: number;
     brake: number;
+    spin: number;
   }
   const cars: Car[] = [];
   for (let i = 0; i < carCount; i++) {
@@ -402,20 +441,34 @@ export function createTraffic(
       yaw: 0,
       pitch: 0,
       brake: 0,
+      spin: 0,
     });
   }
 
   const parkSpots: PathPoint[] = [];
   for (const sampleRoad of roadSamples) {
     if (parkSpots.length >= parkedCount) break;
-    if (hashString(`${sampleRoad.x}:${sampleRoad.z}:park`) < 0.86) continue;
+    if (hashString(`${sampleRoad.x}:${sampleRoad.z}:park`) < 0.62) continue;
     if (Math.hypot(sampleRoad.x - ROUNDABOUT_ISLAND.x, sampleRoad.z - ROUNDABOUT_ISLAND.z) < ROUNDABOUT_OUTER_R + 4) continue;
     const right = rightOf(sampleRoad.yaw);
-    const x = sampleRoad.x + right.x * (sampleRoad.half + 1.05);
-    const z = sampleRoad.z + right.z * (sampleRoad.half + 1.05);
+    const side = parkSpots.length % 2 === 0 ? 1 : -1;
+    const parkOff = sampleRoad.half + 4.85;
+    const x = sampleRoad.x + right.x * side * parkOff;
+    const z = sampleRoad.z + right.z * side * parkOff;
     if (blockedSpot(x, z)) continue;
-    if (onCarriageway(roadSamples, x, z, -0.15)) continue;
-    if (parkSpots.some((spot) => Math.hypot(spot.x - x, spot.z - z) < 7.2)) continue;
+    if (onCarriageway(roadSamples, x, z, 2.15)) continue;
+    const size = carSize(parkSpots.length % 4);
+    const forward = { x: -Math.sin(sampleRoad.yaw), z: -Math.cos(sampleRoad.yaw) };
+    let hitsWalk = false;
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const cx = x + right.x * sx * size.width * 0.52 + forward.x * sz * size.length * 0.5;
+        const cz = z + right.z * sx * size.width * 0.52 + forward.z * sz * size.length * 0.5;
+        if (onCarriageway(roadSamples, cx, cz, 1.72)) hitsWalk = true;
+      }
+    }
+    if (hitsWalk) continue;
+    if (parkSpots.some((spot) => Math.hypot(spot.x - x, spot.z - z) < 6.4)) continue;
     parkSpots.push({ x, z, yaw: sampleRoad.yaw });
   }
   for (let i = 0; i < parkedCount; i++) {
@@ -433,6 +486,7 @@ export function createTraffic(
       yaw: spot.yaw,
       pitch: 0,
       brake: 0,
+      spin: 0,
     });
   }
 
@@ -499,6 +553,7 @@ export function createTraffic(
         else car.brake = Math.max(0, car.brake - step * 1.6);
         const pace = car.speed * (1 - car.brake * 0.82);
         car.dist += pace * step * 0.55;
+        car.spin += pace * step * 1.8;
         const p = lanePoint(car.path, car.dist, car.path === ring ? 0 : 1.55);
         car.x = p.x;
         car.z = p.z;
@@ -528,16 +583,16 @@ export function createTraffic(
       for (let w = 0; w < 4; w++) {
         const side = w < 2 ? -halfW : halfW;
         const along = w % 2 === 0 ? axle : -axle;
-        setMatrix(
-          wheels,
-          index * 4 + w,
+        dummy.position.set(
           car.x + right.x * side + forward.x * along,
           y + 0.31,
           car.z + right.z * side + forward.z * along,
-          car.yaw,
-          car.pitch,
-          scale,
         );
+        dummy.rotation.set(car.pitch + car.spin, car.yaw, 0);
+        dummy.scale.setScalar(scale);
+        dummy.updateMatrix();
+        wheels.setMatrixAt(index * 4 + w, dummy.matrix);
+        rims.setMatrixAt(index * 4 + w, dummy.matrix);
       }
       setMatrix(plate, index * 2, car.x + forward.x * (size.length * 0.51), y + 0.4, car.z + forward.z * (size.length * 0.51), car.yaw, 0, scale);
       setMatrix(
@@ -554,6 +609,7 @@ export function createTraffic(
         const side = s === 0 ? -0.55 : 0.55;
         setMatrix(lampMesh, index * 2 + s, car.x + right.x * side + forward.x * (size.length * 0.48), y + 0.55, car.z + right.z * side + forward.z * (size.length * 0.48), car.yaw, 0, scale);
         setMatrix(tailMesh, index * 2 + s, car.x + right.x * side - forward.x * (size.length * 0.48), y + 0.55, car.z + right.z * side - forward.z * (size.length * 0.48), car.yaw, 0, scale);
+        tailMesh.setColorAt(index * 2 + s, new THREE.Color(car.brake > 0.2 ? 0xff2a22 : 0x7a1414));
       }
     });
     carMeshes.forEach((mesh, kind) => {
@@ -565,9 +621,11 @@ export function createTraffic(
       glass.instanceMatrix.needsUpdate = true;
     });
     wheels.instanceMatrix.needsUpdate = true;
+    rims.instanceMatrix.needsUpdate = true;
     plate.instanceMatrix.needsUpdate = true;
     lampMesh.instanceMatrix.needsUpdate = true;
     tailMesh.instanceMatrix.needsUpdate = true;
+    if (tailMesh.instanceColor) tailMesh.instanceColor.needsUpdate = true;
 
     cyclists.forEach((bike, i) => {
       bike.dist += bike.speed * step * 0.55;
@@ -617,6 +675,8 @@ export function createTraffic(
       parts.foreR!.position.set(0.22, 0.9, gait * 0.08);
       parts.foreL!.rotation.x = -0.25 - gait * 0.35;
       parts.foreR!.rotation.x = -0.25 + gait * 0.35;
+      parts.handL!.position.set(-0.22, 0.74, -gait * 0.1);
+      parts.handR!.position.set(0.22, 0.74, gait * 0.1);
     });
   };
 

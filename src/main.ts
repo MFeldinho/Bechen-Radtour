@@ -4,6 +4,7 @@ import { ChaseCamera } from "./camera/chase";
 import { GameAudio } from "./game/audio";
 import { CHECKPOINTS, collectNearby, headingToCheckpoint, nextOpenCheckpoint } from "./game/checkpoints";
 import { headingBetween, localToLonLat, lonLatToLocal } from "./game/coords";
+import { districtName } from "./game/districts";
 import type { BuildingFeature, RoadFeature } from "./game/worldData";
 import { pointInPolygon } from "./world/geom";
 import { InputController } from "./game/input";
@@ -24,6 +25,7 @@ import { createHud } from "./ui/hud";
 import { Minimap } from "./ui/minimap";
 import { createStartScreen } from "./ui/startScreen";
 import { markCheckpointCollected, pulseCheckpoints, resetCheckpointMarkers } from "./world/props";
+import { collectRoadSamples, nearestRoad } from "./world/roadside";
 import { buildWorld } from "./world/scene";
 
 const app = document.querySelector<HTMLDivElement>("#app");
@@ -67,6 +69,7 @@ async function boot(): Promise<void> {
   }
   const minimap = new Minimap(hud.minimapCanvas, data.roads);
   minimap.setCollected(collected);
+  const roadSamples = collectRoadSamples(data.roads, 480);
 
   const groundNow = () => world.sample(ride.x, ride.z);
   ride = createRideState(groundNow());
@@ -148,11 +151,14 @@ async function boot(): Promise<void> {
     world.vegetation.update(now / 1000);
     pulseCheckpoints(world.checkpoints, now / 1000);
     hud.update(ride, collected.size, score, null);
+    const near = nearestRoad(roadSamples, ride.x, ride.z);
+    hud.setDistrict(districtName(ride.x, ride.z, near?.sample.name ?? ""));
     minimap.draw(ride);
     world.renderer.render(world.scene, world.camera);
   };
 
   const applyQaMode = (mode: string) => {
+    cameraRig.close = mode === "nah";
     if (mode === "kirche" || mode === "antonius") {
       ride.x = -80;
       ride.z = -0.4;
@@ -170,6 +176,14 @@ async function boot(): Promise<void> {
       ride.flyBlend = 1;
       ride.speedMps = 12;
       ride.height = world.sample(ride.x, ride.z) + 32;
+    } else if (mode === "nah") {
+      cameraRig.lookLift = 0.15;
+      ride.x = 8.4;
+      ride.z = 27.6;
+      ride.headingDeg = headingBetween(ride.x, ride.z, 5, 18);
+      ride.mode = "ground";
+      ride.flyBlend = 0;
+      ride.height = world.sample(ride.x, ride.z) + 1.05;
     } else {
       cameraRig.lookLift = 0;
       ride = createRideState(world.sample(5, 24));
@@ -251,6 +265,8 @@ async function boot(): Promise<void> {
     const arrowDeg = next ? headingToCheckpoint(ride.lon, ride.lat, next) : null;
     score = decayCombo(score, now);
     hud.update(ride, collected.size, score, arrowDeg);
+    const nearRoad = nearestRoad(roadSamples, ride.x, ride.z);
+    hud.setDistrict(districtName(ride.x, ride.z, nearRoad?.sample.name ?? ""));
     minimap.draw(ride);
 
     if (ride.turbo && !lastTurbo) audio.playBoost();

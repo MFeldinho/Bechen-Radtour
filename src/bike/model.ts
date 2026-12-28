@@ -156,11 +156,12 @@ export function createBike(): BikeRig {
   const alu = new THREE.MeshStandardMaterial({ color: 0xc5ccd3, metalness: 0.86, roughness: 0.24, envMapIntensity: 1.2 });
   const chrome = new THREE.MeshStandardMaterial({ color: 0xe8edf1, metalness: 0.96, roughness: 0.14, envMapIntensity: 1.3 });
   const rubber = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.92, metalness: 0.02 });
-  const jersey = new THREE.MeshStandardMaterial({ color: 0x2c4d73, roughness: 0.58 });
+  const jersey = new THREE.MeshStandardMaterial({ color: 0x2a6cb0, roughness: 0.52 });
   const shorts = new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.62 });
   const skin = new THREE.MeshStandardMaterial({ color: 0xd7a07c, roughness: 0.62 });
   const helmetMat = new THREE.MeshStandardMaterial({ color: 0x2c3138, roughness: 0.32, metalness: 0.18, envMapIntensity: 0.95 });
-  const packMat = new THREE.MeshStandardMaterial({ color: 0x1c2418, roughness: 0.74 });
+  const packMat = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.7 });
+  const collarMat = new THREE.MeshStandardMaterial({ color: 0x1d4f86, roughness: 0.5 });
   const glove = new THREE.MeshStandardMaterial({ color: 0x17191d, roughness: 0.55 });
   const shoe = new THREE.MeshStandardMaterial({ color: 0x22262c, roughness: 0.48 });
   const wingMat = new THREE.MeshStandardMaterial({
@@ -297,14 +298,16 @@ export function createBike(): BikeRig {
   visor.rotation.x = 0.28;
   visor.scale.set(1.15, 1, 1.2);
   const glasses = new THREE.Mesh(
-    new THREE.BoxGeometry(0.15, 0.035, 0.04),
-    new THREE.MeshStandardMaterial({ color: 0x1a2228, metalness: 0.4, roughness: 0.18 }),
+    new THREE.BoxGeometry(0.16, 0.04, 0.045),
+    new THREE.MeshStandardMaterial({ color: 0x12181c, metalness: 0.55, roughness: 0.12 }),
   );
-  const zipper = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.28, 0.012), darkMat);
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.018, 8, 14), collarMat);
+  collar.rotation.x = Math.PI / 2;
+  const zipper = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.3, 0.014), darkMat);
   const ventL = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.012, 0.07), darkMat);
   const ventR = ventL.clone();
   const chest = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.012), packMat);
-  rider.add(hips, torso, shoulders, shoulderCapL, shoulderCapR, pack, strapL, strapR, neck, head, helmet, visor, glasses, zipper, ventL, ventR, chest);
+  rider.add(hips, torso, shoulders, shoulderCapL, shoulderCapR, pack, strapL, strapR, neck, head, helmet, visor, glasses, collar, zipper, ventL, ventR, chest);
   rider.traverse((node) => {
     if (node instanceof THREE.Mesh) node.castShadow = true;
   });
@@ -379,9 +382,9 @@ export function createBike(): BikeRig {
       const sprint = state.sprintBlend;
       const hop = state.hopBlend;
       const sway = sprint * Math.sin(state.crankAngle * 2) * 0.045;
-      const hipY = 1.03 + sprint * 0.11 + hop * 0.08;
-      const hipZ = 0.16 - sprint * 0.05;
-      const torsoPitch = -Math.atan2(0.21, 0.32) - sprint * 0.16 - hop * 0.08;
+      const hipY = 1.03 + sprint * 0.14 + hop * 0.12;
+      const hipZ = 0.16 - sprint * 0.07 - hop * 0.03;
+      const torsoPitch = -Math.atan2(0.21, 0.32) - sprint * 0.2 - hop * 0.12 + state.leanDeg * 0.004;
       hips.position.set(sway, hipY, hipZ);
       torso.position.set(sway * 0.6, hipY + 0.02, hipZ - 0.01);
       torso.rotation.x = torsoPitch;
@@ -401,6 +404,7 @@ export function createBike(): BikeRig {
       helmet.position.set(0, hipY + 0.56, hipZ - 0.35);
       visor.position.set(0, hipY + 0.5, hipZ - 0.48);
       glasses.position.set(0, hipY + 0.53, hipZ - 0.44);
+      collar.position.set(0, hipY + 0.4, hipZ - 0.26);
       zipper.position.set(0, hipY + 0.22, hipZ - 0.12);
       zipper.rotation.x = torsoPitch;
       ventL.position.set(-0.045, hipY + 0.62, hipZ - 0.32);
@@ -445,7 +449,7 @@ export function createBike(): BikeRig {
       wingL.visible = fly > 0.05;
       wingR.visible = fly > 0.05;
       const mat = particles.material as THREE.PointsMaterial;
-      mat.opacity = fly * 0.42 + (state.turbo ? 0.22 : 0);
+      mat.opacity = fly * 0.16 + (state.turbo ? 0.12 : 0);
       const attr = particleGeo.getAttribute("position") as THREE.BufferAttribute;
       for (let i = 0; i < particleCount; i++) {
         const drift = (time * 8 + i) % 6;

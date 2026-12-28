@@ -15,7 +15,7 @@ function createAfternoonSky(hdri: THREE.Texture): THREE.Mesh {
     toneMapped: true,
     uniforms: {
       skyMap: { value: hdri },
-      sunDir: { value: new THREE.Vector3(0.62, 0.32, 0.18).normalize() },
+      sunDir: { value: new THREE.Vector3(0.82, 0.12, 0.28).normalize() },
     },
     vertexShader: `
       varying vec3 vDir;
@@ -32,14 +32,20 @@ function createAfternoonSky(hdri: THREE.Texture): THREE.Mesh {
         vec3 dir = normalize(vDir);
         float u = atan(dir.z, dir.x) * 0.15915494309 + 0.5;
         float v = asin(clamp(dir.y, -1.0, 1.0)) * 0.31830988618 + 0.5;
-        vec3 sky = texture2D(skyMap, vec2(u, v)).rgb;
-        float luma = dot(sky, vec3(0.2126, 0.7152, 0.0722));
-        vec3 warm = sky * vec3(1.08, 0.90, 0.70);
-        sky = mix(vec3(luma), warm, 0.74);
-        float haze = pow(1.0 - clamp(dir.y, 0.0, 1.0), 1.55);
-        sky = mix(sky, vec3(0.78, 0.64, 0.46) * max(luma, 0.42), haze * 0.42);
-        float sun = pow(max(dot(dir, normalize(sunDir)), 0.0), 64.0);
-        sky += vec3(1.15, 0.78, 0.42) * sun * 0.28;
+        vec3 hdri = texture2D(skyMap, vec2(u, v)).rgb;
+        float luma = dot(hdri, vec3(0.2126, 0.7152, 0.0722));
+        float height = clamp(dir.y, 0.0, 1.0);
+        vec3 zenith = vec3(0.16, 0.30, 0.52);
+        vec3 mid = vec3(0.78, 0.46, 0.28);
+        vec3 horizon = vec3(1.18, 0.46, 0.16);
+        vec3 sky = mix(horizon, mid, smoothstep(0.0, 0.28, height));
+        sky = mix(sky, zenith, smoothstep(0.22, 0.82, height));
+        sky = mix(sky, sky * (0.78 + luma * 0.45), 0.18);
+        float haze = pow(1.0 - height, 1.05);
+        sky = mix(sky, vec3(1.16, 0.50, 0.18), haze * 0.5);
+        float sun = pow(max(dot(dir, normalize(sunDir)), 0.0), 28.0);
+        sky += vec3(1.4, 0.72, 0.28) * sun * 0.7;
+        sky += vec3(0.62, 0.26, 0.08) * pow(max(dot(dir, normalize(sunDir)), 0.0), 5.0) * 0.22;
         gl_FragColor = vec4(sky, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -60,17 +66,17 @@ export function createSky(
   const pmrem = new THREE.PMREMGenerator(renderer);
   const env = pmrem.fromEquirectangular(textures.hdri).texture;
   scene.environment = env;
-  scene.environmentIntensity = 0.26;
-  scene.background = new THREE.Color(0xcbb79a);
-  scene.fog = new THREE.FogExp2(0xcbb79a, 0.00038);
+  scene.environmentIntensity = 0.22;
+  scene.background = new THREE.Color(0xc46a2e);
+  scene.fog = new THREE.FogExp2(0xd08a4e, 0.00078);
   const skyDome = createAfternoonSky(textures.hdri);
   scene.add(skyDome);
   pmrem.dispose();
 
-  const hemi = new THREE.HemisphereLight(0xf0d3b0, 0x4a453c, 0.3);
+  const hemi = new THREE.HemisphereLight(0xffb56a, 0x2c2016, 0.26);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xffc090, 2.45);
-  sun.position.set(210, 150, 70);
+  const sun = new THREE.DirectionalLight(0xff9438, 3.85);
+  sun.position.set(260, 52, 68);
   sun.castShadow = true;
   const mobileShadow = window.matchMedia("(pointer: coarse)").matches || Math.min(window.innerWidth, window.innerHeight) < 768;
   sun.shadow.mapSize.set(mobileShadow ? 1024 : 2048, mobileShadow ? 1024 : 2048);
@@ -92,7 +98,7 @@ export function createSky(
     sun,
     update(x: number, y: number, z: number) {
       skyDome.position.set(x, y, z);
-      sun.position.set(x + 92, y + 74, z + 28);
+      sun.position.set(x + 132, y + 34, z + 48);
       sun.target.position.set(x, y, z);
       sun.updateMatrixWorld();
       sun.target.updateMatrixWorld();

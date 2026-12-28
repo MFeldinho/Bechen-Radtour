@@ -11,6 +11,7 @@ export class ChaseCamera {
   private initialized = false;
   fov = 56;
   lookLift = 0;
+  close = false;
 
   snap(): void {
     this.initialized = false;
@@ -28,15 +29,15 @@ export class ChaseCamera {
     const portrait = camera.aspect < 0.85;
     const speed = Math.abs(state.speedMps);
     const speedZoom = Math.min(1.8, speed * 0.07);
-    const back = (state.mode === "fly" ? 8.2 : portrait ? 6.6 : CAMERA_BACK_M) + (state.mode === "fly" ? 0 : speedZoom);
-    const up = state.mode === "fly" ? 3.6 : portrait ? 2.35 : CAMERA_HEIGHT_M;
-    const side = state.mode === "fly" ? 1.35 : 1.15;
+    const back = this.close ? 2.55 : (state.mode === "fly" ? 8.2 : portrait ? 6.6 : CAMERA_BACK_M) + (state.mode === "fly" ? 0 : speedZoom);
+    const up = this.close ? 1.42 : state.mode === "fly" ? 3.6 : portrait ? 2.35 : CAMERA_HEIGHT_M;
+    const side = this.close ? 1.55 : state.mode === "fly" ? 1.35 : 1.15;
     const desired = new THREE.Vector3(
       state.x - dir.x * back + dir.z * side,
       state.height + up,
       state.z - dir.z * back - dir.x * side,
     );
-    const lookAhead = state.mode === "fly" ? 3.4 : 6.4;
+    const lookAhead = this.close ? 2.4 : state.mode === "fly" ? 3.4 : 6.4;
     const lookY = (state.mode === "fly" ? state.height + 0.35 : state.height + 1.05) + this.lookLift;
     const lookTarget = new THREE.Vector3(state.x + dir.x * lookAhead, lookY, state.z + dir.z * lookAhead);
     const step = Math.min(0.05, Math.max(0.008, dt));

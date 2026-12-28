@@ -94,9 +94,8 @@ export function roadsidePoint(
 }
 
 export function blockedSpot(x: number, z: number): boolean {
-  if (Math.hypot(x - 5, z - 24) < 9) return true;
-  if (Math.hypot(x - 8.4, z - 14.2) < 7) return true;
-  if (Math.hypot(x - 19.68, z + 13.03) < 8.2) return true;
-  if (Math.hypot(x + 136.14, z + 16.08) < 8) return true;
+  if (Math.hypot(x - 19.68, z + 13.03) < 7.4) return true;
+  if (Math.hypot(x + 136.14, z + 16.08) < 7.2) return true;
+  if (Math.hypot(x - 8.4, z - 14.2) < 2.4) return true;
   return false;
 }
