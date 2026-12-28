@@ -1,4 +1,5 @@
 import "./style.css";
+import * as THREE from "three";
 import { createBike } from "./bike/model";
 import { ChaseCamera } from "./camera/chase";
 import { GameAudio } from "./game/audio";
@@ -23,6 +24,7 @@ import {
 } from "./game/storage";
 import { createHud } from "./ui/hud";
 import { Minimap } from "./ui/minimap";
+import { createOrientationGate } from "./ui/orientation";
 import { createStartScreen } from "./ui/startScreen";
 import { markCheckpointCollected, pulseCheckpoints, resetCheckpointMarkers } from "./world/props";
 import { collectRoadSamples, nearestRoad } from "./world/roadside";
@@ -40,6 +42,7 @@ const audio = new GameAudio();
 audio.setMuted(loadMuted());
 const startScreen = createStartScreen(app, () => audio.unlock());
 if (qaMode) startScreen.hideImmediate();
+const orientationGate = qaMode ? null : createOrientationGate(app);
 
 const hud = createHud(document.querySelector("#hudRoot") as HTMLElement);
 const input = new InputController();
@@ -63,11 +66,12 @@ async function boot(): Promise<void> {
   const world = await buildWorld(container);
   const data = world.data;
   const bike = createBike();
+  bike.root.name = "bike";
   world.scene.add(bike.root);
   for (const id of collected) {
     markCheckpointCollected(world.checkpoints, id);
   }
-  const minimap = new Minimap(hud.minimapCanvas, data.roads);
+  const minimap = new Minimap(hud.minimapCanvas, data.roads, data.buildings);
   minimap.setCollected(collected);
   const roadSamples = collectRoadSamples(data.roads, 480);
 
@@ -143,8 +147,15 @@ async function boot(): Promise<void> {
 
   startScreen.setReady(true);
 
+  const releaseWorld = () => {
+    world.renderer.dispose();
+    world.renderer.forceContextLoss();
+    world.renderer.domElement.remove();
+  };
+  window.addEventListener("pagehide", releaseWorld);
+
   const renderScene = (now: number) => {
-    bike.update(ride, now / 1000);
+    bike.update(ride, now / 1000, world.sample);
     world.traffic.update(now / 1000, 0.016, ride.x, ride.z);
     cameraRig.update(world.camera, ride, 0.016, world.sample);
     world.sky.update(ride.x, ride.height, ride.z);
@@ -158,7 +169,8 @@ async function boot(): Promise<void> {
   };
 
   const applyQaMode = (mode: string) => {
-    cameraRig.close = mode === "nah";
+    cameraRig.close = mode === "nah" || mode === "raeder";
+    cameraRig.wheels = mode === "raeder";
     if (mode === "kirche" || mode === "antonius") {
       ride.x = -80;
       ride.z = -0.4;
@@ -176,11 +188,11 @@ async function boot(): Promise<void> {
       ride.flyBlend = 1;
       ride.speedMps = 12;
       ride.height = world.sample(ride.x, ride.z) + 32;
-    } else if (mode === "nah") {
-      cameraRig.lookLift = 0.15;
-      ride.x = 8.4;
-      ride.z = 27.6;
-      ride.headingDeg = headingBetween(ride.x, ride.z, 5, 18);
+    } else if (mode === "nah" || mode === "raeder") {
+      cameraRig.lookLift = mode === "raeder" ? -0.15 : 0.15;
+      ride.x = 9.2;
+      ride.z = 20.8;
+      ride.headingDeg = headingBetween(ride.x, ride.z, 6.5, 16.5);
       ride.mode = "ground";
       ride.flyBlend = 0;
       ride.height = world.sample(ride.x, ride.z) + 1.05;
@@ -219,6 +231,44 @@ async function boot(): Promise<void> {
         paintQa();
         return world.renderer.domElement.toDataURL("image/png");
       },
+      measureRide(frames = 90) {
+        const samples: number[] = [];
+        let calls = 0;
+        applyQaMode("esel");
+        ride.speedMps = 8;
+        for (let i = 0; i < frames; i++) {
+          const t0 = performance.now();
+          ride.z -= 0.18;
+          ride.height = world.sample(ride.x, ride.z) + 1.05;
+          renderScene(performance.now());
+          samples.push(performance.now() - t0);
+          calls = world.renderer.info.render.calls;
+        }
+        samples.sort((a, b) => a - b);
+        const avg = samples.reduce((sum, value) => sum + value, 0) / samples.length;
+        const groups: Record<string, number> = {};
+        let meshes = 0;
+        let casters = 0;
+        world.scene.traverse((node) => {
+          if (!(node instanceof THREE.Mesh) && !(node instanceof THREE.InstancedMesh)) return;
+          meshes += 1;
+          if (node.castShadow) casters += 1;
+          let root: THREE.Object3D = node;
+          while (root.parent && root.parent !== world.scene) root = root.parent;
+          const mat = Array.isArray(node.material) ? "multi" : node.material.type;
+          const key = `${root.name || root.type}:${mat}:${node.geometry.type}`;
+          groups[key] = (groups[key] ?? 0) + 1;
+        });
+        return {
+          calls,
+          meshes,
+          casters,
+          groups,
+          avgMs: avg,
+          p95Ms: samples[Math.floor(samples.length * 0.95)] ?? avg,
+          fps: avg > 0 ? 1000 / avg : 0,
+        };
+      },
     };
     (window as Window & { __bechenQA?: typeof qaApi }).__bechenQA = qaApi;
     applyQaMode("esel");
@@ -229,34 +279,36 @@ async function boot(): Promise<void> {
 
   await startScreen.waitUntilStarted();
 
+  const FIXED_DT = 1 / 60;
+  let accumulator = 0;
   const frame = (now: number) => {
-    const frameDt = Math.min(1.25, Math.max(0, (now - lastTime) / 1000));
+    const rawDt = Math.max(0, (now - lastTime) / 1000);
     lastTime = now;
-    let remaining = frameDt;
+    const frameDt = Math.min(rawDt, 0.05);
+    accumulator += frameDt;
     const controls = input.sample();
-    const groundHeight = groundNow();
-    const dirX = Math.sin((ride.headingDeg * Math.PI) / 180);
-    const dirZ = -Math.cos((ride.headingDeg * Math.PI) / 180);
-    const ahead = world.sample(ride.x + dirX * 4, ride.z + dirZ * 4);
-    const slope = (ahead - groundHeight) / 4;
-    while (remaining > 0) {
-      const step = Math.min(0.05, remaining);
-      ride = stepRide(ride, controls, step, { groundHeight, slope, ramps: undefined });
+    while (accumulator >= FIXED_DT) {
+      const groundHeight = groundNow();
+      const dirX = Math.sin((ride.headingDeg * Math.PI) / 180);
+      const dirZ = -Math.cos((ride.headingDeg * Math.PI) / 180);
+      const ahead = world.sample(ride.x + dirX * 4, ride.z + dirZ * 4);
+      const slope = (ahead - groundHeight) / 4;
+      ride = stepRide(ride, controls, FIXED_DT, { groundHeight, slope, ramps: undefined });
       ride = world.traffic.bumpPlayer(ride);
-      remaining -= step;
+      accumulator -= FIXED_DT;
       controls.toggleFly = false;
       controls.hop = false;
       controls.reset = false;
     }
 
-    bike.update(ride, now / 1000);
-    world.traffic.update(now / 1000, frameDt || 0.016, ride.x, ride.z);
+    bike.update(ride, now / 1000, world.sample);
+    world.traffic.update(now / 1000, frameDt || FIXED_DT, ride.x, ride.z);
     if (Math.hypot(ride.x - lastCamX, ride.z - lastCamZ) > 18) {
       cameraRig.snap();
     }
     lastCamX = ride.x;
     lastCamZ = ride.z;
-    cameraRig.update(world.camera, ride, Math.min(0.08, frameDt || 0.016), world.sample);
+    cameraRig.update(world.camera, ride, frameDt || FIXED_DT, world.sample);
     world.sky.update(ride.x, ride.height, ride.z);
     world.vegetation.update(now / 1000);
     pulseCheckpoints(world.checkpoints, now / 1000);
@@ -288,7 +340,7 @@ async function boot(): Promise<void> {
     if (!collectArmed && Math.hypot(ride.x - 5, ride.z - 24) > 4) {
       collectArmed = true;
     }
-    const gained = collectArmed ? collectNearby(collected, ride.lon, ride.lat, ride.height, groundHeight) : [];
+    const gained = collectArmed ? collectNearby(collected, ride.lon, ride.lat, ride.height, groundNow()) : [];
     if (gained.length > 0) {
       saveCollected(collected);
       minimap.setCollected(collected);
@@ -304,6 +356,7 @@ async function boot(): Promise<void> {
     }
 
     world.renderer.render(world.scene, world.camera);
+    orientationGate?.refresh();
     window.requestAnimationFrame(frame);
   };
   window.requestAnimationFrame(frame);

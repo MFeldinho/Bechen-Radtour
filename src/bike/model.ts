@@ -1,10 +1,26 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { RideState } from "../game/physics";
+import { mergeMeshesByMaterial } from "../world/merge";
+import { createRiderMaterials, faceHeadGeometry } from "../world/people";
+import { WHEEL_CLEARANCE_M } from "../world/surface";
+
+export const BIKE_WHEEL_RADIUS = 0.394;
+export const BIKE_REAR_Z = 0.54;
+export const BIKE_FRONT_Z = -0.62;
+export const BIKE_WHEELBASE = BIKE_REAR_Z - BIKE_FRONT_Z;
 
 export interface BikeRig {
   root: THREE.Group;
-  update: (state: RideState, time: number) => void;
+  update: (state: RideState, time: number, sample?: (x: number, z: number) => number) => void;
 }
+
+const scratchA = new THREE.Vector3();
+const scratchB = new THREE.Vector3();
+const scratchC = new THREE.Vector3();
+const scratchD = new THREE.Vector3();
+const scratchE = new THREE.Vector3();
+const upAxis = new THREE.Vector3(0, 1, 0);
 
 function tubeBetween(a: THREE.Vector3, b: THREE.Vector3, radius: number, material: THREE.Material, radial = 12): THREE.Mesh {
   const dir = new THREE.Vector3().subVectors(b, a);
@@ -19,32 +35,40 @@ function tubeBetween(a: THREE.Vector3, b: THREE.Vector3, radius: number, materia
 function createWheel(rubber: THREE.Material, metal: THREE.Material, chrome: THREE.Material): THREE.Group {
   const wheel = new THREE.Group();
   const spinner = new THREE.Group();
-  const tire = new THREE.Mesh(new THREE.TorusGeometry(0.348, 0.046, 14, 32), rubber);
+  const tire = new THREE.Mesh(new THREE.TorusGeometry(0.348, 0.046, 10, 24), rubber);
   tire.castShadow = true;
   spinner.add(tire);
-  for (let i = 0; i < 32; i++) {
-    const knob = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.02, 0.026), rubber);
-    const ang = (i / 32) * Math.PI * 2;
-    knob.position.set(Math.cos(ang) * 0.392, Math.sin(ang) * 0.392, (i % 2 === 0 ? 1 : -1) * 0.014);
-    knob.rotation.z = ang;
-    spinner.add(knob);
+  const knobs: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 24; i++) {
+    const knob = new THREE.BoxGeometry(0.03, 0.02, 0.026);
+    const ang = (i / 24) * Math.PI * 2;
+    knob.rotateZ(ang);
+    knob.translate(Math.cos(ang) * 0.392, Math.sin(ang) * 0.392, (i % 2 === 0 ? 1 : -1) * 0.014);
+    knobs.push(knob);
   }
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.312, 0.013, 8, 32), metal);
+  const knobMesh = new THREE.Mesh(mergeGeometries(knobs, false) ?? knobs[0]!, rubber);
+  spinner.add(knobMesh);
+  for (const geo of knobs) geo.dispose();
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.312, 0.013, 8, 24), metal);
   spinner.add(rim);
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.092, 0.005, 22), chrome);
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.092, 0.005, 16), chrome);
   disc.rotation.x = Math.PI / 2;
   spinner.add(disc);
-  for (let i = 0; i < 32; i++) {
-    const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.0016, 0.0016, 0.6, 4), chrome);
-    spoke.rotation.z = (i / 32) * Math.PI;
-    spinner.add(spoke);
+  const spokes: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 16; i++) {
+    const spoke = new THREE.CylinderGeometry(0.0016, 0.0016, 0.6, 4);
+    spoke.rotateZ((i / 16) * Math.PI);
+    spokes.push(spoke);
   }
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.1, 12), metal);
+  spinner.add(new THREE.Mesh(mergeGeometries(spokes, false) ?? spokes[0]!, chrome));
+  for (const geo of spokes) geo.dispose();
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.1, 10), metal);
   hub.rotation.x = Math.PI / 2;
   spinner.add(hub);
   wheel.add(spinner);
   wheel.rotation.y = Math.PI / 2;
   wheel.userData.spinner = spinner;
+  mergeMeshesByMaterial(spinner);
   return wheel;
 }
 
@@ -101,6 +125,9 @@ function makeAirflowTexture(): THREE.CanvasTexture {
   return texture;
 }
 
+const ikKnee = new THREE.Vector3();
+const ikAnkle = new THREE.Vector3();
+
 function solveTwoBone(
   hip: THREE.Vector3,
   target: THREE.Vector3,
@@ -108,37 +135,54 @@ function solveTwoBone(
   lenB: number,
   pole: THREE.Vector3,
 ): { knee: THREE.Vector3; ankle: THREE.Vector3 } {
-  const toTarget = new THREE.Vector3().subVectors(target, hip);
-  let dist = toTarget.length();
+  scratchA.subVectors(target, hip);
+  let dist = scratchA.length();
   const maxd = lenA + lenB - 0.001;
   const mind = Math.abs(lenA - lenB) + 0.001;
   dist = THREE.MathUtils.clamp(dist, mind, maxd);
-  const dir = toTarget.normalize();
-  const ankle = hip.clone().add(dir.clone().multiplyScalar(dist));
+  scratchA.normalize();
+  ikAnkle.copy(hip).addScaledVector(scratchA, dist);
   const cosA = THREE.MathUtils.clamp((lenA * lenA + dist * dist - lenB * lenB) / (2 * lenA * dist), -1, 1);
   const proj = lenA * cosA;
   const height = Math.sqrt(Math.max(0, lenA * lenA - proj * proj));
-  const poleDir = pole.clone().sub(hip);
-  const axis = new THREE.Vector3().crossVectors(dir, poleDir).normalize();
-  if (axis.lengthSq() < 1e-6) axis.set(1, 0, 0);
-  const bend = new THREE.Vector3().crossVectors(axis, dir).normalize();
-  const knee = hip.clone().add(dir.clone().multiplyScalar(proj)).add(bend.multiplyScalar(height));
-  return { knee, ankle };
+  scratchB.subVectors(pole, hip);
+  scratchC.crossVectors(scratchA, scratchB).normalize();
+  if (scratchC.lengthSq() < 1e-6) scratchC.set(1, 0, 0);
+  scratchD.crossVectors(scratchC, scratchA).normalize();
+  ikKnee.copy(hip).addScaledVector(scratchA, proj).addScaledVector(scratchD, height);
+  return { knee: ikKnee, ankle: ikAnkle };
 }
 
-function placeLimb(mesh: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3): void {
-  const dir = new THREE.Vector3().subVectors(b, a);
-  const len = dir.length() || 0.001;
-  mesh.position.copy(a).add(b).multiplyScalar(0.5);
-  mesh.scale.set(1, len / (mesh.userData.baseLen as number), 1);
-  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+function placeLimb(obj: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3): void {
+  scratchE.subVectors(b, a);
+  const len = scratchE.length() || 0.001;
+  obj.position.copy(a).add(b).multiplyScalar(0.5);
+  obj.scale.set(1, len / (obj.userData.baseLen as number), 1);
+  obj.quaternion.setFromUnitVectors(upAxis, scratchE.normalize());
+  obj.updateMatrix();
 }
 
-function limbMesh(radius: number, length: number, material: THREE.Material): THREE.Mesh {
-  const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(radius, Math.max(0.02, length - radius * 2), 8, 12), material);
-  mesh.castShadow = true;
-  mesh.userData.baseLen = length;
-  return mesh;
+function writePair(mesh: THREE.InstancedMesh, left: THREE.Object3D, right: THREE.Object3D): void {
+  mesh.setMatrixAt(0, left.matrix);
+  mesh.setMatrixAt(1, right.matrix);
+  mesh.instanceMatrix.needsUpdate = true;
+}
+
+function pairMesh(geometry: THREE.BufferGeometry, material: THREE.Material, baseLen?: number): {
+  mesh: THREE.InstancedMesh;
+  left: THREE.Object3D;
+  right: THREE.Object3D;
+} {
+  const mesh = new THREE.InstancedMesh(geometry, material, 2);
+  mesh.castShadow = false;
+  mesh.frustumCulled = false;
+  const left = new THREE.Object3D();
+  const right = new THREE.Object3D();
+  if (baseLen) {
+    left.userData.baseLen = baseLen;
+    right.userData.baseLen = baseLen;
+  }
+  return { mesh, left, right };
 }
 
 export function createBike(): BikeRig {
@@ -156,14 +200,15 @@ export function createBike(): BikeRig {
   const alu = new THREE.MeshStandardMaterial({ color: 0xc5ccd3, metalness: 0.86, roughness: 0.24, envMapIntensity: 1.2 });
   const chrome = new THREE.MeshStandardMaterial({ color: 0xe8edf1, metalness: 0.96, roughness: 0.14, envMapIntensity: 1.3 });
   const rubber = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.92, metalness: 0.02 });
-  const jersey = new THREE.MeshStandardMaterial({ color: 0x2a6cb0, roughness: 0.52 });
-  const shorts = new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.62 });
-  const skin = new THREE.MeshStandardMaterial({ color: 0xd7a07c, roughness: 0.62 });
-  const helmetMat = new THREE.MeshStandardMaterial({ color: 0x2c3138, roughness: 0.32, metalness: 0.18, envMapIntensity: 0.95 });
-  const packMat = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.7 });
-  const collarMat = new THREE.MeshStandardMaterial({ color: 0x1d4f86, roughness: 0.5 });
-  const glove = new THREE.MeshStandardMaterial({ color: 0x17191d, roughness: 0.55 });
-  const shoe = new THREE.MeshStandardMaterial({ color: 0x22262c, roughness: 0.48 });
+  const riderMats = createRiderMaterials();
+  const jersey = riderMats.jersey;
+  const shorts = riderMats.shorts;
+  const skin = riderMats.skin;
+  const helmetMat = riderMats.helmet;
+  const packMat = darkMat;
+  const collarMat = jersey;
+  const glove = darkMat;
+  const shoe = darkMat;
   const wingMat = new THREE.MeshStandardMaterial({
     color: 0x2c333c,
     metalness: 0.72,
@@ -177,9 +222,9 @@ export function createBike(): BikeRig {
   });
 
   const rear = createWheel(rubber, alu, chrome);
-  rear.position.set(0, 0.368, 0.54);
+  rear.position.set(0, BIKE_WHEEL_RADIUS, BIKE_REAR_Z);
   const front = createWheel(rubber, alu, chrome);
-  front.position.set(0, 0.368, -0.62);
+  front.position.set(0, BIKE_WHEEL_RADIUS, BIKE_FRONT_Z);
   lean.add(rear, front);
 
   const bb = new THREE.Vector3(0, 0.33, 0.02);
@@ -244,7 +289,7 @@ export function createBike(): BikeRig {
   chainring.position.copy(bb);
   const cassette = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.038, 0.04, 12), chrome);
   cassette.rotation.z = Math.PI / 2;
-  cassette.position.set(0.06, 0.368, 0.54);
+  cassette.position.set(0.06, BIKE_WHEEL_RADIUS, BIKE_REAR_Z);
   lean.add(chainring, cassette);
 
   const crank = new THREE.Group();
@@ -258,6 +303,7 @@ export function createBike(): BikeRig {
   const pedalR = pedalL.clone();
   pedalR.position.set(0.11, 0.17, 0);
   crank.add(crankArmL, crankArmR, pedalL, pedalR);
+  mergeMeshesByMaterial(crank);
   lean.add(crank);
 
   const rider = new THREE.Group();
@@ -287,19 +333,19 @@ export function createBike(): BikeRig {
   const strapL = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.18, 0.012), packMat);
   const strapR = strapL.clone();
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.056, 0.12, 12), skin);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.086, 20, 16), skin);
+  const head = new THREE.Mesh(faceHeadGeometry(0.086, 20, 16), riderMats.face);
   head.scale.set(0.88, 1.06, 0.94);
   const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.112, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.72), helmetMat);
   helmet.scale.set(1.04, 0.84, 1.28);
   const visor = new THREE.Mesh(
     new THREE.BoxGeometry(0.16, 0.012, 0.1),
-    new THREE.MeshStandardMaterial({ color: 0x8a9098, metalness: 0.35, roughness: 0.28 }),
+    darkMat,
   );
   visor.rotation.x = 0.28;
   visor.scale.set(1.15, 1, 1.2);
   const glasses = new THREE.Mesh(
     new THREE.BoxGeometry(0.16, 0.04, 0.045),
-    new THREE.MeshStandardMaterial({ color: 0x12181c, metalness: 0.55, roughness: 0.12 }),
+    darkMat,
   );
   const collar = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.018, 8, 14), collarMat);
   collar.rotation.x = Math.PI / 2;
@@ -307,8 +353,37 @@ export function createBike(): BikeRig {
   const ventL = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.012, 0.07), darkMat);
   const ventR = ventL.clone();
   const chest = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.012), packMat);
-  rider.add(hips, torso, shoulders, shoulderCapL, shoulderCapR, pack, strapL, strapR, neck, head, helmet, visor, glasses, collar, zipper, ventL, ventR, chest);
+  const torsoRig = new THREE.Group();
+  const headRig = new THREE.Group();
+  torso.position.set(0, 0, 0);
+  shoulders.position.set(0, 0.32, -0.21);
+  shoulderCapL.position.set(-0.17, 0.32, -0.21);
+  shoulderCapR.position.set(0.17, 0.32, -0.21);
+  pack.position.set(0, 0.28, 0.11);
+  strapL.position.set(-0.055, 0.24, 0.08);
+  strapR.position.set(0.055, 0.24, 0.08);
+  collar.position.set(0, 0.38, -0.11);
+  zipper.position.set(0, 0.2, 0.03);
+  chest.position.set(0, 0.26, 0.13);
+  torsoRig.add(torso, shoulders, shoulderCapL, shoulderCapR, pack, strapL, strapR, collar, zipper, chest);
+  head.position.set(0, 0, 0);
+  helmet.position.set(0, 0.04, 0.01);
+  visor.position.set(0, -0.02, -0.12);
+  glasses.position.set(0, 0.01, -0.08);
+  neck.position.set(0, -0.1, 0.06);
+  ventL.position.set(-0.045, 0.1, 0.04);
+  ventR.position.set(0.045, 0.1, 0.04);
+  headRig.add(neck, head, helmet, visor, glasses, ventL, ventR);
+  mergeMeshesByMaterial(torsoRig);
+  mergeMeshesByMaterial(headRig);
+  rider.add(hips, torsoRig, headRig);
   rider.traverse((node) => {
+    if (node instanceof THREE.Mesh) node.castShadow = node === hips;
+  });
+  torsoRig.traverse((node) => {
+    if (node instanceof THREE.Mesh) node.castShadow = true;
+  });
+  headRig.traverse((node) => {
     if (node instanceof THREE.Mesh) node.castShadow = true;
   });
 
@@ -316,25 +391,31 @@ export function createBike(): BikeRig {
   const shinLen = 0.36;
   const upperArmLen = 0.28;
   const lowerArmLen = 0.26;
-  const thighL = limbMesh(0.058, thighLen, shorts);
-  const thighR = limbMesh(0.058, thighLen, shorts);
-  const shinL = limbMesh(0.038, shinLen, skin);
-  const shinR = limbMesh(0.038, shinLen, skin);
-  const kneeL = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), shorts);
-  const kneeR = kneeL.clone();
-  const cuffL = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.044, 0.12, 10), shorts);
-  const cuffR = cuffL.clone();
-  const shoeL = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.14, 4, 8), shoe);
-  shoeL.rotation.x = Math.PI / 2;
-  const shoeR = shoeL.clone();
-  const upperL = limbMesh(0.052, upperArmLen, jersey);
-  const upperR = limbMesh(0.052, upperArmLen, jersey);
-  const lowerL = limbMesh(0.04, lowerArmLen, skin);
-  const lowerR = limbMesh(0.04, lowerArmLen, skin);
-  const handL = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.055, 4, 8), glove);
-  handL.rotation.z = Math.PI / 2;
-  const handR = handL.clone();
-  rider.add(thighL, thighR, shinL, shinR, kneeL, kneeR, cuffL, cuffR, shoeL, shoeR, upperL, upperR, lowerL, lowerR, handL, handR);
+  const thighs = pairMesh(
+    new THREE.CapsuleGeometry(0.058, Math.max(0.02, thighLen - 0.116), 8, 12),
+    shorts,
+    thighLen,
+  );
+  const shins = pairMesh(new THREE.CapsuleGeometry(0.038, Math.max(0.02, shinLen - 0.076), 8, 12), skin, shinLen);
+  const knees = pairMesh(new THREE.SphereGeometry(0.05, 10, 8), shorts);
+  const cuffs = pairMesh(new THREE.CylinderGeometry(0.048, 0.044, 0.12, 10), shorts);
+  const shoeGeo = new THREE.CapsuleGeometry(0.032, 0.14, 4, 8);
+  shoeGeo.rotateX(Math.PI / 2);
+  const shoes = pairMesh(shoeGeo, shoe);
+  const uppers = pairMesh(
+    new THREE.CapsuleGeometry(0.052, Math.max(0.02, upperArmLen - 0.104), 8, 12),
+    jersey,
+    upperArmLen,
+  );
+  const lowers = pairMesh(
+    new THREE.CapsuleGeometry(0.04, Math.max(0.02, lowerArmLen - 0.08), 8, 12),
+    skin,
+    lowerArmLen,
+  );
+  const handGeo = new THREE.CapsuleGeometry(0.03, 0.055, 4, 8);
+  handGeo.rotateZ(Math.PI / 2);
+  const hands = pairMesh(handGeo, glove);
+  rider.add(thighs.mesh, shins.mesh, knees.mesh, cuffs.mesh, shoes.mesh, uppers.mesh, lowers.mesh, hands.mesh);
 
   const wingL = createWing(wingMat, wingAccent, -1);
   const wingR = createWing(wingMat, wingAccent, 1);
@@ -357,6 +438,7 @@ export function createBike(): BikeRig {
     }),
   );
   lean.add(particles);
+  mergeMeshesByMaterial(lean, [rear, front, crank, rider, wingL, wingR, particles]);
 
   const hipL = new THREE.Vector3();
   const hipR = new THREE.Vector3();
@@ -369,12 +451,23 @@ export function createBike(): BikeRig {
 
   return {
     root,
-    update(state: RideState, time: number) {
+    update(state: RideState, time: number, sample?: (x: number, z: number) => number) {
       const compress = state.suspension * 0.07;
-      root.position.set(state.x, state.height - 1.05 - compress, state.z);
+      const heading = (state.headingDeg * Math.PI) / 180;
+      const fx = Math.sin(heading);
+      const fz = -Math.cos(heading);
+      let rootY = state.height - 1.05 - compress;
+      let pitch = state.pitchDeg;
+      if (sample && state.mode === "ground" && !state.airborne) {
+        const rearY = sample(state.x - fx * BIKE_REAR_Z, state.z - fz * BIKE_REAR_Z);
+        const frontY = sample(state.x - fx * BIKE_FRONT_Z, state.z - fz * BIKE_FRONT_Z);
+        rootY = (rearY + frontY) * 0.5 + WHEEL_CLEARANCE_M - compress;
+        pitch = (-Math.atan2(frontY - rearY, BIKE_WHEELBASE) * 180) / Math.PI;
+      }
+      root.position.set(state.x, rootY, state.z);
       root.rotation.y = (-state.headingDeg * Math.PI) / 180;
       lean.rotation.z = (state.leanDeg * Math.PI) / 180;
-      lean.rotation.x = (state.pitchDeg * Math.PI) / 180;
+      lean.rotation.x = (pitch * Math.PI) / 180;
       (rear.userData.spinner as THREE.Group).rotation.z = state.wheelAngle;
       (front.userData.spinner as THREE.Group).rotation.z = state.wheelAngle;
       crank.rotation.x = state.crankAngle;
@@ -386,31 +479,9 @@ export function createBike(): BikeRig {
       const hipZ = 0.16 - sprint * 0.07 - hop * 0.03;
       const torsoPitch = -Math.atan2(0.21, 0.32) - sprint * 0.2 - hop * 0.12 + state.leanDeg * 0.004;
       hips.position.set(sway, hipY, hipZ);
-      torso.position.set(sway * 0.6, hipY + 0.02, hipZ - 0.01);
-      torso.rotation.x = torsoPitch;
-      shoulders.position.set(0, hipY + 0.34, hipZ - 0.22);
-      shoulders.rotation.x = 0;
-      shoulderCapL.position.set(-0.17, hipY + 0.34, hipZ - 0.22);
-      shoulderCapR.position.set(0.17, hipY + 0.34, hipZ - 0.22);
-      pack.position.set(0, hipY + 0.3, hipZ + 0.1);
-      pack.rotation.x = torsoPitch;
-      strapL.position.set(-0.055, hipY + 0.26, hipZ - 0.07);
-      strapL.rotation.x = torsoPitch;
-      strapR.position.set(0.055, hipY + 0.26, hipZ - 0.07);
-      strapR.rotation.x = torsoPitch;
-      neck.position.set(0, hipY + 0.42, hipZ - 0.3);
-      neck.rotation.x = -Math.atan2(0.06, 0.1);
-      head.position.set(0, hipY + 0.52, hipZ - 0.36);
-      helmet.position.set(0, hipY + 0.56, hipZ - 0.35);
-      visor.position.set(0, hipY + 0.5, hipZ - 0.48);
-      glasses.position.set(0, hipY + 0.53, hipZ - 0.44);
-      collar.position.set(0, hipY + 0.4, hipZ - 0.26);
-      zipper.position.set(0, hipY + 0.22, hipZ - 0.12);
-      zipper.rotation.x = torsoPitch;
-      ventL.position.set(-0.045, hipY + 0.62, hipZ - 0.32);
-      ventR.position.set(0.045, hipY + 0.62, hipZ - 0.32);
-      chest.position.set(0, hipY + 0.28, hipZ - 0.02);
-      chest.rotation.x = torsoPitch;
+      torsoRig.position.set(sway * 0.6, hipY + 0.02, hipZ - 0.01);
+      torsoRig.rotation.x = torsoPitch;
+      headRig.position.set(0, hipY + 0.52, hipZ - 0.36);
 
       pedalL.getWorldPosition(pedalPosL);
       pedalR.getWorldPosition(pedalPosR);
@@ -418,29 +489,58 @@ export function createBike(): BikeRig {
       lean.worldToLocal(pedalPosR);
       hipL.set(-0.09 + sway, hipY - 0.02, hipZ);
       hipR.set(0.09 + sway, hipY - 0.02, hipZ);
-      const leftLeg = solveTwoBone(hipL, pedalPosL, thighLen, shinLen, new THREE.Vector3(-0.12, hipY - 0.2, hipZ - 0.25));
-      const rightLeg = solveTwoBone(hipR, pedalPosR, thighLen, shinLen, new THREE.Vector3(0.12, hipY - 0.2, hipZ - 0.25));
-      placeLimb(thighL, hipL, leftLeg.knee);
-      placeLimb(shinL, leftLeg.knee, leftLeg.ankle);
-      kneeL.position.copy(leftLeg.knee);
-      cuffL.position.copy(leftLeg.knee).lerp(leftLeg.ankle, 0.28);
-      placeLimb(thighR, hipR, rightLeg.knee);
-      placeLimb(shinR, rightLeg.knee, rightLeg.ankle);
-      kneeR.position.copy(rightLeg.knee);
-      cuffR.position.copy(rightLeg.knee).lerp(rightLeg.ankle, 0.28);
-      shoeL.position.copy(leftLeg.ankle);
-      shoeR.position.copy(rightLeg.ankle);
+      scratchB.set(-0.12, hipY - 0.2, hipZ - 0.25);
+      const leftLeg = solveTwoBone(hipL, pedalPosL, thighLen, shinLen, scratchB);
+      const leftKneeX = leftLeg.knee.x;
+      const leftKneeY = leftLeg.knee.y;
+      const leftKneeZ = leftLeg.knee.z;
+      const leftAnkleX = leftLeg.ankle.x;
+      const leftAnkleY = leftLeg.ankle.y;
+      const leftAnkleZ = leftLeg.ankle.z;
+      scratchB.set(0.12, hipY - 0.2, hipZ - 0.25);
+      const rightLeg = solveTwoBone(hipR, pedalPosR, thighLen, shinLen, scratchB);
+      scratchC.set(leftKneeX, leftKneeY, leftKneeZ);
+      scratchD.set(leftAnkleX, leftAnkleY, leftAnkleZ);
+      placeLimb(thighs.left, hipL, scratchC);
+      placeLimb(shins.left, scratchC, scratchD);
+      knees.left.position.copy(scratchC);
+      knees.left.updateMatrix();
+      cuffs.left.position.copy(scratchC).lerp(scratchD, 0.28);
+      cuffs.left.updateMatrix();
+      placeLimb(thighs.right, hipR, rightLeg.knee);
+      placeLimb(shins.right, rightLeg.knee, rightLeg.ankle);
+      knees.right.position.copy(rightLeg.knee);
+      knees.right.updateMatrix();
+      cuffs.right.position.copy(rightLeg.knee).lerp(rightLeg.ankle, 0.28);
+      cuffs.right.updateMatrix();
+      shoes.left.position.copy(scratchD);
+      shoes.left.updateMatrix();
+      shoes.right.position.copy(rightLeg.ankle);
+      shoes.right.updateMatrix();
+      writePair(thighs.mesh, thighs.left, thighs.right);
+      writePair(shins.mesh, shins.left, shins.right);
+      writePair(knees.mesh, knees.left, knees.right);
+      writePair(cuffs.mesh, cuffs.left, cuffs.right);
+      writePair(shoes.mesh, shoes.left, shoes.right);
 
       shoulderL.set(-0.175, hipY + 0.33, hipZ - 0.22);
       shoulderR.set(0.175, hipY + 0.33, hipZ - 0.22);
-      const leftArm = solveTwoBone(shoulderL, gripPosL, upperArmLen, lowerArmLen, new THREE.Vector3(-0.3, hipY + 0.1, hipZ - 0.2));
-      const rightArm = solveTwoBone(shoulderR, gripPosR, upperArmLen, lowerArmLen, new THREE.Vector3(0.3, hipY + 0.1, hipZ - 0.2));
-      placeLimb(upperL, shoulderL, leftArm.knee);
-      placeLimb(lowerL, leftArm.knee, gripPosL);
-      placeLimb(upperR, shoulderR, rightArm.knee);
-      placeLimb(lowerR, rightArm.knee, gripPosR);
-      handL.position.copy(gripPosL);
-      handR.position.copy(gripPosR);
+      scratchB.set(-0.3, hipY + 0.1, hipZ - 0.2);
+      const leftArm = solveTwoBone(shoulderL, gripPosL, upperArmLen, lowerArmLen, scratchB);
+      scratchC.copy(leftArm.knee);
+      scratchB.set(0.3, hipY + 0.1, hipZ - 0.2);
+      const rightArm = solveTwoBone(shoulderR, gripPosR, upperArmLen, lowerArmLen, scratchB);
+      placeLimb(uppers.left, shoulderL, scratchC);
+      placeLimb(lowers.left, scratchC, gripPosL);
+      placeLimb(uppers.right, shoulderR, rightArm.knee);
+      placeLimb(lowers.right, rightArm.knee, gripPosR);
+      hands.left.position.copy(gripPosL);
+      hands.left.updateMatrix();
+      hands.right.position.copy(gripPosR);
+      hands.right.updateMatrix();
+      writePair(uppers.mesh, uppers.left, uppers.right);
+      writePair(lowers.mesh, lowers.left, lowers.right);
+      writePair(hands.mesh, hands.left, hands.right);
 
       const fly = state.flyBlend;
       const wingScale = Math.max(0.05, fly);

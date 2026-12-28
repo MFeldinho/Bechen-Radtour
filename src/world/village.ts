@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import type { RoadFeature } from "../game/worldData";
 import { hashString } from "./geom";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeMeshesByMaterial } from "./merge";
 import { CHURCH_STREET, ROUNDABOUT_ISLAND, ROUNDABOUT_OUTER_R } from "./landmarks";
 import { blockedSpot, collectRoadSamples, onCarriageway, roadsidePoint } from "./roadside";
 
@@ -19,7 +21,7 @@ function place(mesh: THREE.InstancedMesh, index: number, x: number, y: number, z
   mesh.setMatrixAt(index, dummy.matrix);
 }
 
-function finish(mesh: THREE.InstancedMesh, root: THREE.Group, cast = true): void {
+function finish(mesh: THREE.InstancedMesh, root: THREE.Group, cast = false): void {
   mesh.instanceMatrix.needsUpdate = true;
   mesh.castShadow = cast;
   mesh.receiveShadow = true;
@@ -39,6 +41,8 @@ function canvasSign(draw: (ctx: CanvasRenderingContext2D, w: number, h: number) 
   return map;
 }
 
+const signPoleMat = new THREE.MeshStandardMaterial({ color: 0x8b9198, metalness: 0.45, roughness: 0.38 });
+
 function addSignBoard(
   root: THREE.Group,
   sample: (x: number, z: number) => number,
@@ -53,10 +57,7 @@ function addSignBoard(
   const group = new THREE.Group();
   group.position.set(x, sample(x, z), z);
   group.rotation.y = yaw;
-  const pole = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.035, 0.04, poleH, 8),
-    new THREE.MeshStandardMaterial({ color: 0x8b9198, metalness: 0.45, roughness: 0.38 }),
-  );
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, poleH, 8), signPoleMat);
   pole.position.y = poleH * 0.5;
   const board = new THREE.Mesh(
     new THREE.PlaneGeometry(width, height),
@@ -133,7 +134,7 @@ export function createVillageLife(
   });
   poles.count = lamps.length;
   heads.count = lamps.length;
-  finish(poles, root);
+  finish(poles, root, false);
   finish(heads, root, false);
 
   const flowers = new THREE.InstancedMesh(
@@ -178,6 +179,7 @@ export function createVillageLife(
     const bench = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.36), new THREE.MeshStandardMaterial({ color: 0x6b4a2c, roughness: 0.7 }));
     bench.position.set(0, 0.46, -0.12);
     g.add(back, roof, bench);
+    mergeMeshesByMaterial(g);
     root.add(g);
     const hSign = canvasSign((ctx) => {
       ctx.fillStyle = "#f5d000";
@@ -227,6 +229,7 @@ export function createVillageLife(
     const bench = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.36), new THREE.MeshStandardMaterial({ color: 0x6b4a2c, roughness: 0.7 }));
     bench.position.set(0, 0.46, -0.12);
     g.add(back, roof, bench);
+    mergeMeshesByMaterial(g);
     root.add(g);
     const hSign = canvasSign((ctx) => {
       ctx.fillStyle = "#f5d000";
@@ -333,19 +336,18 @@ export function createVillageLife(
     polygonOffsetFactor: -8,
     polygonOffsetUnits: -8,
   });
+  const zebraMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.38, zebraRoad.half * 1.55), zebraMat, 7);
   for (let i = 0; i < 7; i++) {
-    const holder = new THREE.Group();
     const across = (i - 3) * 0.62;
     const zx = zebraRoad.x + zebraRight.x * across;
     const zz = zebraRoad.z + zebraRight.z * across;
-    holder.position.set(zx, sample(zx, zz) + 0.232, zz);
-    holder.rotation.y = zebraYaw;
-    const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.38, zebraRoad.half * 1.55), zebraMat);
-    stripe.rotation.x = -Math.PI / 2;
-    stripe.receiveShadow = true;
-    holder.add(stripe);
-    root.add(holder);
+    dummy.position.set(zx, sample(zx, zz) + 0.232, zz);
+    dummy.rotation.set(-Math.PI / 2, zebraYaw, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    zebraMesh.setMatrixAt(i, dummy.matrix);
   }
+  finish(zebraMesh, root);
   const zebraSign = canvasSign((ctx) => {
     ctx.fillStyle = "#1d4f91";
     ctx.fillRect(0, 0, 256, 256);
@@ -404,7 +406,22 @@ export function createVillageLife(
     { x: -10.4, z: 4.8, title: "Bäckerei", color: 0x3e5c45, wall: 0xe4d2b4, w: 4.4, h: 3.15, side: -1 },
     { x: 28.2, z: -3.4, title: "Gasthaus", color: 0x2c4a6a, wall: 0xd8c4aa, w: 4.8, h: 3.4, side: -1 },
   ];
+  const shopRoofMat = new THREE.MeshStandardMaterial({ color: 0x6a3a30, roughness: 0.7 });
+  const shopDoorMat = new THREE.MeshStandardMaterial({ color: 0x4a3424, roughness: 0.6 });
+  const shopWindowMat = new THREE.MeshStandardMaterial({
+    color: 0x1c2830,
+    roughness: 0.18,
+    metalness: 0.22,
+    emissive: 0x243038,
+    emissiveIntensity: 0.18,
+  });
+  const shopTableMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2c, roughness: 0.7 });
+  const shopChairMat = new THREE.MeshStandardMaterial({ color: 0x3d342c, roughness: 0.68 });
+  const shopPotMat = new THREE.MeshStandardMaterial({ color: 0x8a4a32, roughness: 0.7 });
+  const shopBloomMat = new THREE.MeshStandardMaterial({ color: 0xd45b6a, roughness: 0.55 });
   const placedShops: { x: number; z: number; title: string }[] = [];
+  const shopBodies: { x: number; y: number; z: number; yaw: number; w: number; h: number; color: number }[] = [];
+  const shopAwnings: { x: number; y: number; z: number; yaw: number; w: number; color: number }[] = [];
   for (const shop of shops) {
     const near = samples.reduce((best, item) => (Math.hypot(item.x - shop.x, item.z - shop.z) < Math.hypot(best.x - shop.x, best.z - shop.z) ? item : best), samples[0]!);
     let spot: { x: number; z: number } | null = null;
@@ -425,22 +442,33 @@ export function createVillageLife(
     const g = new THREE.Group();
     g.position.set(spot.x, sample(spot.x, spot.z), spot.z);
     g.rotation.y = Math.atan2(near.x - spot.x, near.z - spot.z);
-    const plaster = new THREE.MeshStandardMaterial({ color: shop.wall, roughness: 0.82 });
-    const body = new THREE.Mesh(new THREE.BoxGeometry(shop.w, shop.h, 3.3), plaster);
-    body.position.set(0, shop.h * 0.5, -1.55);
-    body.castShadow = true;
-    body.receiveShadow = true;
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(shop.w + 0.3, 0.18, 3.6), new THREE.MeshStandardMaterial({ color: 0x6a3a30, roughness: 0.7 }));
+    const yaw = g.rotation.y;
+    const bodyLocal = new THREE.Vector3(0, shop.h * 0.5, -1.55).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    shopBodies.push({
+      x: spot.x + bodyLocal.x,
+      y: sample(spot.x, spot.z) + bodyLocal.y,
+      z: spot.z + bodyLocal.z,
+      yaw,
+      w: shop.w,
+      h: shop.h,
+      color: shop.wall,
+    });
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(shop.w + 0.3, 0.18, 3.6), shopRoofMat);
+    roof.castShadow = false;
     roof.position.set(0, shop.h + 0.08, -1.55);
-    const door = new THREE.Mesh(new THREE.BoxGeometry(0.92, 2.05, 0.08), new THREE.MeshStandardMaterial({ color: 0x4a3424, roughness: 0.6 }));
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.92, 2.05, 0.08), shopDoorMat);
     door.position.set(-1.15, 1.05, 0.12);
-    const window = new THREE.Mesh(
-      new THREE.BoxGeometry(1.85, 1.35, 0.06),
-      new THREE.MeshStandardMaterial({ color: 0x1c2830, roughness: 0.18, metalness: 0.22, emissive: 0x243038, emissiveIntensity: 0.18 }),
-    );
+    const window = new THREE.Mesh(new THREE.BoxGeometry(1.85, 1.35, 0.06), shopWindowMat);
     window.position.set(0.85, 1.42, 0.12);
-    const awning = new THREE.Mesh(new THREE.BoxGeometry(shop.w * 0.82, 0.1, 1.05), new THREE.MeshStandardMaterial({ color: shop.color, roughness: 0.52 }));
-    awning.position.set(0, Math.min(2.35, shop.h - 0.7), 0.55);
+    const awningLocal = new THREE.Vector3(0, Math.min(2.35, shop.h - 0.7), 0.55).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    shopAwnings.push({
+      x: spot.x + awningLocal.x,
+      y: sample(spot.x, spot.z) + awningLocal.y,
+      z: spot.z + awningLocal.z,
+      yaw,
+      w: shop.w * 0.82,
+      color: shop.color,
+    });
     const sign = canvasSign((ctx, w) => {
       ctx.fillStyle = "#f4efe4";
       ctx.fillRect(0, 0, w, 100);
@@ -454,18 +482,54 @@ export function createVillageLife(
       new THREE.MeshStandardMaterial({ map: sign, roughness: 0.45, side: THREE.DoubleSide }),
     );
     board.position.set(0, Math.min(2.82, shop.h - 0.22), 0.18);
-    const table = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.06, 10), new THREE.MeshStandardMaterial({ color: 0x6b4a2c, roughness: 0.7 }));
+    const table = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.06, 10), shopTableMat);
     table.position.set(1.55, 0.72, 0.85);
-    const chair = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.44, 0.34), new THREE.MeshStandardMaterial({ color: 0x3d342c, roughness: 0.68 }));
+    const chair = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.44, 0.34), shopChairMat);
     chair.position.set(1.95, 0.28, 0.85);
     const chair2 = chair.clone();
     chair2.position.set(1.15, 0.28, 0.85);
-    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.3, 8), new THREE.MeshStandardMaterial({ color: 0x8a4a32, roughness: 0.7 }));
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.14, 0.3, 8), shopPotMat);
     pot.position.set(-1.85, 0.16, 0.7);
-    const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), new THREE.MeshStandardMaterial({ color: 0xd45b6a, roughness: 0.55 }));
+    const bloom = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 6), shopBloomMat);
     bloom.position.set(-1.85, 0.4, 0.7);
-    g.add(body, roof, door, window, awning, board, table, chair, chair2, pot, bloom);
+    g.add(roof, door, window, board, table, chair, chair2, pot, bloom);
+    mergeMeshesByMaterial(g);
     root.add(g);
+  }
+  if (shopBodies.length > 0) {
+    const bodyMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1, 1, 3.3),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82 }),
+      shopBodies.length,
+    );
+    const awningMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1, 0.1, 1.05),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.52 }),
+      shopAwnings.length,
+    );
+    const tint = new THREE.Color();
+    shopBodies.forEach((item, i) => {
+      dummy.position.set(item.x, item.y, item.z);
+      dummy.rotation.set(0, item.yaw, 0);
+      dummy.scale.set(item.w, item.h, 1);
+      dummy.updateMatrix();
+      bodyMesh.setMatrixAt(i, dummy.matrix);
+      bodyMesh.setColorAt(i, tint.setHex(item.color));
+    });
+    shopAwnings.forEach((item, i) => {
+      dummy.position.set(item.x, item.y, item.z);
+      dummy.rotation.set(0, item.yaw, 0);
+      dummy.scale.set(item.w, 1, 1);
+      dummy.updateMatrix();
+      awningMesh.setMatrixAt(i, dummy.matrix);
+      awningMesh.setColorAt(i, tint.setHex(item.color));
+    });
+    bodyMesh.count = shopBodies.length;
+    awningMesh.count = shopAwnings.length;
+    finish(bodyMesh, root, true);
+    finish(awningMesh, root, false);
+    if (bodyMesh.instanceColor) bodyMesh.instanceColor.needsUpdate = true;
+    if (awningMesh.instanceColor) awningMesh.instanceColor.needsUpdate = true;
   }
 
   const clearOfShops = (x: number, z: number) => placedShops.every((shop) => Math.hypot(shop.x - x, shop.z - z) > 5.4);
@@ -506,7 +570,7 @@ export function createVillageLife(
     const bench = new THREE.Group();
     bench.position.set(spot.x, sample(spot.x, spot.z), spot.z);
     bench.rotation.y = near.yaw;
-    const wood = new THREE.MeshStandardMaterial({ color: 0x7a5230, roughness: 0.76 });
+    const wood = shopTableMat;
     const seat = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.08, 0.4), wood);
     seat.position.y = 0.44;
     const back = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.36, 0.06), wood);
@@ -516,6 +580,8 @@ export function createVillageLife(
   }
 
   const facadeHosts = lod2.filter((building) => Math.hypot(building.center[0] - 8, building.center[1] + 4) < 48);
+  const windows: { x: number; y: number; z: number; yaw: number }[] = [];
+  const frames: { x: number; y: number; z: number; yaw: number }[] = [];
   for (const building of facadeHosts) {
     const [bx, bz] = building.center;
     const near = samples.reduce((best, item) => (Math.hypot(item.x - bx, item.z - bz) < Math.hypot(best.x - bx, best.z - bz) ? item : best), samples[0]!);
@@ -530,25 +596,37 @@ export function createVillageLife(
     const baseY = sample(fx, fz);
     for (let row = 0; row < 2; row++) {
       for (let col = -1; col <= 1; col++) {
-        const win = new THREE.Mesh(
-          new THREE.BoxGeometry(0.86, 1.05, 0.08),
-          new THREE.MeshStandardMaterial({ color: 0x24343e, roughness: 0.16, metalness: 0.28, emissive: 0x1a2830, emissiveIntensity: 0.12 }),
-        );
         const side = col * 1.25;
-        win.position.set(fx + Math.cos(faceYaw) * side, baseY + 1.7 + row * 1.85, fz - Math.sin(faceYaw) * side);
-        win.rotation.y = faceYaw;
-        root.add(win);
-        const frame = new THREE.Mesh(
-          new THREE.BoxGeometry(0.98, 1.18, 0.05),
-          new THREE.MeshStandardMaterial({ color: 0xe4dccf, roughness: 0.62 }),
-        );
-        frame.position.copy(win.position);
-        frame.position.x -= Math.sin(faceYaw) * 0.03;
-        frame.position.z -= Math.cos(faceYaw) * 0.03;
-        frame.rotation.y = faceYaw;
-        root.add(frame);
+        const x = fx + Math.cos(faceYaw) * side;
+        const y = baseY + 1.7 + row * 1.85;
+        const z = fz - Math.sin(faceYaw) * side;
+        windows.push({ x, y, z, yaw: faceYaw });
+        frames.push({
+          x: x - Math.sin(faceYaw) * 0.03,
+          y,
+          z: z - Math.cos(faceYaw) * 0.03,
+          yaw: faceYaw,
+        });
       }
     }
+  }
+  if (windows.length > 0) {
+    const winMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.86, 1.05, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x24343e, roughness: 0.16, metalness: 0.28, emissive: 0x1a2830, emissiveIntensity: 0.12 }),
+      windows.length,
+    );
+    windows.forEach((item, i) => place(winMesh, i, item.x, item.y, item.z, item.yaw));
+    winMesh.count = windows.length;
+    finish(winMesh, root);
+    const frameMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.98, 1.18, 0.05),
+      new THREE.MeshStandardMaterial({ color: 0xe4dccf, roughness: 0.62 }),
+      frames.length,
+    );
+    frames.forEach((item, i) => place(frameMesh, i, item.x, item.y, item.z, item.yaw));
+    frameMesh.count = frames.length;
+    finish(frameMesh, root);
   }
 
   const chimneys: { x: number; y: number; z: number }[] = [];
@@ -572,8 +650,123 @@ export function createVillageLife(
   densifyOrtskern(root, samples, sample, tryPlace, nearChurch, nearRoundabout, placedShops);
   addManholes(root, samples, sample);
   dressFacades(root, lod2, samples, sample);
+  atlasSignBoards(root);
+  combineBoxInstances(root);
+  mergeMeshesByMaterial(root);
 
   return root;
+}
+
+function combineBoxInstances(root: THREE.Group): void {
+  const boxes: THREE.InstancedMesh[] = [];
+  root.traverse((node) => {
+    if (node instanceof THREE.InstancedMesh && node.geometry.type === "BoxGeometry" && !Array.isArray(node.material)) {
+      boxes.push(node);
+    }
+  });
+  if (boxes.length < 2) return;
+  const buckets = new Map<string, THREE.InstancedMesh[]>();
+  for (const mesh of boxes) {
+    const material = mesh.material as THREE.MeshStandardMaterial;
+    const key = `${material.color.getHex()}:${material.roughness}:${material.metalness}:${material.map?.uuid ?? ""}:${material.emissive?.getHex() ?? 0}`;
+    const list = buckets.get(key) ?? [];
+    list.push(mesh);
+    buckets.set(key, list);
+  }
+  const unit = new THREE.BoxGeometry(1, 1, 1);
+  const matrix = new THREE.Matrix4();
+  const position = new THREE.Vector3();
+  const quaternion = new THREE.Quaternion();
+  const scale = new THREE.Vector3();
+  const size = new THREE.Vector3();
+  for (const list of buckets.values()) {
+    if (list.length < 2) continue;
+    let total = 0;
+    for (const mesh of list) total += mesh.count;
+    const material = list[0]!.material as THREE.Material;
+    const combined = new THREE.InstancedMesh(unit, material, total);
+    const tint = new THREE.Color();
+    let slot = 0;
+    for (const mesh of list) {
+      mesh.geometry.computeBoundingBox();
+      const box = mesh.geometry.boundingBox;
+      size.set(
+        (box?.max.x ?? 0.5) - (box?.min.x ?? -0.5),
+        (box?.max.y ?? 0.5) - (box?.min.y ?? -0.5),
+        (box?.max.z ?? 0.5) - (box?.min.z ?? -0.5),
+      );
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, matrix);
+        matrix.decompose(position, quaternion, scale);
+        dummy.position.copy(position);
+        dummy.quaternion.copy(quaternion);
+        dummy.scale.set(scale.x * size.x, scale.y * size.y, scale.z * size.z);
+        dummy.updateMatrix();
+        combined.setMatrixAt(slot, dummy.matrix);
+        if (mesh.instanceColor) {
+          mesh.getColorAt(i, tint);
+          combined.setColorAt(slot, tint);
+        }
+        slot += 1;
+      }
+      mesh.parent?.remove(mesh);
+    }
+    combined.count = slot;
+    combined.instanceMatrix.needsUpdate = true;
+    if (combined.instanceColor) combined.instanceColor.needsUpdate = true;
+    combined.castShadow = false;
+    combined.receiveShadow = true;
+    combined.computeBoundingSphere();
+    root.add(combined);
+  }
+}
+
+function atlasSignBoards(root: THREE.Group): void {
+  const boards: THREE.Mesh[] = [];
+  root.updateMatrixWorld(true);
+  root.traverse((node) => {
+    if (!(node instanceof THREE.Mesh) || node instanceof THREE.InstancedMesh) return;
+    if (Array.isArray(node.material) || !node.material.map) return;
+    if (node.geometry.type !== "PlaneGeometry") return;
+    boards.push(node);
+  });
+  if (boards.length < 2) return;
+  const cols = Math.ceil(Math.sqrt(boards.length));
+  const rows = Math.ceil(boards.length / cols);
+  const cell = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = cols * cell;
+  canvas.height = rows * cell;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const geos: THREE.BufferGeometry[] = [];
+  boards.forEach((board, i) => {
+    const material = board.material as THREE.MeshStandardMaterial;
+    const image = material.map?.image as CanvasImageSource | undefined;
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    if (image) ctx.drawImage(image, col * cell, row * cell, cell, cell);
+    const geo = board.geometry.clone();
+    const uv = geo.getAttribute("uv");
+    if (uv) {
+      for (let v = 0; v < uv.count; v++) {
+        uv.setXY(v, (col + uv.getX(v)) / cols, 1 - (row + (1 - uv.getY(v))) / rows);
+      }
+    }
+    geo.applyMatrix4(board.matrixWorld);
+    geos.push(geo);
+    board.parent?.remove(board);
+  });
+  const merged = mergeGeometries(geos, false);
+  for (const geo of geos) geo.dispose();
+  if (!merged) return;
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(
+    merged,
+    new THREE.MeshStandardMaterial({ map, roughness: 0.45, side: THREE.DoubleSide }),
+  );
+  root.add(mesh);
 }
 
 function densifyOrtskern(

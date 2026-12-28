@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 
 function attachErrorGuards(page: import("@playwright/test").Page): string[] {
   const errors: string[] = [];
@@ -19,10 +19,22 @@ function attachErrorGuards(page: import("@playwright/test").Page): string[] {
 
 async function waitUntilReady(page: import("@playwright/test").Page, dismissStart = true): Promise<void> {
   await expect(page.getByTestId("hud")).toBeVisible();
-  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 180_000 });
+  const canvas = page.getByTestId("game-canvas");
+  try {
+    await expect(canvas).toBeVisible({ timeout: 25_000 });
+  } catch {
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("hud")).toBeVisible();
+    await expect(canvas).toBeVisible({ timeout: 60_000 });
+  }
   await expect(page.locator("body")).toHaveAttribute("data-bike-ready", "1", { timeout: 180_000 });
   await expect(page.getByTestId("status")).toContainText("Gute Fahrt", { timeout: 180_000 });
   if (!dismissStart) return;
+  const gate = page.getByTestId("rotate-gate");
+  if (await gate.isVisible()) {
+    await page.getByTestId("rotate-skip").click();
+    await expect(gate).toBeHidden({ timeout: 5_000 });
+  }
   const start = page.getByTestId("start-go");
   if (await start.isVisible()) {
     await expect(start).toBeEnabled({ timeout: 30_000 });
@@ -72,6 +84,7 @@ test("nimmt Tastatursteuerung an", async ({ page }) => {
 
 test("zeigt Touch-Steuerung auf dem Handy", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile", "nur Mobile");
+  await page.setViewportSize({ width: 844, height: 390 });
   await page.goto("/");
   await waitUntilReady(page);
   await expect(page.getByTestId("touch-controls")).toBeVisible();
@@ -87,9 +100,17 @@ test("zeigt Touch-Steuerung auf dem Handy", async ({ page }, testInfo) => {
 });
 
 const ARTIFACTS = "/opt/cursor/artifacts";
+const STORE = "/cursor/stores/self/artifacts";
 
 function ensureArtifacts(): void {
   mkdirSync(ARTIFACTS, { recursive: true });
+  mkdirSync(STORE, { recursive: true });
+}
+
+function saveShot(path: string, data: Buffer): void {
+  writeFileSync(path, data);
+  const name = path.split("/").pop();
+  if (name) copyFileSync(path, `${STORE}/${name}`);
 }
 
 async function waitForQa(page: import("@playwright/test").Page): Promise<void> {
@@ -113,36 +134,63 @@ async function qaShot(page: import("@playwright/test").Page, mode: string, path:
   await page.waitForFunction(() => document.body.dataset.qaFrame !== "0", null, { timeout: 90_000 });
   const client = await page.context().newCDPSession(page);
   const shot = await client.send("Page.captureScreenshot", { format: "png", fromSurface: true });
-  writeFileSync(path, Buffer.from(shot.data, "base64"));
-  const store = "/cursor/stores/bc-a594c648-665c-54de-9410-4dc92802a327/artifacts";
-  if (existsSync(store)) copyFileSync(path, `${store}/${path.split("/").pop()}`);
+  saveShot(path, Buffer.from(shot.data, "base64"));
   await client.detach();
 }
 
-test("nimmt Desktop-Screenshots an Esel, Kirche und im Flug auf", async ({ page }, testInfo) => {
+test("nimmt Desktop-Screenshots und misst Draw-Calls", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "nur Desktop");
   ensureArtifacts();
   const errors = attachErrorGuards(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
   await waitForQa(page);
   await expect(page.getByTestId("menu-toggle")).toBeVisible();
   await expect(page.getByTestId("menu-panel")).toBeHidden();
-  await qaShot(page, "esel", `${ARTIFACTS}/v9-desktop-esel.png`);
-  await qaShot(page, "nah", `${ARTIFACTS}/v9-desktop-nah-figuren.png`);
-  await qaShot(page, "kirche", `${ARTIFACTS}/v9-desktop-kirche.png`);
-  await qaShot(page, "flug", `${ARTIFACTS}/v9-desktop-flug.png`);
+  await qaShot(page, "esel", `${ARTIFACTS}/v10-desktop-esel.png`);
+  await qaShot(page, "raeder", `${ARTIFACTS}/v10-desktop-raeder-nah.png`);
+  await qaShot(page, "kirche", `${ARTIFACTS}/v10-desktop-kirche.png`);
+  await qaShot(page, "flug", `${ARTIFACTS}/v10-desktop-flug.png`);
   await expect(page.getByTestId("mode")).toHaveText("Flug");
+  const perf = await page.evaluate(() => {
+    const qa = (
+      window as Window & {
+        __bechenQA?: { measureRide: (frames?: number) => { calls: number; avgMs: number; p95Ms: number; fps: number } };
+      }
+    ).__bechenQA;
+    if (!qa) throw new Error("QA-Hilfe fehlt");
+    return qa.measureRide(80);
+  });
+  writeFileSync(`${ARTIFACTS}/v10-perf.json`, JSON.stringify(perf, null, 2));
+  copyFileSync(`${ARTIFACTS}/v10-perf.json`, `${STORE}/v10-perf.json`);
+  expect(perf.calls).toBeLessThan(150);
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
-test("nimmt Handy-Screenshot auf der Kölner Straße auf", async ({ page }, testInfo) => {
+test("nimmt Handy-Screenshot im Querformat auf", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "nur Mobile");
+  ensureArtifacts();
+  const errors = attachErrorGuards(page);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await waitForQa(page);
+  await expect(page.getByTestId("menu-panel")).toBeHidden();
+  await expect(page.getByTestId("btn-hop")).toBeVisible();
+  await qaShot(page, "esel", `${ARTIFACTS}/v10-handy-landscape.png`);
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("zeigt den Dreh-Hinweis im Hochformat", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile", "nur Mobile");
   ensureArtifacts();
   const errors = attachErrorGuards(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await waitForQa(page);
-  await expect(page.getByTestId("menu-panel")).toBeHidden();
-  await expect(page.getByTestId("btn-hop")).toBeVisible();
-  await qaShot(page, "esel", `${ARTIFACTS}/v9-handy.png`);
+  await page.goto("/");
+  await waitUntilReady(page, false);
+  await expect(page.getByTestId("rotate-gate")).toBeVisible();
+  await expect(page.getByText("Handy quer drehen für GTA: Bechen")).toBeVisible();
+  const client = await page.context().newCDPSession(page);
+  const shot = await client.send("Page.captureScreenshot", { format: "png", fromSurface: true });
+  saveShot(`${ARTIFACTS}/v10-handy-portrait-hinweis.png`, Buffer.from(shot.data, "base64"));
+  await client.detach();
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
@@ -155,10 +203,6 @@ test("zeigt den GTA-Startscreen auf dem Desktop", async ({ page }, testInfo) => 
   await waitUntilReady(page, false);
   await expect(page.getByTestId("start-screen")).toBeVisible();
   await expect(page.getByTestId("start-go")).toBeEnabled();
-  const client = await page.context().newCDPSession(page);
-  const shot = await client.send("Page.captureScreenshot", { format: "png", fromSurface: true });
-  writeFileSync(`${ARTIFACTS}/v8-startscreen.png`, Buffer.from(shot.data, "base64"));
-  await client.detach();
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
@@ -166,7 +210,7 @@ test("zeigt den GTA-Startscreen auf dem Handy", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile", "nur Mobile");
   ensureArtifacts();
   const errors = attachErrorGuards(page);
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 844, height: 390 });
   await page.goto("/");
   await waitUntilReady(page, false);
   await expect(page.getByTestId("start-screen")).toBeVisible();
@@ -186,9 +230,5 @@ test("zeigt den GTA-Startscreen auf dem Handy", async ({ page }, testInfo) => {
   expect(scroll.y).toBe(0);
   expect(scroll.width).toBeLessThanOrEqual(scroll.innerWidth);
   expect(scroll.height).toBeLessThanOrEqual(scroll.innerHeight);
-  const client = await page.context().newCDPSession(page);
-  const shot = await client.send("Page.captureScreenshot", { format: "png", fromSurface: true });
-  writeFileSync(`${ARTIFACTS}/v8-startscreen-handy.png`, Buffer.from(shot.data, "base64"));
-  await client.detach();
   expect(errors, errors.join("\n")).toEqual([]);
 });

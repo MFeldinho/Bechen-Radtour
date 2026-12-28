@@ -49,7 +49,7 @@ export function createHud(root: HTMLElement): HudHandles {
         <span>Turbo</span>
         <div class="turbo-bar" data-testid="turbo-bar"><div class="turbo-fill"></div></div>
       </div>
-      <canvas class="minimap" data-testid="minimap" width="168" height="168"></canvas>
+      <canvas class="minimap" data-testid="minimap" width="256" height="256"></canvas>
       <div class="district" data-testid="district"></div>
       <button type="button" class="menu-toggle" data-testid="menu-toggle" aria-expanded="false">Menü</button>
       <aside class="panel" data-testid="menu-panel">

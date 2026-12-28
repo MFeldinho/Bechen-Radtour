@@ -1,3 +1,5 @@
+import { requestLandscapePlay } from "./orientation";
+
 export interface StartScreen {
   setReady: (ready: boolean) => void;
   hideImmediate: () => void;
@@ -33,6 +35,7 @@ export function createStartScreen(root: HTMLElement, onStart?: () => void): Star
     if (!ready || started) return;
     started = true;
     onStart?.();
+    void requestLandscapePlay();
     overlay.classList.add("is-leaving");
     overlay.hidden = true;
     overlay.classList.add("is-gone");

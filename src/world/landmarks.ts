@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeMeshesByMaterial } from "./merge";
 
 /** OSM-Mittelinsel des Kreisverkehrs an der Kölner Straße. */
 export const ROUNDABOUT_ISLAND = { x: 19.68, z: -13.03, radius: 6.6 };
@@ -77,23 +78,35 @@ function addDonkey(root: THREE.Group, x: number, y: number, z: number): void {
   island.add(bed);
 
   const bloomColors = [0xd94b5a, 0xf0c43a, 0xf4f0e4, 0xc45ad0, 0xe87838, 0x6aa0e0];
+  const bloomMats = bloomColors.map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.52 }));
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x3f6a34, roughness: 0.86 });
+  const bloomMeshes = bloomMats.map(
+    (mat) => new THREE.InstancedMesh(new THREE.SphereGeometry(0.12, 8, 6), mat, 3),
+  );
+  const leaves = new THREE.InstancedMesh(new THREE.SphereGeometry(0.09, 6, 5), leafMat, 18);
+  const bloomDummy = new THREE.Object3D();
+  const bloomCounts = [0, 0, 0, 0, 0, 0];
   for (let i = 0; i < 18; i++) {
     const ang = (i / 18) * Math.PI * 2 + 0.2;
     const radius = 2.55 + (i % 3) * 0.38;
-    const bloom = new THREE.Mesh(
-      new THREE.SphereGeometry(0.11 + (i % 3) * 0.025, 8, 6),
-      new THREE.MeshStandardMaterial({ color: bloomColors[i % bloomColors.length], roughness: 0.52 }),
-    );
-    bloom.position.set(Math.cos(ang) * radius, 0.3, Math.sin(ang) * radius);
-    island.add(bloom);
-    const leaf = new THREE.Mesh(
-      new THREE.SphereGeometry(0.09, 6, 5),
-      new THREE.MeshStandardMaterial({ color: 0x3f6a34, roughness: 0.86 }),
-    );
-    leaf.scale.set(1.3, 0.45, 1.1);
-    leaf.position.set(Math.cos(ang) * radius, 0.2, Math.sin(ang) * radius);
-    island.add(leaf);
+    const slot = i % bloomMats.length;
+    bloomDummy.position.set(Math.cos(ang) * radius, 0.3, Math.sin(ang) * radius);
+    bloomDummy.scale.setScalar(1);
+    bloomDummy.updateMatrix();
+    bloomMeshes[slot]!.setMatrixAt(bloomCounts[slot]!, bloomDummy.matrix);
+    bloomCounts[slot] = bloomCounts[slot]! + 1;
+    bloomDummy.position.y = 0.2;
+    bloomDummy.scale.set(1.3, 0.45, 1.1);
+    bloomDummy.updateMatrix();
+    leaves.setMatrixAt(i, bloomDummy.matrix);
   }
+  bloomMeshes.forEach((mesh, i) => {
+    mesh.count = bloomCounts[i]!;
+    mesh.instanceMatrix.needsUpdate = true;
+    island.add(mesh);
+  });
+  leaves.instanceMatrix.needsUpdate = true;
+  island.add(leaves);
 
   const donkey = new THREE.Group();
   const approachX = 5 - x;
@@ -204,6 +217,7 @@ function addDonkey(root: THREE.Group, x: number, y: number, z: number): void {
     donkey.add(hoof);
   }
 
+  mergeMeshesByMaterial(donkey);
   island.add(donkey);
   root.add(island);
 }
@@ -353,6 +367,7 @@ function addChurch(root: THREE.Group, sample: (x: number, z: number) => number):
   placeOnWall(0.22, 3.15, pointedArch(0.72, 2.15, 0.1, recess));
   placeOnWall(0.78, 3.15, pointedArch(0.72, 2.15, 0.1, recess));
 
+  mergeMeshesByMaterial(church);
   root.add(church);
 }
 
@@ -440,6 +455,9 @@ function addStairFlight(
   const dz = top.z - bottom.z;
   const yaw = Math.atan2(dx, dz);
   const width = 3.1;
+  const dummy = new THREE.Object3D();
+  const treads = new THREE.InstancedMesh(new THREE.BoxGeometry(width, 0.16, 0.72), tread, steps);
+  const rises = new THREE.InstancedMesh(new THREE.BoxGeometry(width, 1, 0.12), riser, steps);
   let prevY = sample(bottom.x, bottom.z);
   for (let i = 0; i < steps; i++) {
     const t = (i + 0.5) / steps;
@@ -447,21 +465,26 @@ function addStairFlight(
     const sz = bottom.z + dz * t;
     const ground = sample(sx, sz);
     const treadY = Math.max(ground + 0.05, prevY + 0.11);
-    const step = new THREE.Mesh(new THREE.BoxGeometry(width, 0.16, 0.72), tread);
-    step.position.set(sx, treadY, sz);
-    step.rotation.y = yaw;
-    step.castShadow = true;
-    step.receiveShadow = true;
-    root.add(step);
+    dummy.position.set(sx, treadY, sz);
+    dummy.rotation.set(0, yaw, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    treads.setMatrixAt(i, dummy.matrix);
     const rise = Math.max(0.12, treadY - prevY);
-    const face = new THREE.Mesh(new THREE.BoxGeometry(width, rise, 0.12), riser);
-    face.position.set(sx - (dx / steps) * 0.42, treadY - rise * 0.5, sz - (dz / steps) * 0.42);
-    face.rotation.y = yaw;
-    face.castShadow = true;
-    face.receiveShadow = true;
-    root.add(face);
+    dummy.position.set(sx - (dx / steps) * 0.42, treadY - rise * 0.5, sz - (dz / steps) * 0.42);
+    dummy.scale.set(1, rise, 1);
+    dummy.updateMatrix();
+    rises.setMatrixAt(i, dummy.matrix);
     prevY = treadY;
   }
+  treads.castShadow = true;
+  treads.receiveShadow = true;
+  treads.instanceMatrix.needsUpdate = true;
+  rises.castShadow = false;
+  rises.receiveShadow = true;
+  rises.instanceMatrix.needsUpdate = true;
+  root.add(treads, rises);
+  const posts: { x: number; y: number; z: number }[] = [];
   for (const side of [-1.62, 1.62]) {
     const cheekLen = Math.hypot(dx, dz);
     const mx = (bottom.x + top.x) * 0.5 + Math.cos(yaw) * side;
@@ -478,11 +501,20 @@ function addStairFlight(
       const t = i / steps;
       const sx = bottom.x + dx * t + Math.cos(yaw) * side;
       const sz = bottom.z + dz * t - Math.sin(yaw) * side;
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.95, 6), rail);
-      post.position.set(sx, sample(sx, sz) + 0.62, sz);
-      root.add(post);
+      posts.push({ x: sx, y: sample(sx, sz) + 0.62, z: sz });
     }
   }
+  const postMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.035, 0.035, 0.95, 6), rail, Math.max(1, posts.length));
+  posts.forEach((item, i) => {
+    dummy.position.set(item.x, item.y, item.z);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    postMesh.setMatrixAt(i, dummy.matrix);
+  });
+  postMesh.count = posts.length;
+  postMesh.instanceMatrix.needsUpdate = true;
+  root.add(postMesh);
 }
 
 export function churchStreetOffset(x: number, z: number, offset: number): { x: number; z: number } {
@@ -544,6 +576,8 @@ function addChurchHill(root: THREE.Group, sample: (x: number, z: number) => numb
 
   const wallPts = churchWallPolyline();
   const stairGap = churchStreetOffset(-131.2, -1.24, CHURCH_WALL_OFFSET_M);
+  const wallSegs: { x: number; y: number; z: number; yaw: number; h: number; d: number }[] = [];
+  const capSegs: { x: number; y: number; z: number; yaw: number; d: number }[] = [];
   for (let i = 0; i < wallPts.length - 1; i++) {
     const a = wallPts[i]!;
     const b = wallPts[i + 1]!;
@@ -569,18 +603,36 @@ function addChurchHill(root: THREE.Group, sample: (x: number, z: number) => numb
       const bottom = Math.min(streetY, hillY) - 0.7;
       const top = Math.max(hillY + 0.18, streetY + 1.55);
       const height = top - bottom;
-      const wall = new THREE.Mesh(new THREE.BoxGeometry(0.56, height, seg + 0.55), stone);
-      wall.position.set(mx, bottom + height * 0.5, mz);
-      wall.rotation.y = Math.atan2(bx - ax, bz - az);
-      wall.castShadow = true;
-      wall.receiveShadow = true;
-      root.add(wall);
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.12, seg + 0.62), coping);
-      cap.position.set(mx, top + 0.04, mz);
-      cap.rotation.y = wall.rotation.y;
-      cap.castShadow = true;
-      root.add(cap);
+      const yaw = Math.atan2(bx - ax, bz - az);
+      wallSegs.push({ x: mx, y: bottom + height * 0.5, z: mz, yaw, h: height, d: seg + 0.55 });
+      capSegs.push({ x: mx, y: top + 0.04, z: mz, yaw, d: seg + 0.62 });
     }
+  }
+  const wallDummy = new THREE.Object3D();
+  if (wallSegs.length > 0) {
+    const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(0.56, 1, 1), stone, wallSegs.length);
+    wallSegs.forEach((item, i) => {
+      wallDummy.position.set(item.x, item.y, item.z);
+      wallDummy.rotation.set(0, item.yaw, 0);
+      wallDummy.scale.set(1, item.h, item.d);
+      wallDummy.updateMatrix();
+      walls.setMatrixAt(i, wallDummy.matrix);
+    });
+    walls.castShadow = true;
+    walls.receiveShadow = true;
+    walls.instanceMatrix.needsUpdate = true;
+    root.add(walls);
+    const caps = new THREE.InstancedMesh(new THREE.BoxGeometry(0.68, 0.12, 1), coping, capSegs.length);
+    capSegs.forEach((item, i) => {
+      wallDummy.position.set(item.x, item.y, item.z);
+      wallDummy.rotation.set(0, item.yaw, 0);
+      wallDummy.scale.set(1, 1, item.d);
+      wallDummy.updateMatrix();
+      caps.setMatrixAt(i, wallDummy.matrix);
+    });
+    caps.castShadow = false;
+    caps.instanceMatrix.needsUpdate = true;
+    root.add(caps);
   }
 
   const stairBottom = churchStreetOffset(-131.21, -1.24, 4.95);
@@ -634,6 +686,7 @@ export function createLandmarks(sample: (x: number, z: number) => number): THREE
   signB.position.set(signBx, sample(signBx, signBz), signBz);
   signB.rotation.y = Math.PI + 0.35;
   root.add(signB);
+  mergeMeshesByMaterial(root);
   return root;
 }
 

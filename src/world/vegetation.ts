@@ -357,8 +357,8 @@ function branchGeometry(): THREE.BufferGeometry {
   return merged;
 }
 
-function finishInstanced(mesh: THREE.InstancedMesh, group: THREE.Group): void {
-  mesh.castShadow = true;
+function finishInstanced(mesh: THREE.InstancedMesh, group: THREE.Group, cast = true): void {
+  mesh.castShadow = cast;
   mesh.receiveShadow = true;
   mesh.instanceMatrix.needsUpdate = true;
   mesh.computeBoundingSphere();
@@ -399,7 +399,7 @@ export function createVegetation(
     const mesh = new THREE.InstancedMesh(canopyGeo, entry.material, Math.max(1, subset.length));
     subset.forEach((tree, i) => setInstance(mesh, i, tree.x, tree.y, tree.z, tree.scale, tree.yaw));
     mesh.count = subset.length;
-    finishInstanced(mesh, group);
+    finishInstanced(mesh, group, false);
     return mesh;
   });
 
@@ -421,9 +421,11 @@ export function createVegetation(
   });
   bushes.forEach((tree, i) => setInstance(bushMesh, i, tree.x, tree.y, tree.z, tree.scale, tree.yaw));
 
-  for (const mesh of [leafTrunks, pineTrunks, branches, pineTops, bushMesh]) {
-    finishInstanced(mesh, group);
-  }
+  finishInstanced(leafTrunks, group, true);
+  finishInstanced(pineTrunks, group, true);
+  finishInstanced(branches, group, false);
+  finishInstanced(pineTops, group, false);
+  finishInstanced(bushMesh, group, false);
   leafTrunks.count = leaves.length;
   branches.count = leaves.length;
   pineTrunks.count = pines.length;
@@ -517,7 +519,7 @@ export function createStreetFurniture(roads: RoadFeature[], sample: (x: number, 
   poles.frustumCulled = false;
   arms.frustumCulled = false;
   heads.frustumCulled = false;
-  poles.castShadow = true;
+  poles.castShadow = false;
   root.add(poles, arms, heads);
 
   const postGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.95, 6);
@@ -565,8 +567,8 @@ export function createStreetFurniture(roads: RoadFeature[], sample: (x: number, 
   seats.frustumCulled = false;
   backs.frustumCulled = false;
   legs.frustumCulled = false;
-  seats.castShadow = true;
-  backs.castShadow = true;
+  seats.castShadow = false;
+  backs.castShadow = false;
   root.add(seats, backs, legs);
   return root;
 }

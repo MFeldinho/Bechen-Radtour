@@ -156,7 +156,7 @@ function paintMesh(root: THREE.Object3D, grain: THREE.Texture): void {
   root.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return;
     const name = node.name || (Array.isArray(node.material) ? "" : node.material.name);
-    node.castShadow = true;
+    node.castShadow = false;
     node.receiveShadow = true;
     if (WALL_GROUPS.has(name) || name.startsWith("walls_")) {
       ensureFacadeUvs(node);
@@ -219,6 +219,28 @@ export async function loadLod2Buildings(liftAt?: (x: number, z: number) => numbe
     liftChurchBuildings(lod2.scene, liftAt);
     liftChurchBuildings(foundations.scene, liftAt);
   }
+  enableNearbyShadows(lod2.scene);
+  enableNearbyShadows(foundations.scene);
   root.add(lod2.scene, foundations.scene);
   return root;
+}
+
+function enableNearbyShadows(root: THREE.Object3D): void {
+  root.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    const pos = node.geometry.attributes.position;
+    if (!pos || pos.count === 0) return;
+    let cx = 0;
+    let cz = 0;
+    const step = Math.max(1, Math.floor(pos.count / 24));
+    let n = 0;
+    for (let i = 0; i < pos.count; i += step) {
+      cx += pos.getX(i);
+      cz += pos.getZ(i);
+      n += 1;
+    }
+    const dist = Math.hypot(cx / Math.max(1, n), cz / Math.max(1, n));
+    const name = node.name || (Array.isArray(node.material) ? "" : node.material.name);
+    node.castShadow = dist < 180 && (WALL_GROUPS.has(name) || name.startsWith("walls_"));
+  });
 }

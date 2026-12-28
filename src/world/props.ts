@@ -2,11 +2,18 @@ import * as THREE from "three";
 import { CHECKPOINTS, type Checkpoint } from "../game/checkpoints";
 import { JUMP_RAMPS, type JumpRamp } from "../game/ramps";
 import { eselCheckpointRing } from "./landmarks";
+import { mergeMeshesByMaterial } from "./merge";
 
 export interface CheckpointView {
   group: THREE.Group;
   rings: Map<string, THREE.Object3D>;
+  ground: THREE.InstancedMesh;
+  aerial: THREE.InstancedMesh;
+  groundGlow: THREE.InstancedMesh;
+  aerialGlow: THREE.InstancedMesh;
 }
+
+const dummy = new THREE.Object3D();
 
 export function createRamps(sample: (x: number, z: number) => number): THREE.Group {
   const root = new THREE.Group();
@@ -16,6 +23,7 @@ export function createRamps(sample: (x: number, z: number) => number): THREE.Gro
   for (const ramp of JUMP_RAMPS) {
     root.add(makeRamp(ramp, sample, wood, dirt, rail));
   }
+  mergeMeshesByMaterial(root);
   return root;
 }
 
@@ -46,57 +54,108 @@ function makeRamp(
   leftRail.castShadow = true;
   rightRail.castShadow = true;
   group.add(deck, fill, leftRail, rightRail);
+  mergeMeshesByMaterial(group);
   return group;
+}
+
+function ringPose(checkpoint: Checkpoint, sample: (x: number, z: number) => number): { x: number; y: number; z: number } {
+  const ringAt =
+    checkpoint.poiId === "esel" && !checkpoint.aerial ? eselCheckpointRing() : { x: checkpoint.x, z: checkpoint.z };
+  const ground = sample(ringAt.x, ringAt.z);
+  return {
+    x: ringAt.x,
+    y: checkpoint.aerial ? ground + checkpoint.heightOffsetM : ground + 0.08,
+    z: ringAt.z,
+  };
 }
 
 export function createCheckpoints(sample: (x: number, z: number) => number): CheckpointView {
   const group = new THREE.Group();
   const rings = new Map<string, THREE.Object3D>();
-  for (const checkpoint of CHECKPOINTS) {
-    const ring = makeRing(checkpoint, sample);
-    rings.set(checkpoint.id, ring);
-    group.add(ring);
-  }
-  return { group, rings };
-}
-
-function makeRing(checkpoint: Checkpoint, sample: (x: number, z: number) => number): THREE.Object3D {
-  const ringAt =
-    checkpoint.poiId === "esel" && !checkpoint.aerial ? eselCheckpointRing() : { x: checkpoint.x, z: checkpoint.z };
-  const ground = sample(ringAt.x, ringAt.z);
-  const color = 0xf0c14a;
+  const groundIds = CHECKPOINTS.filter((item) => !item.aerial);
+  const aerialIds = CHECKPOINTS.filter((item) => item.aerial);
   const material = new THREE.MeshStandardMaterial({
-    color,
+    color: 0xf0c14a,
     emissive: 0xffc94a,
     emissiveIntensity: 1.55,
     transparent: true,
     opacity: 0.9,
     roughness: 0.28,
   });
-  const group = new THREE.Group();
-  const mesh = new THREE.Mesh(new THREE.TorusGeometry(checkpoint.aerial ? 2.8 : 2.15, 0.18, 10, 32), material);
-  mesh.rotation.x = Math.PI / 2;
-  const glow = new THREE.Mesh(
-    new THREE.RingGeometry(checkpoint.aerial ? 1.6 : 1.05, checkpoint.aerial ? 2.7 : 2.05, 28),
-    new THREE.MeshBasicMaterial({ color: 0xffd56a, transparent: true, opacity: 0.42, side: THREE.DoubleSide, depthWrite: false }),
-  );
-  glow.rotation.x = -Math.PI / 2;
-  group.add(mesh, glow);
-  group.position.set(ringAt.x, checkpoint.aerial ? ground + checkpoint.heightOffsetM : ground + 0.08, ringAt.z);
-  group.userData.checkpointId = checkpoint.id;
-  return group;
+  const glowMat = new THREE.MeshBasicMaterial({
+    color: 0xffd56a,
+    transparent: true,
+    opacity: 0.42,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const ground = new THREE.InstancedMesh(new THREE.TorusGeometry(2.15, 0.18, 10, 32), material, Math.max(1, groundIds.length));
+  const aerial = new THREE.InstancedMesh(new THREE.TorusGeometry(2.8, 0.18, 10, 32), material, Math.max(1, aerialIds.length));
+  const groundGlow = new THREE.InstancedMesh(new THREE.RingGeometry(1.05, 2.05, 28), glowMat, Math.max(1, groundIds.length));
+  const aerialGlow = new THREE.InstancedMesh(new THREE.RingGeometry(1.6, 2.7, 28), glowMat, Math.max(1, aerialIds.length));
+  ground.count = groundIds.length;
+  aerial.count = aerialIds.length;
+  groundGlow.count = groundIds.length;
+  aerialGlow.count = aerialIds.length;
+
+  const placeRing = (checkpoint: Checkpoint, mesh: THREE.InstancedMesh, glow: THREE.InstancedMesh, index: number) => {
+    const pose = ringPose(checkpoint, sample);
+    const marker = new THREE.Object3D();
+    marker.position.set(pose.x, pose.y, pose.z);
+    marker.userData.checkpointId = checkpoint.id;
+    marker.userData.slot = index;
+    marker.userData.aerial = checkpoint.aerial;
+    rings.set(checkpoint.id, marker);
+    dummy.position.copy(marker.position);
+    dummy.rotation.set(Math.PI / 2, 0, 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(index, dummy.matrix);
+    dummy.rotation.set(-Math.PI / 2, 0, 0);
+    dummy.updateMatrix();
+    glow.setMatrixAt(index, dummy.matrix);
+  };
+
+  groundIds.forEach((checkpoint, index) => placeRing(checkpoint, ground, groundGlow, index));
+  aerialIds.forEach((checkpoint, index) => placeRing(checkpoint, aerial, aerialGlow, index));
+  for (const mesh of [ground, aerial, groundGlow, aerialGlow]) {
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.frustumCulled = false;
+    group.add(mesh);
+  }
+  return { group, rings, ground, aerial, groundGlow, aerialGlow };
+}
+
+function writeRing(view: CheckpointView, marker: THREE.Object3D): void {
+  const aerial = Boolean(marker.userData.aerial);
+  const mesh = aerial ? view.aerial : view.ground;
+  const glow = aerial ? view.aerialGlow : view.groundGlow;
+  const index = marker.userData.slot as number;
+  const scale = marker.visible ? marker.scale.x : 0.0001;
+  dummy.position.copy(marker.position);
+  dummy.rotation.set(Math.PI / 2, marker.rotation.y, 0);
+  dummy.scale.setScalar(scale);
+  dummy.updateMatrix();
+  mesh.setMatrixAt(index, dummy.matrix);
+  dummy.rotation.set(-Math.PI / 2, marker.rotation.y, 0);
+  dummy.updateMatrix();
+  glow.setMatrixAt(index, dummy.matrix);
+  mesh.instanceMatrix.needsUpdate = true;
+  glow.instanceMatrix.needsUpdate = true;
 }
 
 export function markCheckpointCollected(view: CheckpointView, id: string): void {
   const ring = view.rings.get(id);
-  if (ring) {
-    ring.visible = false;
-  }
+  if (!ring) return;
+  ring.visible = false;
+  writeRing(view, ring);
 }
 
 export function resetCheckpointMarkers(view: CheckpointView): void {
   for (const ring of view.rings.values()) {
     ring.visible = true;
+    ring.scale.setScalar(1);
+    writeRing(view, ring);
   }
 }
 
@@ -106,5 +165,6 @@ export function pulseCheckpoints(view: CheckpointView, time: number): void {
     ring.rotation.y = time * 0.7;
     const pulse = 1 + Math.sin(time * 2.4 + ring.position.x) * 0.04;
     ring.scale.setScalar(pulse);
+    writeRing(view, ring);
   }
 }

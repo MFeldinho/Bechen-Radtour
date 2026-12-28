@@ -4,12 +4,15 @@ import { MeshAccum } from "./geom";
 import { ROUNDABOUT_INNER_R, ROUNDABOUT_ISLAND, ROUNDABOUT_OUTER_R } from "./landmarks";
 import { pbrMaterial, type WorldTextures } from "./textures";
 
-type RoadClass = "asphalt" | "cobble" | "gravel";
+export type RoadClass = "asphalt" | "cobble" | "gravel";
 
-const GRAVEL_LIFT = 0.08;
-const COBBLE_LIFT = 0.12;
-const ASPHALT_SIDE_LIFT = 0.17;
-const ASPHALT_MAIN_LIFT = 0.21;
+export const GRAVEL_LIFT = 0.08;
+export const COBBLE_LIFT = 0.12;
+export const ASPHALT_SIDE_LIFT = 0.17;
+export const ASPHALT_MAIN_LIFT = 0.21;
+export const PARK_LIFT_EXTRA = 0.045;
+export const WALK_LIFT_EXTRA = 0.13;
+export const ROUNDABOUT_LIFT = ASPHALT_MAIN_LIFT + 0.028;
 const CURB_DROP = 0.28;
 
 function classify(road: RoadFeature): RoadClass {
@@ -656,6 +659,40 @@ export function createRoads(
 
 export function roadWidthFor(road: RoadFeature): number {
   return roadWidth(road);
+}
+
+export function classifyRoad(road: RoadFeature): RoadClass {
+  return classify(road);
+}
+
+export function isMainAsphalt(road: RoadFeature): boolean {
+  const namedMain = (road.name ?? "").includes("Kölner") || (road.name ?? "").includes("Kreis");
+  return (
+    classify(road) === "asphalt" &&
+    (namedMain || road.type === "primary" || road.type === "primary_link" || road.type === "secondary")
+  );
+}
+
+export function roadLiftFor(road: RoadFeature): number {
+  const kind = classify(road);
+  if (kind === "gravel") return GRAVEL_LIFT;
+  if (kind === "cobble") return COBBLE_LIFT;
+  return isMainAsphalt(road) ? ASPHALT_MAIN_LIFT : ASPHALT_SIDE_LIFT;
+}
+
+export function roadHasVillageWalk(road: RoadFeature): boolean {
+  const namedMain = (road.name ?? "").includes("Kölner") || (road.name ?? "").includes("Kreis");
+  const villageCore = road.pts.some((p) => Math.abs(p[0]) < 240 && Math.abs(p[1]) < 240);
+  return (
+    classify(road) === "asphalt" &&
+    villageCore &&
+    (namedMain || road.type === "primary" || road.type === "secondary" || road.type === "tertiary")
+  );
+}
+
+export function roadHasParkingBay(road: RoadFeature): boolean {
+  const namedMain = (road.name ?? "").includes("Kölner") || (road.name ?? "").includes("Kreis");
+  return roadHasVillageWalk(road) && (namedMain || road.type === "primary" || road.type === "secondary");
 }
 
 export const ROAD_SURFACE_LIFT = ASPHALT_SIDE_LIFT;

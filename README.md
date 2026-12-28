@@ -28,7 +28,7 @@ Punkte und Kombo steigen, wenn du Ringe zügig hintereinander einsammelst. Sprü
 
 ### Handy
 
-Links liegt der virtuelle Joystick (Lenken und Gas). Rechts: Turbo, Sprung, Fliegen, im Flugmodus Hoch/Runter, Start. Das rechte Bedienpanel ist über den kompakten Menü-Button eingeklappt. Die Seite nutzt `touch-action: none`, damit der Browser beim Steuern nicht scrollt.
+Auf dem Handy läuft GTA: Bechen im Querformat. Links liegt der virtuelle Joystick (Lenken und Gas). Rechts: Turbo, Sprung, Fliegen, im Flugmodus Hoch/Runter. Das Menü bleibt über den kompakten Button eingeklappt. Im Hochformat erscheint der Hinweis, das Gerät zu drehen. Die Seite nutzt `touch-action: none`, damit der Browser beim Steuern nicht scrollt.
 
 ## Checkpoints
 

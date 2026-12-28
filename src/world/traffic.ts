@@ -1,9 +1,12 @@
 import * as THREE from "three";
 import type { RideState } from "../game/physics";
 import type { RoadFeature } from "../game/worldData";
+import { CAR_COLORS, carSpec, createCarKit, createPlateMesh, createWheelMeshes } from "./cars";
 import { hashString } from "./geom";
 import { ROUNDABOUT_ISLAND, ROUNDABOUT_LANE_R, ROUNDABOUT_OUTER_R } from "./landmarks";
+import { createCrowd } from "./people";
 import { blockedSpot, collectRoadSamples, onCarriageway } from "./roadside";
+import { WHEEL_CLEARANCE_M } from "./surface";
 
 export interface TrafficRig {
   group: THREE.Group;
@@ -18,18 +21,9 @@ interface PathPoint {
   yaw: number;
 }
 
-const CAR_COLORS = [0xc43c32, 0x1f4f8a, 0xe8e2d4, 0x1c1e22, 0xd4a017, 0x2f6b45, 0x6b3a78, 0xc46a28];
-const PED_LOOKS = [
-  { jacket: 0x1f4f8a, pants: 0x243044, hair: 0x2a2118, skin: 0xd7a07c, accent: 0x16365e },
-  { jacket: 0x3f6a32, pants: 0x2f3428, hair: 0x4a3420, skin: 0xc48a68, accent: 0x2a4424 },
-  { jacket: 0xa33a42, pants: 0x2c3038, hair: 0x1a1410, skin: 0xe0b090, accent: 0x6a242c },
-  { jacket: 0xd4b06a, pants: 0x3d4a62, hair: 0x6a4a28, skin: 0xd7a07c, accent: 0x8a6a32 },
-  { jacket: 0x2a2e34, pants: 0x1e2228, hair: 0x111111, skin: 0xb87a58, accent: 0x3a4048 },
-  { jacket: 0xc46a28, pants: 0x3a3428, hair: 0x3a2818, skin: 0xd7a07c, accent: 0x7a3e18 },
-  { jacket: 0x3d6aaa, pants: 0x2a4068, hair: 0x2c2018, skin: 0xc99574, accent: 0x244878 },
-  { jacket: 0xe8d8b8, pants: 0x3a4550, hair: 0x8a6a40, skin: 0xe8c0a0, accent: 0xb8a888 },
-];
 const dummy = new THREE.Object3D();
+const brakeHot = new THREE.Color(0xff2a22);
+const brakeDim = new THREE.Color(0x7a1414);
 
 function yawOf(dx: number, dz: number): number {
   const len = Math.hypot(dx, dz) || 1;
@@ -100,105 +94,8 @@ function villagePaths(roads: RoadFeature[]): PathPoint[][] {
 }
 
 function carSize(kind: number): { length: number; width: number; height: number } {
-  return {
-    length: kind === 3 ? 5.15 : kind === 1 ? 4.62 : kind === 2 ? 4.7 : 4.05,
-    width: kind === 3 ? 1.92 : kind === 2 ? 1.88 : 1.74,
-    height: kind === 3 ? 1.92 : kind === 2 ? 1.64 : kind === 1 ? 1.46 : 1.4,
-  };
-}
-
-function mergeParts(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
-  const positions: number[] = [];
-  const normals: number[] = [];
-  for (const part of parts) {
-    const prepared = part.index ? part.toNonIndexed() : part;
-    const p = prepared.getAttribute("position");
-    const n = prepared.getAttribute("normal");
-    for (let i = 0; i < p.count; i++) {
-      positions.push(p.getX(i), p.getY(i), p.getZ(i));
-      normals.push(n.getX(i), n.getY(i), n.getZ(i));
-    }
-    if (prepared !== part) prepared.dispose();
-    part.dispose();
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
-  return geo;
-}
-
-function makeCarGeometry(kind: number): THREE.BufferGeometry {
-  const { length, width, height } = carSize(kind);
-  const body = new THREE.BoxGeometry(width, height * 0.34, length * 0.9);
-  body.translate(0, 0.46, 0);
-  const hood = new THREE.BoxGeometry(width * 0.92, height * 0.12, length * 0.26);
-  hood.translate(0, 0.62, length * 0.3);
-  const nose = new THREE.BoxGeometry(width * 0.86, height * 0.16, length * 0.1);
-  nose.translate(0, 0.48, length * 0.46);
-  const cabinLen = kind === 3 ? 0.7 : kind === 1 ? 0.5 : kind === 2 ? 0.44 : 0.36;
-  const cabinZ = kind === 1 ? -0.18 : kind === 3 ? -0.02 : 0.0;
-  const cabin = new THREE.BoxGeometry(width * 0.84, height * 0.32, length * cabinLen);
-  cabin.translate(0, 0.58 + height * 0.22, cabinZ);
-  const roof = new THREE.BoxGeometry(width * 0.78, 0.07, length * (cabinLen + 0.02));
-  roof.translate(0, 0.62 + height * 0.38, cabinZ);
-  const rear = new THREE.BoxGeometry(width * 0.86, height * 0.18, length * 0.12);
-  rear.translate(0, 0.56, -length * 0.42);
-  const bumperF = new THREE.BoxGeometry(width * 0.98, 0.14, 0.14);
-  bumperF.translate(0, 0.28, length * 0.5);
-  const bumperR = new THREE.BoxGeometry(width * 0.98, 0.14, 0.14);
-  bumperR.translate(0, 0.28, -length * 0.5);
-  const wellL = new THREE.BoxGeometry(0.12, 0.28, 0.62);
-  wellL.translate(-width * 0.5, 0.32, length * 0.28);
-  const wellL2 = wellL.clone();
-  wellL2.translate(0, 0, -length * 0.56);
-  const wellR = wellL.clone();
-  wellR.translate(width, 0, 0);
-  const wellR2 = wellL2.clone();
-  wellR2.translate(width, 0, 0);
-  const mirrorL = new THREE.BoxGeometry(0.14, 0.08, 0.1);
-  mirrorL.translate(-width * 0.54, 0.74, length * 0.1);
-  const mirrorR = mirrorL.clone();
-  mirrorR.translate(width * 1.08, 0, 0);
-  return mergeParts([body, hood, nose, cabin, roof, rear, bumperF, bumperR, wellL, wellL2, wellR, wellR2, mirrorL, mirrorR]);
-}
-
-function makeGlassGeometry(kind: number): THREE.BufferGeometry {
-  const { length, width, height } = carSize(kind);
-  const cabinLen = kind === 3 ? 0.6 : kind === 1 ? 0.42 : 0.32;
-  const cabinZ = kind === 1 ? -0.22 : kind === 3 ? -0.02 : 0.02;
-  const glass = new THREE.BoxGeometry(width * 0.74, height * 0.22, length * cabinLen);
-  glass.translate(0, 0.58 + height * 0.3, cabinZ);
-  const windshield = new THREE.BoxGeometry(width * 0.7, height * 0.22, 0.05);
-  windshield.translate(0, 0.72 + height * 0.16, length * (kind === 3 ? 0.3 : 0.2));
-  windshield.rotateX(-0.48);
-  const rearGlass = new THREE.BoxGeometry(width * 0.68, height * 0.18, 0.05);
-  rearGlass.translate(0, 0.7 + height * 0.14, -length * (kind === 1 ? 0.42 : 0.28));
-  rearGlass.rotateX(0.42);
-  return mergeParts([glass, windshield, rearGlass]);
-}
-
-function plateTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 64;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Kennzeichen-Canvas fehlt.");
-  ctx.fillStyle = "#f7f7f2";
-  ctx.fillRect(0, 0, 256, 64);
-  ctx.strokeStyle = "#222";
-  ctx.lineWidth = 4;
-  ctx.strokeRect(2, 2, 252, 60);
-  ctx.fillStyle = "#1d4f91";
-  ctx.fillRect(4, 4, 28, 56);
-  ctx.fillStyle = "#f4f4f0";
-  ctx.font = "bold 14px sans-serif";
-  ctx.fillText("D", 11, 40);
-  ctx.fillStyle = "#111";
-  ctx.font = "bold 32px sans-serif";
-  ctx.fillText("GL BE 515", 42, 44);
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  return map;
+  const spec = carSpec(kind);
+  return { length: spec.length, width: spec.width, height: spec.height };
 }
 
 function setMatrix(
@@ -210,126 +107,13 @@ function setMatrix(
   yaw: number,
   pitch = 0,
   scale = 1,
+  roll = 0,
 ): void {
   dummy.position.set(x, y, z);
-  dummy.rotation.set(pitch, yaw, 0);
+  dummy.rotation.set(pitch, yaw, roll);
   dummy.scale.setScalar(scale);
   dummy.updateMatrix();
   mesh.setMatrixAt(index, dummy.matrix);
-}
-
-function makePedestrian(index: number): THREE.Group {
-  const look = PED_LOOKS[index % PED_LOOKS.length]!;
-  const outfit = index % 5;
-  const group = new THREE.Group();
-  const jacket = new THREE.MeshStandardMaterial({ color: look.jacket, roughness: outfit === 2 ? 0.42 : 0.68 });
-  const pants = new THREE.MeshStandardMaterial({ color: outfit === 3 ? 0x3a3f46 : look.pants, roughness: 0.74 });
-  const skin = new THREE.MeshStandardMaterial({ color: look.skin, roughness: 0.62 });
-  const hair = new THREE.MeshStandardMaterial({ color: look.hair, roughness: 0.78 });
-  const shoe = new THREE.MeshStandardMaterial({ color: 0x1c1c1e, roughness: 0.55 });
-  const accent = new THREE.MeshStandardMaterial({ color: look.accent, roughness: 0.68 });
-  const lens = new THREE.MeshStandardMaterial({ color: 0x14181c, metalness: 0.4, roughness: 0.18 });
-
-  const hips = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.18, 8), pants);
-  hips.position.y = 0.9;
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 0.44, 8), jacket);
-  torso.position.y = 1.18;
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.02, 6, 10), accent);
-  collar.rotation.x = Math.PI / 2;
-  collar.position.y = 1.38;
-  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.155, 0.155, 0.045, 8), accent);
-  belt.position.y = 0.98;
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.05, 0.09, 8), skin);
-  neck.position.y = 1.42;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), skin);
-  head.position.y = 1.56;
-  const hairMesh =
-    index % 3 === 0
-      ? new THREE.Mesh(new THREE.SphereGeometry(0.116, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), hair)
-      : new THREE.Mesh(new THREE.CylinderGeometry(0.114, 0.122, 0.07, 10), accent);
-  hairMesh.position.y = index % 3 === 0 ? 1.6 : 1.66;
-  const glasses = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.03), lens);
-  glasses.position.set(0, 1.57, -0.09);
-  group.add(hips, torso, collar, belt, neck, head, hairMesh, glasses);
-  if (outfit === 0) {
-    const hood = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.6), jacket);
-    hood.position.set(0, 1.52, 0.04);
-    group.add(hood);
-  }
-
-  const limb = (r: number, h: number, mat: THREE.Material) => {
-    const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(r, h, 4, 8), mat);
-    mesh.castShadow = true;
-    return mesh;
-  };
-  const joint = (r: number, mat: THREE.Material) => {
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 8, 6), mat);
-    mesh.castShadow = true;
-    return mesh;
-  };
-  const hipL = new THREE.Group();
-  hipL.position.set(-0.08, 0.84, 0);
-  const hipR = new THREE.Group();
-  hipR.position.set(0.08, 0.84, 0);
-  const thighL = limb(0.055, 0.24, pants);
-  thighL.position.y = -0.13;
-  const thighR = thighL.clone();
-  const kneeL = new THREE.Group();
-  kneeL.position.y = -0.3;
-  const kneeR = new THREE.Group();
-  kneeR.position.y = -0.3;
-  const shinL = limb(0.046, 0.24, pants);
-  shinL.position.y = -0.14;
-  const shinR = shinL.clone();
-  const shoeL = new THREE.Mesh(new THREE.CapsuleGeometry(0.038, 0.11, 3, 6), shoe);
-  shoeL.rotation.x = Math.PI / 2;
-  shoeL.position.set(0, -0.3, 0.04);
-  const shoeR = shoeL.clone();
-  hipL.add(joint(0.086, pants), thighL, kneeL);
-  hipR.add(joint(0.086, pants), thighR, kneeR);
-  kneeL.add(joint(0.07, pants), shinL, shoeL);
-  kneeR.add(joint(0.07, pants), shinR, shoeR);
-
-  const shoulderL = new THREE.Group();
-  shoulderL.position.set(-0.2, 1.32, 0);
-  const shoulderR = new THREE.Group();
-  shoulderR.position.set(0.2, 1.32, 0);
-  const armL = limb(0.048, 0.22, jacket);
-  armL.position.y = -0.12;
-  const armR = armL.clone();
-  const elbowL = new THREE.Group();
-  elbowL.position.y = -0.28;
-  const elbowR = new THREE.Group();
-  elbowR.position.y = -0.28;
-  const foreMat = outfit === 1 ? jacket : skin;
-  const foreL = limb(0.042, 0.2, foreMat);
-  foreL.position.y = -0.11;
-  const foreR = foreL.clone();
-  const handL = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 6), skin);
-  handL.position.y = -0.26;
-  const handR = handL.clone();
-  shoulderL.add(joint(0.08, jacket), armL, elbowL);
-  shoulderR.add(joint(0.08, jacket), armR, elbowR);
-  elbowL.add(joint(0.062, foreMat), foreL, handL);
-  elbowR.add(joint(0.062, foreMat), foreR, handR);
-  group.add(hipL, hipR, shoulderL, shoulderR);
-
-  if (index % 4 === 0) {
-    const pack = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.16, 4, 8), accent);
-    pack.position.set(0, 1.16, 0.16);
-    group.add(pack);
-  } else if (index % 4 === 1) {
-    const bag = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.18, 0.16), accent);
-    bag.position.set(0.24, 0.9, 0.02);
-    group.add(bag);
-  }
-
-  group.traverse((node) => {
-    if (node instanceof THREE.Mesh) node.castShadow = true;
-  });
-  group.scale.setScalar(1.08);
-  group.userData = { hipL, hipR, kneeL, kneeR, shoulderL, shoulderR, elbowL, elbowR };
-  return group;
 }
 
 export function createTraffic(
@@ -394,47 +178,27 @@ export function createTraffic(
   const cyclistCount = 8;
   const pedCount = 30;
 
-  const carMeshes = [0, 1, 2, 3].map((kind) => {
-    const mesh = new THREE.InstancedMesh(
-      makeCarGeometry(kind),
-      new THREE.MeshStandardMaterial({ roughness: 0.34, metalness: 0.4 }),
-      carCount + parkedCount,
-    );
+  const kits = [0, 1, 2, 3].map((kind) => createCarKit(kind));
+  const carMeshes = kits.map((kit) => {
+    const mesh = new THREE.InstancedMesh(kit.body, kit.paint, carCount + parkedCount);
     mesh.castShadow = true;
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array((carCount + parkedCount) * 3), 3);
     group.add(mesh);
     return mesh;
   });
-  const glassMeshes = [0, 1, 2, 3].map((kind) => {
-    const mesh = new THREE.InstancedMesh(
-      makeGlassGeometry(kind),
-      new THREE.MeshStandardMaterial({ color: 0x152028, roughness: 0.12, metalness: 0.5 }),
-      carCount + parkedCount,
-    );
+  const glassMeshes = kits.map((kit) => {
+    const mesh = new THREE.InstancedMesh(kit.glass, kit.glassMat, carCount + parkedCount);
     group.add(mesh);
     return mesh;
   });
-  const wheelGeo = new THREE.CylinderGeometry(0.31, 0.31, 0.22, 12);
-  wheelGeo.rotateZ(Math.PI / 2);
-  const wheels = new THREE.InstancedMesh(
-    wheelGeo,
-    new THREE.MeshStandardMaterial({ color: 0x161616, roughness: 0.82 }),
-    (carCount + parkedCount) * 4,
-  );
-  const rimGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.23, 10);
-  rimGeo.rotateZ(Math.PI / 2);
-  const rims = new THREE.InstancedMesh(
-    rimGeo,
-    new THREE.MeshStandardMaterial({ color: 0xc5ccd2, metalness: 0.7, roughness: 0.28 }),
-    (carCount + parkedCount) * 4,
-  );
+  const extraMeshes = kits.map((kit) => {
+    const mesh = new THREE.InstancedMesh(kit.extras, kit.extraMat, carCount + parkedCount);
+    group.add(mesh);
+    return mesh;
+  });
+  const { tires: wheels, rims } = createWheelMeshes((carCount + parkedCount) * 4);
   group.add(wheels, rims);
-  const plateMap = plateTexture();
-  const plate = new THREE.InstancedMesh(
-    new THREE.PlaneGeometry(0.5, 0.14),
-    new THREE.MeshStandardMaterial({ map: plateMap, roughness: 0.38, side: THREE.DoubleSide }),
-    (carCount + parkedCount) * 2,
-  );
+  const plate = createPlateMesh((carCount + parkedCount) * 2);
   group.add(plate);
   const lampMesh = new THREE.InstancedMesh(
     new THREE.BoxGeometry(0.24, 0.1, 0.06),
@@ -460,6 +224,7 @@ export function createTraffic(
     z: number;
     yaw: number;
     pitch: number;
+    roll: number;
     brake: number;
     spin: number;
   }
@@ -477,6 +242,7 @@ export function createTraffic(
       z: 0,
       yaw: 0,
       pitch: 0,
+      roll: 0,
       brake: 0,
       spin: 0,
     });
@@ -542,6 +308,7 @@ export function createTraffic(
       z: spot.z,
       yaw: spot.yaw,
       pitch: 0,
+      roll: 0,
       brake: 0,
       spin: 0,
     });
@@ -565,19 +332,16 @@ export function createTraffic(
   group.add(bikeMesh, riderMesh);
 
   const walkPaths = stitched.slice(0, 10);
-  const pedestrians = Array.from({ length: pedCount }, (_, i) => {
-    const mesh = makePedestrian(i);
-    group.add(mesh);
-    return {
-      mesh,
-      path: walkPaths[i % Math.max(1, walkPaths.length)] ?? ring,
-      dist: i * 4.2,
-      speed: 1.05 + (i % 4) * 0.07,
-      stand: i % 8 === 0,
-      side: i % 2 === 0 ? 1 : -1,
-      lane: 4.55,
-    };
-  });
+  const crowd = createCrowd(pedCount);
+  group.add(crowd.group);
+  const pedestrians = Array.from({ length: pedCount }, (_, i) => ({
+    path: walkPaths[i % Math.max(1, walkPaths.length)] ?? ring,
+    dist: i * 4.2,
+    speed: 1.05 + (i % 4) * 0.07,
+    stand: i % 8 === 0,
+    side: i % 2 === 0 ? 1 : -1,
+    lane: 4.55,
+  }));
 
   const samplePath = (path: PathPoint[], dist: number): PathPoint => {
     const i = ((Math.floor(dist) % path.length) + path.length) % path.length;
@@ -602,9 +366,13 @@ export function createTraffic(
     cars.forEach((car, index) => {
       if (!car.parked) {
         const look = lanePoint(car.path, car.dist + 3.2, car.path === ring ? 0 : 1.55);
-        const blocked = cars.some(
-          (other) => other !== car && Math.hypot(other.x - look.x, other.z - look.z) < 6.5,
-        );
+        let blocked = false;
+        for (const other of cars) {
+          if (other !== car && Math.hypot(other.x - look.x, other.z - look.z) < 6.5) {
+            blocked = true;
+            break;
+          }
+        }
         const playerNear = Math.hypot(playerX - look.x, playerZ - look.z) < 6.2;
         if (blocked || playerNear) car.brake = Math.min(1, car.brake + step * 3.2);
         else car.brake = Math.max(0, car.brake - step * 1.6);
@@ -615,48 +383,49 @@ export function createTraffic(
         car.x = p.x;
         car.z = p.z;
         car.yaw = p.yaw;
-        const ahead = sample(car.x - Math.sin(car.yaw) * 1.6, car.z - Math.cos(car.yaw) * 1.6);
-        const behind = sample(car.x + Math.sin(car.yaw) * 1.6, car.z + Math.cos(car.yaw) * 1.6);
-        car.pitch = Math.atan2(ahead - behind, 3.2);
-      } else {
-        const ahead = sample(car.x - Math.sin(car.yaw) * 1.6, car.z - Math.cos(car.yaw) * 1.6);
-        const behind = sample(car.x + Math.sin(car.yaw) * 1.6, car.z + Math.cos(car.yaw) * 1.6);
-        car.pitch = Math.atan2(ahead - behind, 3.2);
       }
+      const spec = carSpec(car.kind);
+      const right = rightOf(car.yaw);
+      const forward = { x: -Math.sin(car.yaw), z: -Math.cos(car.yaw) };
+      const ahead = sample(car.x + forward.x * spec.axle, car.z + forward.z * spec.axle);
+      const behind = sample(car.x - forward.x * spec.axle, car.z - forward.z * spec.axle);
+      const leftY = sample(car.x - right.x * spec.halfTrack, car.z - right.z * spec.halfTrack);
+      const rightY = sample(car.x + right.x * spec.halfTrack, car.z + right.z * spec.halfTrack);
+      car.pitch = -Math.atan2(ahead - behind, spec.axle * 2);
+      car.roll = Math.atan2(rightY - leftY, spec.halfTrack * 2);
       const far = Math.hypot(car.x - playerX, car.z - playerZ) > 230;
       const mesh = carMeshes[car.kind]!;
       const slot = kindCounts[car.kind]!;
       kindCounts[car.kind] = slot + 1;
-      const y = sample(car.x, car.z) + 0.02;
+      const y = sample(car.x, car.z) + WHEEL_CLEARANCE_M;
       const scale = far ? 0.001 : 1;
       const size = carSize(car.kind);
-      setMatrix(mesh, slot, car.x, y, car.z, car.yaw, car.pitch, scale);
+      setMatrix(mesh, slot, car.x, y, car.z, car.yaw, car.pitch, scale, car.roll);
       mesh.setColorAt(slot, car.color);
-      setMatrix(glassMeshes[car.kind]!, slot, car.x, y, car.z, car.yaw, car.pitch, scale);
-      const right = rightOf(car.yaw);
-      const forward = { x: -Math.sin(car.yaw), z: -Math.cos(car.yaw) };
-      const halfW = size.width * 0.48;
-      const axle = size.length * 0.3;
+      setMatrix(glassMeshes[car.kind]!, slot, car.x, y, car.z, car.yaw, car.pitch, scale, car.roll);
+      setMatrix(extraMeshes[car.kind]!, slot, car.x, y, car.z, car.yaw, car.pitch, scale, car.roll);
+      const halfW = spec.halfTrack;
+      const axle = spec.axle;
       for (let w = 0; w < 4; w++) {
         const side = w < 2 ? -halfW : halfW;
         const along = w % 2 === 0 ? axle : -axle;
         dummy.position.set(
           car.x + right.x * side + forward.x * along,
-          y + 0.31,
+          y + spec.wheelRadius,
           car.z + right.z * side + forward.z * along,
         );
-        dummy.rotation.set(car.pitch + car.spin, car.yaw, 0);
-        dummy.scale.setScalar(scale);
+        dummy.rotation.set(car.pitch + car.spin, car.yaw, car.roll);
+        dummy.scale.set(spec.wheelWidth * scale, spec.wheelRadius * scale, spec.wheelRadius * scale);
         dummy.updateMatrix();
         wheels.setMatrixAt(index * 4 + w, dummy.matrix);
         rims.setMatrixAt(index * 4 + w, dummy.matrix);
       }
-      setMatrix(plate, index * 2, car.x + forward.x * (size.length * 0.51), y + 0.4, car.z + forward.z * (size.length * 0.51), car.yaw, 0, scale);
+      setMatrix(plate, index * 2, car.x + forward.x * (size.length * 0.51), y + 0.42, car.z + forward.z * (size.length * 0.51), car.yaw, 0, scale);
       setMatrix(
         plate,
         index * 2 + 1,
         car.x - forward.x * (size.length * 0.51),
-        y + 0.4,
+        y + 0.42,
         car.z - forward.z * (size.length * 0.51),
         car.yaw + Math.PI,
         0,
@@ -664,9 +433,9 @@ export function createTraffic(
       );
       for (let s = 0; s < 2; s++) {
         const side = s === 0 ? -0.55 : 0.55;
-        setMatrix(lampMesh, index * 2 + s, car.x + right.x * side + forward.x * (size.length * 0.48), y + 0.55, car.z + right.z * side + forward.z * (size.length * 0.48), car.yaw, 0, scale);
-        setMatrix(tailMesh, index * 2 + s, car.x + right.x * side - forward.x * (size.length * 0.48), y + 0.55, car.z + right.z * side - forward.z * (size.length * 0.48), car.yaw, 0, scale);
-        tailMesh.setColorAt(index * 2 + s, new THREE.Color(car.brake > 0.2 ? 0xff2a22 : 0x7a1414));
+        setMatrix(lampMesh, index * 2 + s, car.x + right.x * side + forward.x * (size.length * 0.48), y + 0.58, car.z + right.z * side + forward.z * (size.length * 0.48), car.yaw, 0, scale);
+        setMatrix(tailMesh, index * 2 + s, car.x + right.x * side - forward.x * (size.length * 0.48), y + 0.58, car.z + right.z * side - forward.z * (size.length * 0.48), car.yaw, 0, scale);
+        tailMesh.setColorAt(index * 2 + s, car.brake > 0.2 ? brakeHot : brakeDim);
       }
     });
     carMeshes.forEach((mesh, kind) => {
@@ -676,6 +445,9 @@ export function createTraffic(
       const glass = glassMeshes[kind]!;
       glass.count = kindCounts[kind]!;
       glass.instanceMatrix.needsUpdate = true;
+      const extra = extraMeshes[kind]!;
+      extra.count = kindCounts[kind]!;
+      extra.instanceMatrix.needsUpdate = true;
     });
     wheels.instanceMatrix.needsUpdate = true;
     rims.instanceMatrix.needsUpdate = true;
@@ -687,7 +459,7 @@ export function createTraffic(
     cyclists.forEach((bike, i) => {
       bike.dist += bike.speed * step * 0.55;
       const p = lanePoint(bike.path, bike.dist, bike.path === ring ? 0.4 : 2.15);
-      const y = sample(p.x, p.z) + 0.2;
+      const y = sample(p.x, p.z) + WHEEL_CLEARANCE_M;
       const bob = Math.sin(time * 8 + i) * 0.025;
       setMatrix(bikeMesh, i, p.x, y + 0.4, p.z, p.yaw);
       setMatrix(riderMesh, i, p.x, y + 1.05 + bob, p.z, p.yaw);
@@ -711,18 +483,10 @@ export function createTraffic(
       const swing = ped.stand ? 0 : Math.sin(time * 6.4 + i);
       const gait = swing * 0.55;
       const bob = ped.stand ? 0 : Math.abs(Math.sin(time * 6.4 + i)) * 0.035;
-      ped.mesh.position.set(x, y + bob, z);
-      ped.mesh.rotation.y = base.yaw;
-      const parts = ped.mesh.userData as Record<string, THREE.Group>;
-      parts.hipL!.rotation.x = gait;
-      parts.hipR!.rotation.x = -gait;
-      parts.kneeL!.rotation.x = Math.max(0.08, -gait) * 0.85;
-      parts.kneeR!.rotation.x = Math.max(0.08, gait) * 0.85;
-      parts.shoulderL!.rotation.x = -gait * 0.85;
-      parts.shoulderR!.rotation.x = gait * 0.85;
-      parts.elbowL!.rotation.x = -0.28 - Math.max(0, gait) * 0.25;
-      parts.elbowR!.rotation.x = -0.28 - Math.max(0, -gait) * 0.25;
+      const visible = Math.hypot(x - playerX, z - playerZ) < 180;
+      crowd.place(i, x, y, z, base.yaw, gait, bob, visible);
     });
+    crowd.finish();
   };
 
   const bumpPlayer = (ride: RideState): RideState => {
@@ -736,12 +500,10 @@ export function createTraffic(
       if (dist >= limit || dist < 0.001) continue;
       const push = Math.min(0.12, (limit - dist) * 0.34);
       car.brake = 1;
-      next = {
-        ...next,
-        x: next.x + (dx / dist) * push,
-        z: next.z + (dz / dist) * push,
-        speedMps: next.speedMps * 0.7,
-      };
+      if (next === ride) next = { ...ride };
+      next.x += (dx / dist) * push;
+      next.z += (dz / dist) * push;
+      next.speedMps *= 0.7;
     }
     return next;
   };

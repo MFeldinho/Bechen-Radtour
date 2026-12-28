@@ -8,7 +8,7 @@ import {
   START_OFFSET_X,
   START_OFFSET_Z,
 } from "./constants";
-import { headingToVector, localToLonLat, wrapHeading } from "./coords";
+import { localToLonLat, wrapHeading } from "./coords";
 import { findRampAt, JUMP_RAMPS, launchFromRamp, rampSurfaceHeight, type JumpRamp } from "./ramps";
 
 export type RideMode = "ground" | "fly";
@@ -120,10 +120,10 @@ function syncGeo(state: RideState): void {
 }
 
 function moveHorizontal(state: RideState, dt: number): void {
-  const dir = headingToVector(state.headingDeg);
+  const rad = (state.headingDeg * Math.PI) / 180;
   const meters = state.speedMps * dt;
-  state.x += dir.x * meters;
-  state.z += dir.z * meters;
+  state.x += Math.sin(rad) * meters;
+  state.z += -Math.cos(rad) * meters;
   syncGeo(state);
 }
 
@@ -286,8 +286,7 @@ export function stepRide(
       }
       const surface = ramp ? rampSurfaceHeight(ramp, state.x, state.z, groundHeight) : groundHeight;
       const targetHeight = surface + GROUND_CLEARANCE_M;
-      state.height += (targetHeight - state.height) * Math.min(1, 10 * clampedDt);
-      if (state.height < targetHeight) state.height = targetHeight;
+      state.height = targetHeight;
       state.verticalSpeedMps = 0;
       state.airTime = 0;
     }

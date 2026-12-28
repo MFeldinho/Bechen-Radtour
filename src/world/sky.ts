@@ -118,16 +118,17 @@ export function createSky(
   sun.position.set(260, 52, 68);
   sun.castShadow = true;
   const mobileShadow = window.matchMedia("(pointer: coarse)").matches || Math.min(window.innerWidth, window.innerHeight) < 768;
-  sun.shadow.mapSize.set(mobileShadow ? 1024 : 2048, mobileShadow ? 1024 : 2048);
-  sun.shadow.camera.near = 10;
-  sun.shadow.camera.far = 320;
-  sun.shadow.camera.left = -75;
-  sun.shadow.camera.right = 75;
-  sun.shadow.camera.top = 75;
-  sun.shadow.camera.bottom = -75;
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.04;
-  sun.shadow.radius = 2.4;
+  const shadowSize = mobileShadow ? 512 : 1024;
+  sun.shadow.mapSize.set(shadowSize, shadowSize);
+  sun.shadow.camera.near = 8;
+  sun.shadow.camera.far = 180;
+  sun.shadow.camera.left = -65;
+  sun.shadow.camera.right = 65;
+  sun.shadow.camera.top = 65;
+  sun.shadow.camera.bottom = -65;
+  sun.shadow.bias = -0.00035;
+  sun.shadow.normalBias = 0.035;
+  sun.shadow.radius = 1.4;
   sun.shadow.intensity = 1;
   scene.add(sun);
   scene.add(sun.target);
@@ -137,11 +138,13 @@ export function createSky(
     sun,
     update(x: number, y: number, z: number) {
       skyDome.position.set(x, y, z);
-      sun.position.set(x + 132, y + 34, z + 48);
-      sun.target.position.set(x, y, z);
+      const texel = 130 / shadowSize;
+      const sx = Math.round(x / texel) * texel;
+      const sz = Math.round(z / texel) * texel;
+      sun.position.set(sx + 132, y + 34, sz + 48);
+      sun.target.position.set(sx, y, sz);
       sun.updateMatrixWorld();
       sun.target.updateMatrixWorld();
-      sun.shadow.camera.updateProjectionMatrix();
     },
   };
 }
