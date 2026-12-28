@@ -19,6 +19,7 @@ export interface HudHandlers {
   onToggleMute: () => void;
   onTurbo: (active: boolean) => void;
   onFly: () => void;
+  onHop: () => void;
   onClimb: (value: number) => void;
   onResetRide: () => void;
   onStick: (steer: number, throttle: number) => void;
@@ -64,13 +65,14 @@ export function createHud(root: HTMLElement): HudHandles {
         <p class="flash" data-testid="flash"></p>
         <details>
           <summary>Steuerung</summary>
-          <p>W/S fahren, A/D lenken (auch im Stand), Shift Turbo, Leertaste/F fliegen, E/Q steigen/sinken, R Start.</p>
+          <p>W/S fahren, A/D lenken (auch im Stand), Shift Wiegetritt, Leertaste Bunny-Hop, F fliegen, E/Q steigen/sinken, R Start.</p>
         </details>
       </aside>
       <div class="touch" data-testid="touch-controls">
         <div class="stick" data-testid="joystick"><div class="knob"></div></div>
         <div class="touch-buttons">
           <button type="button" data-testid="btn-turbo">Turbo</button>
+          <button type="button" data-testid="btn-hop">Sprung</button>
           <button type="button" data-testid="btn-fly">Fliegen</button>
           <button type="button" data-testid="btn-up" class="fly-only">Hoch</button>
           <button type="button" data-testid="btn-down" class="fly-only">Runter</button>
@@ -98,16 +100,10 @@ export function createHud(root: HTMLElement): HudHandles {
   const minimapCanvas = root.querySelector("[data-testid=minimap]") as HTMLCanvasElement;
   const mobileQuery = window.matchMedia("(max-width: 767px)");
   const syncMenu = () => {
-    const mobile = mobileQuery.matches;
-    menuToggle.hidden = !mobile;
-    if (!mobile) {
-      panel.classList.add("open");
-      menuToggle.setAttribute("aria-expanded", "true");
-    } else {
-      panel.classList.remove("open");
-      menuToggle.setAttribute("aria-expanded", "false");
-      menuToggle.textContent = "Menü";
-    }
+    menuToggle.hidden = false;
+    panel.classList.remove("open");
+    menuToggle.setAttribute("aria-expanded", "false");
+    menuToggle.textContent = "Menü";
   };
   menuToggle.addEventListener("click", () => {
     const open = panel.classList.toggle("open");
@@ -167,6 +163,7 @@ export function createHud(root: HTMLElement): HudHandles {
       });
       bindHold(root.querySelector("[data-testid=btn-turbo]") as HTMLButtonElement, handlers.onTurbo);
       (root.querySelector("[data-testid=btn-fly]") as HTMLButtonElement).addEventListener("click", handlers.onFly);
+      (root.querySelector("[data-testid=btn-hop]") as HTMLButtonElement).addEventListener("click", handlers.onHop);
       bindClimb(root.querySelector("[data-testid=btn-up]") as HTMLButtonElement, 1, handlers.onClimb);
       bindClimb(root.querySelector("[data-testid=btn-down]") as HTMLButtonElement, -1, handlers.onClimb);
       (root.querySelector("[data-testid=btn-reset]") as HTMLButtonElement).addEventListener("click", handlers.onResetRide);

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { RoadFeature } from "../game/worldData";
 import { MeshAccum } from "./geom";
+import { ROUNDABOUT_INNER_R, ROUNDABOUT_ISLAND, ROUNDABOUT_OUTER_R } from "./landmarks";
 import { pbrMaterial, type WorldTextures } from "./textures";
 
 type RoadClass = "asphalt" | "cobble" | "gravel";
@@ -120,11 +121,134 @@ function addRibbon(
   }
 }
 
-const ROUNDABOUT_CENTER = { x: 19.68, z: -13.03 };
-const ROUNDABOUT_CLEAR_M = 16.2;
+const ROUNDABOUT_CLEAR_M = ROUNDABOUT_OUTER_R + 2.4;
 
 function inRoundaboutMouth(x: number, z: number): boolean {
-  return Math.hypot(x - ROUNDABOUT_CENTER.x, z - ROUNDABOUT_CENTER.z) < ROUNDABOUT_CLEAR_M;
+  return Math.hypot(x - ROUNDABOUT_ISLAND.x, z - ROUNDABOUT_ISLAND.z) < ROUNDABOUT_CLEAR_M;
+}
+
+function distToRoundabout(x: number, z: number): number {
+  return Math.hypot(x - ROUNDABOUT_ISLAND.x, z - ROUNDABOUT_ISLAND.z);
+}
+
+export function splitOutsideRoundabout(pts: [number, number][], radius = ROUNDABOUT_OUTER_R - 0.12): [number, number][][] {
+  if (pts.length < 2) return [];
+  const pieces: [number, number][][] = [];
+  let current: [number, number][] = [];
+  const push = (p: [number, number]) => {
+    const last = current[current.length - 1];
+    if (last && Math.hypot(last[0] - p[0], last[1] - p[1]) < 0.04) return;
+    current.push(p);
+  };
+  const flush = () => {
+    if (current.length >= 2) pieces.push(current);
+    current = [];
+  };
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i]!;
+    const inside = distToRoundabout(p[0], p[1]) < radius;
+    if (!inside) {
+      if (i > 0) {
+        const prev = pts[i - 1]!;
+        if (distToRoundabout(prev[0], prev[1]) < radius) {
+          push(intersectRing(prev, p, radius));
+        }
+      }
+      push(p);
+    } else if (i > 0) {
+      const prev = pts[i - 1]!;
+      if (distToRoundabout(prev[0], prev[1]) >= radius) {
+        push(intersectRing(prev, p, radius));
+        flush();
+      }
+    }
+  }
+  flush();
+  return pieces;
+}
+
+function intersectRing(a: [number, number], b: [number, number], radius: number): [number, number] {
+  const ax = a[0] - ROUNDABOUT_ISLAND.x;
+  const az = a[1] - ROUNDABOUT_ISLAND.z;
+  const bx = b[0] - ROUNDABOUT_ISLAND.x;
+  const bz = b[1] - ROUNDABOUT_ISLAND.z;
+  const dx = bx - ax;
+  const dz = bz - az;
+  const A = dx * dx + dz * dz;
+  const B = 2 * (ax * dx + az * dz);
+  const C = ax * ax + az * az - radius * radius;
+  const disc = Math.max(0, B * B - 4 * A * C);
+  const sqrt = Math.sqrt(disc);
+  const t1 = A < 1e-8 ? 0 : (-B - sqrt) / (2 * A);
+  const t2 = A < 1e-8 ? 0 : (-B + sqrt) / (2 * A);
+  const t = t1 >= 0 && t1 <= 1 ? t1 : t2 >= 0 && t2 <= 1 ? t2 : Math.max(0, Math.min(1, t1));
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+}
+
+function addRoundaboutRing(
+  asphalt: MeshAccum,
+  curbs: MeshAccum,
+  sample: (x: number, z: number) => number,
+  lift: number,
+): void {
+  const segments = 72;
+  for (let i = 0; i < segments; i++) {
+    const a0 = (i / segments) * Math.PI * 2;
+    const a1 = ((i + 1) / segments) * Math.PI * 2;
+    const innerA: [number, number] = [
+      ROUNDABOUT_ISLAND.x + Math.cos(a0) * ROUNDABOUT_INNER_R,
+      ROUNDABOUT_ISLAND.z + Math.sin(a0) * ROUNDABOUT_INNER_R,
+    ];
+    const innerB: [number, number] = [
+      ROUNDABOUT_ISLAND.x + Math.cos(a1) * ROUNDABOUT_INNER_R,
+      ROUNDABOUT_ISLAND.z + Math.sin(a1) * ROUNDABOUT_INNER_R,
+    ];
+    const outerA: [number, number] = [
+      ROUNDABOUT_ISLAND.x + Math.cos(a0) * ROUNDABOUT_OUTER_R,
+      ROUNDABOUT_ISLAND.z + Math.sin(a0) * ROUNDABOUT_OUTER_R,
+    ];
+    const outerB: [number, number] = [
+      ROUNDABOUT_ISLAND.x + Math.cos(a1) * ROUNDABOUT_OUTER_R,
+      ROUNDABOUT_ISLAND.z + Math.sin(a1) * ROUNDABOUT_OUTER_R,
+    ];
+    const yIA = sample(innerA[0], innerA[1]) + lift;
+    const yIB = sample(innerB[0], innerB[1]) + lift;
+    const yOA = sample(outerA[0], outerA[1]) + lift;
+    const yOB = sample(outerB[0], outerB[1]) + lift;
+    asphalt.addQuad(
+      innerA[0],
+      yIA,
+      innerA[1],
+      outerA[0],
+      yOA,
+      outerA[1],
+      outerB[0],
+      yOB,
+      outerB[1],
+      innerB[0],
+      yIB,
+      innerB[1],
+      1.4,
+      1.1,
+    );
+    const drop = (x: number, z: number) => sample(x, z) - CURB_DROP;
+    curbs.addQuad(
+      innerA[0],
+      yIA,
+      innerA[1],
+      innerB[0],
+      yIB,
+      innerB[1],
+      innerB[0],
+      drop(innerB[0], innerB[1]),
+      innerB[1],
+      innerA[0],
+      drop(innerA[0], innerA[1]),
+      innerA[1],
+      1,
+      1,
+    );
+  }
 }
 
 function addSidewalk(
@@ -332,24 +456,30 @@ export function createRoads(
     const lift =
       kind === "gravel" ? GRAVEL_LIFT : kind === "cobble" ? COBBLE_LIFT : mainAsphalt ? ASPHALT_MAIN_LIFT : ASPHALT_SIDE_LIFT;
     const target = kind === "asphalt" ? (mainAsphalt ? asphaltMain : asphaltSide) : kind === "cobble" ? cobble : gravel;
-    addRibbon(target, curbs, road.pts, width, sample, lift, kind === "asphalt" ? undefined : overlapsAsphalt);
     const roundabout = isRoundaboutArc(road);
+    if (roundabout) continue;
+    const pieces =
+      kind === "asphalt" ? splitOutsideRoundabout(road.pts) : [road.pts];
+    for (const piece of pieces) {
+      addRibbon(target, curbs, piece, width, sample, lift, kind === "asphalt" ? undefined : overlapsAsphalt);
+    }
     const villageCore = road.pts.some((p) => Math.abs(p[0]) < 240 && Math.abs(p[1]) < 240);
     if (
       kind === "asphalt" &&
       villageCore &&
-      !roundabout &&
       (namedMain || road.type === "primary" || road.type === "secondary" || road.type === "tertiary")
     ) {
-      addSidewalk(walks, curbs, road.pts, width, sample, lift);
+      for (const piece of pieces) addSidewalk(walks, curbs, piece, width, sample, lift);
     }
-    if (!roundabout && (lined.has(road.type) || namedMain) && kind === "asphalt") {
-      addEdgeLines(lines, road.pts, width, sample, lift + 0.025);
+    if ((lined.has(road.type) || namedMain) && kind === "asphalt") {
+      for (const piece of pieces) addEdgeLines(lines, piece, width, sample, lift + 0.025);
     }
     if ((centerLined.has(road.type) || namedMain) && kind === "asphalt" && !skipDashedCenter(road)) {
-      addCenterLine(lines, road.pts, sample, lift + 0.025);
+      for (const piece of pieces) addCenterLine(lines, piece, sample, lift + 0.025);
     }
   }
+
+  addRoundaboutRing(asphaltMain, curbs, sample, ASPHALT_MAIN_LIFT);
 
   const root = new THREE.Group();
   const add = (accum: MeshAccum, material: THREE.Material, renderOrder: number) => {
@@ -399,8 +529,8 @@ export function createRoads(
       color: 0x86837e,
       roughness: 0.84,
       polygonOffset: true,
-      polygonOffsetFactor: -4,
-      polygonOffsetUnits: -4,
+      polygonOffsetFactor: -5,
+      polygonOffsetUnits: -5,
     }),
     4,
   );

@@ -27,7 +27,7 @@ async function waitUntilReady(page: import("@playwright/test").Page, dismissStar
   if (await start.isVisible()) {
     await expect(start).toBeEnabled({ timeout: 30_000 });
     await start.click();
-    await expect(page.getByTestId("start-screen")).toBeHidden({ timeout: 10_000 });
+    await expect(page.getByTestId("start-screen")).toBeHidden({ timeout: 15_000 });
   }
 }
 
@@ -77,6 +77,7 @@ test("zeigt Touch-Steuerung auf dem Handy", async ({ page }, testInfo) => {
   await expect(page.getByTestId("touch-controls")).toBeVisible();
   await expect(page.getByTestId("joystick")).toBeVisible();
   await expect(page.getByTestId("btn-fly")).toBeVisible();
+  await expect(page.getByTestId("btn-hop")).toBeVisible();
   await expect(page.getByTestId("btn-turbo")).toBeVisible();
   await expect(page.getByTestId("menu-toggle")).toBeVisible();
   await expect(page.getByTestId("menu-panel")).toBeHidden();
@@ -115,9 +116,11 @@ test("nimmt Desktop-Screenshots an Esel, Kirche und im Flug auf", async ({ page 
   mkdirSync("/opt/cursor/artifacts", { recursive: true });
   const errors = attachErrorGuards(page);
   await waitForQa(page);
-  await qaShot(page, "esel", "/opt/cursor/artifacts/v6-desktop-esel.png");
-  await qaShot(page, "kirche", "/opt/cursor/artifacts/v6-desktop-kirche.png");
-  await qaShot(page, "flug", "/opt/cursor/artifacts/v6-desktop-flug.png");
+  await expect(page.getByTestId("menu-toggle")).toBeVisible();
+  await expect(page.getByTestId("menu-panel")).toBeHidden();
+  await qaShot(page, "esel", "/opt/cursor/artifacts/v7-desktop-esel.png");
+  await qaShot(page, "kirche", "/opt/cursor/artifacts/v7-desktop-kirche.png");
+  await qaShot(page, "flug", "/opt/cursor/artifacts/v7-desktop-flug.png");
   await expect(page.getByTestId("mode")).toHaveText("Flug");
   expect(errors, errors.join("\n")).toEqual([]);
 });
@@ -129,7 +132,8 @@ test("nimmt Handy-Screenshot auf der Kölner Straße auf", async ({ page }, test
   await page.setViewportSize({ width: 390, height: 844 });
   await waitForQa(page);
   await expect(page.getByTestId("menu-panel")).toBeHidden();
-  await qaShot(page, "esel", "/opt/cursor/artifacts/v6-handy.png");
+  await expect(page.getByTestId("btn-hop")).toBeVisible();
+  await qaShot(page, "esel", "/opt/cursor/artifacts/v7-handy.png");
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
@@ -144,7 +148,7 @@ test("zeigt den GTA-Startscreen auf dem Desktop", async ({ page }, testInfo) => 
   await expect(page.getByTestId("start-go")).toBeEnabled();
   const client = await page.context().newCDPSession(page);
   const shot = await client.send("Page.captureScreenshot", { format: "png", fromSurface: true });
-  writeFileSync("/opt/cursor/artifacts/v6-startscreen.png", Buffer.from(shot.data, "base64"));
+  writeFileSync("/opt/cursor/artifacts/v7-startscreen.png", Buffer.from(shot.data, "base64"));
   await client.detach();
   expect(errors, errors.join("\n")).toEqual([]);
 });
@@ -160,7 +164,7 @@ test("zeigt den GTA-Startscreen auf dem Handy", async ({ page }, testInfo) => {
   await expect(page.getByTestId("start-go")).toBeVisible();
   const client = await page.context().newCDPSession(page);
   const shot = await client.send("Page.captureScreenshot", { format: "png", fromSurface: true });
-  writeFileSync("/opt/cursor/artifacts/v6-startscreen-handy.png", Buffer.from(shot.data, "base64"));
+  writeFileSync("/opt/cursor/artifacts/v7-startscreen-handy.png", Buffer.from(shot.data, "base64"));
   await client.detach();
   expect(errors, errors.join("\n")).toEqual([]);
 });

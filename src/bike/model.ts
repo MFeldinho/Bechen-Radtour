@@ -294,7 +294,8 @@ export function createBike(): BikeRig {
     new THREE.BoxGeometry(0.16, 0.012, 0.1),
     new THREE.MeshStandardMaterial({ color: 0x8a9098, metalness: 0.35, roughness: 0.28 }),
   );
-  visor.rotation.x = 0.22;
+  visor.rotation.x = 0.28;
+  visor.scale.set(1.15, 1, 1.2);
   const glasses = new THREE.Mesh(
     new THREE.BoxGeometry(0.15, 0.035, 0.04),
     new THREE.MeshStandardMaterial({ color: 0x1a2228, metalness: 0.4, roughness: 0.18 }),
@@ -308,17 +309,19 @@ export function createBike(): BikeRig {
     if (node instanceof THREE.Mesh) node.castShadow = true;
   });
 
-  const thighLen = 0.4;
-  const shinLen = 0.4;
+  const thighLen = 0.38;
+  const shinLen = 0.36;
   const upperArmLen = 0.28;
   const lowerArmLen = 0.26;
-  const thighL = limbMesh(0.07, thighLen, shorts);
-  const thighR = limbMesh(0.07, thighLen, shorts);
-  const shinL = limbMesh(0.05, shinLen, skin);
-  const shinR = limbMesh(0.05, shinLen, skin);
-  const kneeL = new THREE.Mesh(new THREE.SphereGeometry(0.048, 10, 8), shorts);
+  const thighL = limbMesh(0.058, thighLen, shorts);
+  const thighR = limbMesh(0.058, thighLen, shorts);
+  const shinL = limbMesh(0.038, shinLen, skin);
+  const shinR = limbMesh(0.038, shinLen, skin);
+  const kneeL = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), shorts);
   const kneeR = kneeL.clone();
-  const shoeL = new THREE.Mesh(new THREE.CapsuleGeometry(0.034, 0.13, 4, 8), shoe);
+  const cuffL = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.044, 0.12, 10), shorts);
+  const cuffR = cuffL.clone();
+  const shoeL = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.14, 4, 8), shoe);
   shoeL.rotation.x = Math.PI / 2;
   const shoeR = shoeL.clone();
   const upperL = limbMesh(0.052, upperArmLen, jersey);
@@ -328,7 +331,7 @@ export function createBike(): BikeRig {
   const handL = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.055, 4, 8), glove);
   handL.rotation.z = Math.PI / 2;
   const handR = handL.clone();
-  rider.add(thighL, thighR, shinL, shinR, kneeL, kneeR, shoeL, shoeR, upperL, upperR, lowerL, lowerR, handL, handR);
+  rider.add(thighL, thighR, shinL, shinR, kneeL, kneeR, cuffL, cuffR, shoeL, shoeR, upperL, upperR, lowerL, lowerR, handL, handR);
 
   const wingL = createWing(wingMat, wingAccent, -1);
   const wingR = createWing(wingMat, wingAccent, 1);
@@ -373,11 +376,14 @@ export function createBike(): BikeRig {
       (front.userData.spinner as THREE.Group).rotation.z = state.wheelAngle;
       crank.rotation.x = state.crankAngle;
 
-      const hipY = 1.03;
-      const hipZ = 0.16;
-      const torsoPitch = -Math.atan2(0.21, 0.32);
-      hips.position.set(0, hipY, hipZ);
-      torso.position.set(0, hipY + 0.02, hipZ - 0.01);
+      const sprint = state.sprintBlend;
+      const hop = state.hopBlend;
+      const sway = sprint * Math.sin(state.crankAngle * 2) * 0.045;
+      const hipY = 1.03 + sprint * 0.11 + hop * 0.08;
+      const hipZ = 0.16 - sprint * 0.05;
+      const torsoPitch = -Math.atan2(0.21, 0.32) - sprint * 0.16 - hop * 0.08;
+      hips.position.set(sway, hipY, hipZ);
+      torso.position.set(sway * 0.6, hipY + 0.02, hipZ - 0.01);
       torso.rotation.x = torsoPitch;
       shoulders.position.set(0, hipY + 0.34, hipZ - 0.22);
       shoulders.rotation.x = 0;
@@ -406,16 +412,18 @@ export function createBike(): BikeRig {
       pedalR.getWorldPosition(pedalPosR);
       lean.worldToLocal(pedalPosL);
       lean.worldToLocal(pedalPosR);
-      hipL.set(-0.09, hipY - 0.02, hipZ);
-      hipR.set(0.09, hipY - 0.02, hipZ);
+      hipL.set(-0.09 + sway, hipY - 0.02, hipZ);
+      hipR.set(0.09 + sway, hipY - 0.02, hipZ);
       const leftLeg = solveTwoBone(hipL, pedalPosL, thighLen, shinLen, new THREE.Vector3(-0.12, hipY - 0.2, hipZ - 0.25));
       const rightLeg = solveTwoBone(hipR, pedalPosR, thighLen, shinLen, new THREE.Vector3(0.12, hipY - 0.2, hipZ - 0.25));
       placeLimb(thighL, hipL, leftLeg.knee);
       placeLimb(shinL, leftLeg.knee, leftLeg.ankle);
       kneeL.position.copy(leftLeg.knee);
+      cuffL.position.copy(leftLeg.knee).lerp(leftLeg.ankle, 0.28);
       placeLimb(thighR, hipR, rightLeg.knee);
       placeLimb(shinR, rightLeg.knee, rightLeg.ankle);
       kneeR.position.copy(rightLeg.knee);
+      cuffR.position.copy(rightLeg.knee).lerp(rightLeg.ankle, 0.28);
       shoeL.position.copy(leftLeg.ankle);
       shoeR.position.copy(rightLeg.ankle);
 

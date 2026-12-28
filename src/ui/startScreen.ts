@@ -5,17 +5,18 @@ export interface StartScreen {
   visible: () => boolean;
 }
 
-export function createStartScreen(root: HTMLElement): StartScreen {
+export function createStartScreen(root: HTMLElement, onStart?: () => void): StartScreen {
   const overlay = document.createElement("div");
   overlay.className = "start-screen";
   overlay.dataset.testid = "start-screen";
   overlay.innerHTML = `
+    <img class="start-cover-blur" src="./gta-bechen-cover.webp" alt="" aria-hidden="true" />
     <img class="start-cover" src="./gta-bechen-cover.webp" alt="GTA Bechen" />
     <div class="start-vignette"></div>
     <div class="start-actions">
-      <button type="button" class="start-go" data-testid="start-go" disabled>Losfahren</button>
-      <p class="start-hint start-hint-desktop">W/S fahren · A/D lenken · Enter oder Leertaste startet</p>
-      <p class="start-hint start-hint-touch">Tippe Losfahren · Joystick fahren · Fliegen oben rechts</p>
+      <button type="button" class="start-go" data-testid="start-go" disabled>Lädt Bechen …</button>
+      <p class="start-hint start-hint-desktop">W/S fahren · A/D lenken · Leertaste springt · F fliegt</p>
+      <p class="start-hint start-hint-touch">Tippe Losfahren · Joystick fahren · Sprung / Fliegen</p>
     </div>
   `;
   root.appendChild(overlay);
@@ -31,14 +32,18 @@ export function createStartScreen(root: HTMLElement): StartScreen {
   const begin = () => {
     if (!ready || started) return;
     started = true;
+    onStart?.();
     overlay.classList.add("is-leaving");
-    window.setTimeout(() => {
-      overlay.hidden = true;
-      overlay.classList.add("is-gone");
-    }, 520);
+    overlay.hidden = true;
+    overlay.classList.add("is-gone");
     resolveStart?.();
   };
 
+  const onPointerStart = (event: Event) => {
+    event.preventDefault();
+    begin();
+  };
+  button.addEventListener("pointerdown", onPointerStart);
   button.addEventListener("click", begin);
   const onKey = (event: KeyboardEvent) => {
     if (!ready || started) return;
@@ -54,7 +59,7 @@ export function createStartScreen(root: HTMLElement): StartScreen {
     setReady(next: boolean) {
       ready = next;
       button.disabled = !next;
-      button.textContent = next ? "Losfahren" : "Welt lädt …";
+      button.textContent = next ? "Losfahren" : "Lädt Bechen …";
     },
     hideImmediate() {
       started = true;

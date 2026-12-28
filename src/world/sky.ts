@@ -72,7 +72,8 @@ export function createSky(
   const sun = new THREE.DirectionalLight(0xffc090, 2.45);
   sun.position.set(210, 150, 70);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  const mobileShadow = window.matchMedia("(pointer: coarse)").matches || Math.min(window.innerWidth, window.innerHeight) < 768;
+  sun.shadow.mapSize.set(mobileShadow ? 1024 : 2048, mobileShadow ? 1024 : 2048);
   sun.shadow.camera.near = 10;
   sun.shadow.camera.far = 320;
   sun.shadow.camera.left = -75;

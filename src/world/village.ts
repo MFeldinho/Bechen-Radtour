@@ -208,7 +208,54 @@ export function createVillageLife(
     if (tryPlace(spot.x - 1.6, spot.z)) addSignBoard(root, sample, spot.x - 1.6, spot.z, 0.2, nameMap, 1.15, 0.4, 2.15);
   };
   addStop("Bechen Mitte", 16, 12);
-  addStop("Bechen Kirche", -86, 2);
+  const churchStopRoad = samples.reduce((best, item) => {
+    const dist = Math.hypot(item.x + 86, item.z + 1.7);
+    return dist < best.dist ? { item, dist } : best;
+  }, { item: samples[0]!, dist: Number.POSITIVE_INFINITY }).item;
+  const churchWalk = roadsidePoint(
+    samples,
+    churchStopRoad.x,
+    churchStopRoad.z,
+    churchStopRoad.yaw,
+    churchStopRoad.z > -1.7 ? 1 : -1,
+    churchStopRoad.half + 1.15,
+  );
+  const churchNorth = { x: churchStopRoad.x, z: churchStopRoad.z + churchStopRoad.half + 1.2 };
+  const churchStopSpot = churchNorth.z > churchStopRoad.z ? churchNorth : churchWalk;
+  {
+    const g = new THREE.Group();
+    g.position.set(churchStopSpot.x, sample(churchStopSpot.x, churchStopSpot.z), churchStopSpot.z);
+    const glass = new THREE.MeshStandardMaterial({ color: 0xb9d4e4, transparent: true, opacity: 0.38, roughness: 0.12 });
+    const frame = new THREE.MeshStandardMaterial({ color: 0x4e5962, metalness: 0.4, roughness: 0.4 });
+    const back = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.1, 0.06), glass);
+    back.position.set(0, 1.15, -0.5);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.08, 1.2), frame);
+    roof.position.set(0, 2.25, 0);
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.36), new THREE.MeshStandardMaterial({ color: 0x6b4a2c, roughness: 0.7 }));
+    bench.position.set(0, 0.46, -0.12);
+    g.add(back, roof, bench);
+    root.add(g);
+    const hSign = canvasSign((ctx) => {
+      ctx.fillStyle = "#f5d000";
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.fillStyle = "#1f8a3a";
+      ctx.fillRect(18, 18, 220, 220);
+      ctx.fillStyle = "#f5d000";
+      ctx.font = "bold 150px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("H", 128, 178);
+    });
+    addSignBoard(root, sample, churchStopSpot.x + 1.7, churchStopSpot.z, 0.2, hSign, 0.52, 0.52, 2.45);
+    const nameMap = canvasSign((ctx, w) => {
+      ctx.fillStyle = "#f4f1e8";
+      ctx.fillRect(0, 0, w, 120);
+      ctx.fillStyle = "#1a1a1a";
+      ctx.font = "bold 28px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Bechen Kirche", w / 2, 72);
+    }, 320, 120);
+    addSignBoard(root, sample, churchStopSpot.x - 1.6, churchStopSpot.z, 0.2, nameMap, 1.15, 0.4, 2.15);
+  }
 
   const roundaboutSign = canvasSign((ctx) => {
     ctx.fillStyle = "#1d4f91";
@@ -275,18 +322,35 @@ export function createVillageLife(
   const sn2 = placeOffRoad(-72, -6, 1.2, 2.3);
   if (sn2) addSignBoard(root, sample, sn2.x, sn2.z, 1.2, streetName("Kirchenstraße"), 1.4, 0.36, 2.35);
 
-  const zebraAt = placeOffRoad(6, 18, 0, 0.2);
-  void zebraAt;
-  for (let i = 0; i < 6; i++) {
+  const zebraRoad = samples
+    .filter((item) => item.name.includes("Kölner") || item.type === "primary")
+    .reduce((best, item) => {
+      const dist = Math.hypot(item.x - 8.2, item.z - 16.4);
+      return dist < best.dist ? { item, dist } : best;
+    }, { item: samples[0]!, dist: Number.POSITIVE_INFINITY }).item;
+  const zebraYaw = zebraRoad.yaw;
+  const zebraFwd = { x: -Math.sin(zebraYaw), z: -Math.cos(zebraYaw) };
+  for (let i = 0; i < 8; i++) {
+    const holder = new THREE.Group();
+    const along = (i - 3.5) * 0.5;
+    const zx = zebraRoad.x + zebraFwd.x * along;
+    const zz = zebraRoad.z + zebraFwd.z * along;
+    holder.position.set(zx, sample(zx, zz) + 0.232, zz);
+    holder.rotation.y = zebraYaw;
     const stripe = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.1, 0.34),
-      new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0xf4f1e8 : 0x2c3136, roughness: 0.55 }),
+      new THREE.PlaneGeometry(zebraRoad.half * 1.78, 0.34),
+      new THREE.MeshStandardMaterial({
+        color: 0xf7f4ec,
+        roughness: 0.5,
+        polygonOffset: true,
+        polygonOffsetFactor: -8,
+        polygonOffsetUnits: -8,
+      }),
     );
     stripe.rotation.x = -Math.PI / 2;
-    const zx = 3.4;
-    const zz = 15.2 + i * 0.55;
-    stripe.position.set(zx, sample(zx, zz) + 0.24, zz);
-    root.add(stripe);
+    stripe.receiveShadow = true;
+    holder.add(stripe);
+    root.add(holder);
   }
 
   const extras: { x: number; z: number; kind: "post" | "bin" | "box" }[] = [
@@ -315,15 +379,25 @@ export function createVillageLife(
   }
 
   const shops = [
-    { x: 20, z: 30, title: "Bäckerei", color: 0xc45c3e },
-    { x: 34, z: -6, title: "Gasthof", color: 0x3e5c45 },
-    { x: -6, z: 38, title: "Dorfladen", color: 0x3d5f8a },
+    { x: 12.6, z: 19.4, title: "Bäckerei", color: 0xc45c3e, yaw: 1.15 },
+    { x: -14.8, z: -2.4, title: "Imbiss", color: 0xb4532a, yaw: 0.35 },
+    { x: 28.6, z: 6.8, title: "Gasthof", color: 0x3e5c45, yaw: -0.8 },
+    { x: 8.6, z: 34.2, title: "Dorfladen", color: 0x3d5f8a, yaw: 1.2 },
   ];
   for (const shop of shops) {
-    const spot = placeOffRoad(shop.x, shop.z, 0, 3.4);
+    const near = samples.reduce((best, item) => (Math.hypot(item.x - shop.x, item.z - shop.z) < Math.hypot(best.x - shop.x, best.z - shop.z) ? item : best), samples[0]!);
+    let spot: { x: number; z: number } | null = null;
+    for (const side of [1, -1]) {
+      const candidate = roadsidePoint(samples, near.x, near.z, near.yaw, side, near.half + 2.55);
+      if (!onCarriageway(samples, candidate.x, candidate.z, 0.4) && !blockedSpot(candidate.x, candidate.z)) {
+        spot = candidate;
+        break;
+      }
+    }
     if (!spot) continue;
     const g = new THREE.Group();
     g.position.set(spot.x, sample(spot.x, spot.z), spot.z);
+    g.rotation.y = Math.atan2(near.x - spot.x, near.z - spot.z);
     const door = new THREE.Mesh(new THREE.BoxGeometry(0.85, 2.0, 0.08), new THREE.MeshStandardMaterial({ color: 0x4a3424, roughness: 0.6 }));
     door.position.set(-0.65, 1.02, 0);
     const window = new THREE.Mesh(
@@ -345,6 +419,63 @@ export function createVillageLife(
     board.position.set(0, 2.5, 0.05);
     g.add(door, window, awning, board);
     root.add(g);
+  }
+
+  const benches = [
+    { x: 12.8, z: 22.4 },
+    { x: 1.6, z: 18.8 },
+    { x: 24.2, z: 2.4 },
+  ];
+  for (const benchSpot of benches) {
+    const near = samples.reduce((best, item) => (Math.hypot(item.x - benchSpot.x, item.z - benchSpot.z) < Math.hypot(best.x - benchSpot.x, best.z - benchSpot.z) ? item : best), samples[0]!);
+    const spot = roadsidePoint(samples, near.x, near.z, near.yaw, 1, near.half + 2.35);
+    if (onCarriageway(samples, spot.x, spot.z, 0.3)) continue;
+    const bench = new THREE.Group();
+    bench.position.set(spot.x, sample(spot.x, spot.z), spot.z);
+    bench.rotation.y = near.yaw;
+    const wood = new THREE.MeshStandardMaterial({ color: 0x7a5230, roughness: 0.76 });
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.08, 0.4), wood);
+    seat.position.y = 0.44;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.36, 0.06), wood);
+    back.position.set(0, 0.68, -0.18);
+    bench.add(seat, back);
+    root.add(bench);
+  }
+
+  const facadeHosts = lod2.filter((building) => Math.hypot(building.center[0] - 8, building.center[1] + 4) < 48);
+  for (const building of facadeHosts) {
+    const [bx, bz] = building.center;
+    const near = samples.reduce((best, item) => (Math.hypot(item.x - bx, item.z - bz) < Math.hypot(best.x - bx, best.z - bz) ? item : best), samples[0]!);
+    const walk = roadsidePoint(samples, near.x, near.z, near.yaw, Math.sign((bx - near.x) * Math.cos(near.yaw) + (bz - near.z) * -Math.sin(near.yaw)) || 1, near.half + 1.85);
+    const towardX = bx - walk.x;
+    const towardZ = bz - walk.z;
+    const towardLen = Math.hypot(towardX, towardZ) || 1;
+    const fx = walk.x + (towardX / towardLen) * 1.15;
+    const fz = walk.z + (towardZ / towardLen) * 1.15;
+    if (onCarriageway(samples, fx, fz, 0.15)) continue;
+    const faceYaw = Math.atan2(near.x - fx, near.z - fz);
+    const baseY = sample(fx, fz);
+    for (let row = 0; row < 2; row++) {
+      for (let col = -1; col <= 1; col++) {
+        const win = new THREE.Mesh(
+          new THREE.BoxGeometry(0.86, 1.05, 0.08),
+          new THREE.MeshStandardMaterial({ color: 0x24343e, roughness: 0.16, metalness: 0.28, emissive: 0x1a2830, emissiveIntensity: 0.12 }),
+        );
+        const side = col * 1.25;
+        win.position.set(fx + Math.cos(faceYaw) * side, baseY + 1.7 + row * 1.85, fz - Math.sin(faceYaw) * side);
+        win.rotation.y = faceYaw;
+        root.add(win);
+        const frame = new THREE.Mesh(
+          new THREE.BoxGeometry(0.98, 1.18, 0.05),
+          new THREE.MeshStandardMaterial({ color: 0xe4dccf, roughness: 0.62 }),
+        );
+        frame.position.copy(win.position);
+        frame.position.x -= Math.sin(faceYaw) * 0.03;
+        frame.position.z -= Math.cos(faceYaw) * 0.03;
+        frame.rotation.y = faceYaw;
+        root.add(frame);
+      }
+    }
   }
 
   const chimneys: { x: number; y: number; z: number }[] = [];

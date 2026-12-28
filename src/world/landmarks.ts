@@ -2,6 +2,20 @@ import * as THREE from "three";
 
 /** OSM-Mittelinsel des Kreisverkehrs an der Kölner Straße. */
 export const ROUNDABOUT_ISLAND = { x: 19.68, z: -13.03, radius: 6.6 };
+export const ROUNDABOUT_INNER_R = 6.95;
+export const ROUNDABOUT_OUTER_R = 13.4;
+export const ROUNDABOUT_LANE_R = 10.15;
+
+/** Odenthaler Straße vor St. Antonius, OSM-Mittellinie. */
+export const CHURCH_STREET: [number, number][] = [
+  [-157.514, 9.116],
+  [-132.33, 3.732],
+  [-101.186, 0.492],
+  [-78.054, -2.943],
+  [-70.994, -4.77],
+  [-64.937, -6.622],
+];
+export const CHURCH_WALL_OFFSET_M = 5.85;
 
 const CHURCH_TOWER = { x: -136.14, z: -16.08, half: 4.05, height: 42.75 };
 
@@ -61,6 +75,25 @@ function addDonkey(root: THREE.Group, x: number, y: number, z: number): void {
   bed.position.y = 0.16;
   bed.receiveShadow = true;
   island.add(bed);
+
+  const bloomColors = [0xd94b5a, 0xf0c43a, 0xf4f0e4, 0xc45ad0, 0xe87838, 0x6aa0e0];
+  for (let i = 0; i < 18; i++) {
+    const ang = (i / 18) * Math.PI * 2 + 0.2;
+    const radius = 2.55 + (i % 3) * 0.38;
+    const bloom = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11 + (i % 3) * 0.025, 8, 6),
+      new THREE.MeshStandardMaterial({ color: bloomColors[i % bloomColors.length], roughness: 0.52 }),
+    );
+    bloom.position.set(Math.cos(ang) * radius, 0.3, Math.sin(ang) * radius);
+    island.add(bloom);
+    const leaf = new THREE.Mesh(
+      new THREE.SphereGeometry(0.09, 6, 5),
+      new THREE.MeshStandardMaterial({ color: 0x3f6a34, roughness: 0.86 }),
+    );
+    leaf.scale.set(1.3, 0.45, 1.1);
+    leaf.position.set(Math.cos(ang) * radius, 0.2, Math.sin(ang) * radius);
+    island.add(leaf);
+  }
 
   const donkey = new THREE.Group();
   const approachX = 5 - x;
@@ -131,16 +164,16 @@ function addDonkey(root: THREE.Group, x: number, y: number, z: number): void {
   donkey.add(mane);
 
   for (const side of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.078, 0.86, 8), bronze);
-    ear.position.set(0.82, 2.7, side * 0.11);
-    ear.rotation.z = -0.08;
-    ear.rotation.x = side * 0.16;
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.58, 8), bronze);
+    ear.position.set(0.8, 2.52, side * 0.13);
+    ear.rotation.z = -0.28;
+    ear.rotation.x = side * 0.42;
     ear.castShadow = true;
     donkey.add(ear);
-    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.46, 6), dark);
-    inner.position.set(0.84, 2.58, side * 0.1);
-    inner.rotation.z = -0.08;
-    inner.rotation.x = side * 0.16;
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.32, 6), dark);
+    inner.position.set(0.82, 2.44, side * 0.12);
+    inner.rotation.z = -0.28;
+    inner.rotation.x = side * 0.42;
     donkey.add(inner);
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 8), dark);
     eye.position.set(1.04, 2.18, side * 0.11);
@@ -452,6 +485,39 @@ function addStairFlight(
   }
 }
 
+export function churchStreetOffset(x: number, z: number, offset: number): { x: number; z: number } {
+  let best = { x, z, dist: Number.POSITIVE_INFINITY, nx: 0, nz: -1 };
+  for (let i = 1; i < CHURCH_STREET.length; i++) {
+    const a = CHURCH_STREET[i - 1]!;
+    const b = CHURCH_STREET[i]!;
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const len2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / len2));
+    const px = a[0] + dx * t;
+    const pz = a[1] + dz * t;
+    const dist = Math.hypot(x - px, z - pz);
+    if (dist < best.dist) {
+      const len = Math.hypot(dx, dz) || 1;
+      let nx = dz / len;
+      let nz = -dx / len;
+      if (nz > 0) {
+        nx = -nx;
+        nz = -nz;
+      }
+      best = { x: px, z: pz, dist, nx, nz };
+    }
+  }
+  return { x: best.x + best.nx * offset, z: best.z + best.nz * offset };
+}
+
+export function churchWallPolyline(): [number, number][] {
+  return CHURCH_STREET.map(([x, z]) => {
+    const p = churchStreetOffset(x, z, CHURCH_WALL_OFFSET_M);
+    return [p.x, p.z];
+  });
+}
+
 function addChurchHill(root: THREE.Group, sample: (x: number, z: number) => number): void {
   const stoneMap = stoneTexture();
   const stone = new THREE.MeshStandardMaterial({ map: stoneMap, color: 0xd2c6b4, roughness: 0.86 });
@@ -460,62 +526,67 @@ function addChurchHill(root: THREE.Group, sample: (x: number, z: number) => numb
   const rail = new THREE.MeshStandardMaterial({ color: 0x4d545c, metalness: 0.55, roughness: 0.35 });
   const wood = new THREE.MeshStandardMaterial({ color: 0x7a5230, roughness: 0.76 });
 
-  const plazaGeo = new THREE.CircleGeometry(17.5, 28);
+  const plazaGeo = new THREE.CircleGeometry(16.2, 28);
   const plazaPos = plazaGeo.attributes.position;
   if (plazaPos) {
     for (let i = 0; i < plazaPos.count; i++) {
       const lx = plazaPos.getX(i);
       const lz = plazaPos.getY(i);
-      plazaPos.setZ(i, sample(-118 + lx, -24 + lz) + 0.05 - sample(-118, -24));
+      plazaPos.setZ(i, sample(-120 + lx, -26 + lz) + 0.05 - sample(-120, -26));
     }
     plazaGeo.computeVertexNormals();
   }
   const plaza = new THREE.Mesh(plazaGeo, paving);
   plaza.rotation.x = -Math.PI / 2;
-  plaza.position.set(-118, sample(-118, -24), -24);
+  plaza.position.set(-120, sample(-120, -26), -26);
   plaza.receiveShadow = true;
   root.add(plaza);
 
-  const wallPts: [number, number][] = [
-    [-148.9, 4.58],
-    [-135.7, 1.4],
-    [-122.1, -0.63],
-    [-108.3, -2.41],
-    [-94.8, -4.48],
-    [-81.2, -6.84],
-  ];
-  const stairGap = { x: -126.2, z: 0.4 };
+  const wallPts = churchWallPolyline();
+  const stairGap = churchStreetOffset(-131.2, -1.24, CHURCH_WALL_OFFSET_M);
   for (let i = 0; i < wallPts.length - 1; i++) {
     const a = wallPts[i]!;
     const b = wallPts[i + 1]!;
     const dx = b[0] - a[0];
     const dz = b[1] - a[1];
     const len = Math.hypot(dx, dz) || 1;
-    const mx = (a[0] + b[0]) * 0.5;
-    const mz = (a[1] + b[1]) * 0.5;
-    if (Math.hypot(mx - stairGap.x, mz - stairGap.z) < 3.4) continue;
-    const nx = -dz / len;
-    const nz = dx / len;
-    const streetY = sample(mx + nx * 3.4, mz + nz * 3.4);
-    const hillY = sample(mx - nx * 2.6, mz - nz * 2.6);
-    const bottom = Math.min(streetY, hillY) - 0.42;
-    const top = Math.max(streetY, hillY, bottom + 1.85) + 0.06;
-    const height = top - bottom;
-    const wall = new THREE.Mesh(new THREE.BoxGeometry(len + 0.2, height, 0.58), stone);
-    wall.position.set(mx, bottom + height * 0.5, mz);
-    wall.rotation.y = Math.atan2(dx, dz);
-    wall.castShadow = true;
-    wall.receiveShadow = true;
-    root.add(wall);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(len + 0.28, 0.14, 0.7), coping);
-    cap.position.set(mx, top + 0.04, mz);
-    cap.rotation.y = wall.rotation.y;
-    cap.castShadow = true;
-    root.add(cap);
+    const steps = Math.max(1, Math.ceil(len / 3.4));
+    for (let s = 0; s < steps; s++) {
+      const t0 = s / steps;
+      const t1 = (s + 1) / steps;
+      const ax = a[0] + dx * t0;
+      const az = a[1] + dz * t0;
+      const bx = a[0] + dx * t1;
+      const bz = a[1] + dz * t1;
+      const mx = (ax + bx) * 0.5;
+      const mz = (az + bz) * 0.5;
+      if (Math.hypot(mx - stairGap.x, mz - stairGap.z) < 1.85) continue;
+      const seg = Math.hypot(bx - ax, bz - az) || 1;
+      const streetSide = churchStreetOffset(mx, mz, 3.4);
+      const hillSide = churchStreetOffset(mx, mz, 8.2);
+      const streetY = sample(streetSide.x, streetSide.z);
+      const hillY = sample(hillSide.x, hillSide.z);
+      const bottom = Math.min(streetY, hillY) - 0.7;
+      const top = Math.max(hillY + 0.18, streetY + 1.55);
+      const height = top - bottom;
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(0.56, height, seg + 0.55), stone);
+      wall.position.set(mx, bottom + height * 0.5, mz);
+      wall.rotation.y = Math.atan2(bx - ax, bz - az);
+      wall.castShadow = true;
+      wall.receiveShadow = true;
+      root.add(wall);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.12, seg + 0.62), coping);
+      cap.position.set(mx, top + 0.04, mz);
+      cap.rotation.y = wall.rotation.y;
+      cap.castShadow = true;
+      root.add(cap);
+    }
   }
 
-  addStairFlight(root, sample, { x: -127.1, z: 1.03 }, { x: -118.6, z: -11.8 }, coping, stone, rail);
-  addStairFlight(root, sample, { x: -96.8, z: -5.4 }, { x: -108.2, z: -15.2 }, coping, stone, rail);
+  const stairBottom = churchStreetOffset(-131.21, -1.24, 4.95);
+  addStairFlight(root, sample, stairBottom, { x: -122.05, z: -7.01 }, coping, stone, rail);
+  const eastBottom = churchStreetOffset(-96.4, -8.9, 4.95);
+  addStairFlight(root, sample, eastBottom, { x: -108.2, z: -15.2 }, coping, stone, rail);
 
   const cross = new THREE.Group();
   const crossY = sample(-124.5, -18);

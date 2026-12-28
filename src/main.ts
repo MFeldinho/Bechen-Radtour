@@ -34,14 +34,14 @@ if (!app) {
 app.innerHTML = `<div id="scene" data-testid="scene"></div><div id="hudRoot"></div>`;
 
 const qaMode = new URLSearchParams(window.location.search).get("qa") === "1";
-const startScreen = createStartScreen(app);
+const audio = new GameAudio();
+audio.setMuted(loadMuted());
+const startScreen = createStartScreen(app, () => audio.unlock());
 if (qaMode) startScreen.hideImmediate();
 
 const hud = createHud(document.querySelector("#hudRoot") as HTMLElement);
 const input = new InputController();
 const cameraRig = new ChaseCamera();
-const audio = new GameAudio();
-audio.setMuted(loadMuted());
 
 let ride: RideState = createRideState();
 let collected = loadCollected();
@@ -115,6 +115,12 @@ async function boot(): Promise<void> {
         input.touchFly = false;
       }, 80);
     },
+    onHop: () => {
+      input.touchHop = true;
+      window.setTimeout(() => {
+        input.touchHop = false;
+      }, 80);
+    },
     onClimb: (value) => {
       input.touchClimb = value;
     },
@@ -137,7 +143,7 @@ async function boot(): Promise<void> {
   const renderScene = (now: number) => {
     bike.update(ride, now / 1000);
     world.traffic.update(now / 1000, 0.016, ride.x, ride.z);
-    cameraRig.update(world.camera, ride, 0.016);
+    cameraRig.update(world.camera, ride, 0.016, world.sample);
     world.sky.update(ride.x, ride.height, ride.z);
     world.vegetation.update(now / 1000);
     pulseCheckpoints(world.checkpoints, now / 1000);
@@ -215,12 +221,17 @@ async function boot(): Promise<void> {
     let remaining = frameDt;
     const controls = input.sample();
     const groundHeight = groundNow();
+    const dirX = Math.sin((ride.headingDeg * Math.PI) / 180);
+    const dirZ = -Math.cos((ride.headingDeg * Math.PI) / 180);
+    const ahead = world.sample(ride.x + dirX * 4, ride.z + dirZ * 4);
+    const slope = (ahead - groundHeight) / 4;
     while (remaining > 0) {
       const step = Math.min(0.05, remaining);
-      ride = stepRide(ride, controls, step, { groundHeight, ramps: undefined });
+      ride = stepRide(ride, controls, step, { groundHeight, slope, ramps: undefined });
       ride = world.traffic.bumpPlayer(ride);
       remaining -= step;
       controls.toggleFly = false;
+      controls.hop = false;
       controls.reset = false;
     }
 
@@ -231,7 +242,7 @@ async function boot(): Promise<void> {
     }
     lastCamX = ride.x;
     lastCamZ = ride.z;
-    cameraRig.update(world.camera, ride, Math.min(0.08, frameDt || 0.016));
+    cameraRig.update(world.camera, ride, Math.min(0.08, frameDt || 0.016), world.sample);
     world.sky.update(ride.x, ride.height, ride.z);
     world.vegetation.update(now / 1000);
     pulseCheckpoints(world.checkpoints, now / 1000);
