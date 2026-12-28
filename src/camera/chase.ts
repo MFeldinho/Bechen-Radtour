@@ -16,6 +16,7 @@ export class ChaseCamera {
   lookLift = 0;
   close = false;
   wheels = false;
+  inspect: { x: number; y: number; z: number; lookX: number; lookY: number; lookZ: number } | null = null;
 
   snap(): void {
     this.initialized = false;
@@ -27,6 +28,13 @@ export class ChaseCamera {
     dt: number,
     sample?: (x: number, z: number) => number,
   ): void {
+    if (this.inspect) {
+      camera.position.set(this.inspect.x, this.inspect.y, this.inspect.z);
+      camera.lookAt(this.inspect.lookX, this.inspect.lookY, this.inspect.lookZ);
+      camera.fov = 48;
+      camera.updateProjectionMatrix();
+      return;
+    }
     const rad = (state.headingDeg * Math.PI) / 180;
     dir.x = Math.sin(rad);
     dir.z = -Math.cos(rad);
@@ -37,16 +45,16 @@ export class ChaseCamera {
       ? 3.35
       : this.close
         ? 2.55
-        : (state.mode === "fly" ? 8.2 : portrait ? 6.6 : CAMERA_BACK_M) + (state.mode === "fly" ? 0 : speedZoom);
-    const up = this.wheels ? 0.28 : this.close ? 1.42 : state.mode === "fly" ? 3.6 : portrait ? 2.35 : CAMERA_HEIGHT_M;
-    const side = this.wheels ? 2.25 : this.close ? 1.55 : state.mode === "fly" ? 1.35 : 1.15;
+        : (state.mode === "fly" ? 6.8 : portrait ? 6.6 : CAMERA_BACK_M) + (state.mode === "fly" ? 0 : speedZoom);
+    const up = this.wheels ? 0.42 : this.close ? 1.55 : state.mode === "fly" ? 3.5 : portrait ? 2.45 : CAMERA_HEIGHT_M + 0.38;
+    const side = this.wheels ? 2.35 : this.close ? 1.55 : state.mode === "fly" ? 0.55 : 0.62;
     desired.set(
       state.x - dir.x * back + dir.z * side,
       state.height - (this.wheels ? 0.78 : 0) + up,
       state.z - dir.z * back - dir.x * side,
     );
-    const lookAhead = this.wheels ? 1.15 : this.close ? 2.4 : state.mode === "fly" ? 3.4 : 6.4;
-    const lookY = (this.wheels ? state.height - 0.82 : state.mode === "fly" ? state.height + 0.35 : state.height + 1.05) + this.lookLift;
+    const lookAhead = this.wheels ? 0.85 : this.close ? 2.1 : state.mode === "fly" ? 2.6 : 4.4;
+    const lookY = (this.wheels ? state.height - 0.55 : state.mode === "fly" ? state.height + 0.05 : state.height + 0.62) + this.lookLift;
     lookTarget.set(state.x + dir.x * lookAhead, lookY, state.z + dir.z * lookAhead);
     const step = Math.min(0.05, Math.max(0.008, dt));
     if (!this.initialized) {

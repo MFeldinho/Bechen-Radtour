@@ -46,7 +46,7 @@ function latheBody(): THREE.BufferGeometry {
     new THREE.Vector2(0.0, 0.66),
   ];
   const geo = new THREE.LatheGeometry(profile, 12);
-  geo.translate(0, 0.86, 0);
+  geo.translate(0, 0.8, 0);
   return geo;
 }
 
@@ -70,13 +70,13 @@ function faceHeadGeometry(radius: number, widthSeg = 12, heightSeg = 10): THREE.
 function lathePants(): THREE.BufferGeometry {
   const profile = [
     new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.15, 0.0),
-    new THREE.Vector2(0.16, 0.1),
-    new THREE.Vector2(0.145, 0.22),
-    new THREE.Vector2(0.0, 0.22),
+    new THREE.Vector2(0.155, 0.0),
+    new THREE.Vector2(0.168, 0.1),
+    new THREE.Vector2(0.15, 0.28),
+    new THREE.Vector2(0.0, 0.3),
   ];
   const geo = new THREE.LatheGeometry(profile, 10);
-  geo.translate(0, 0.7, 0);
+  geo.translate(0, 0.6, 0);
   return geo;
 }
 
@@ -115,6 +115,7 @@ export function createCrowd(count: number): CrowdRig {
   const heads = new THREE.InstancedMesh(faceHeadGeometry(0.115, 12, 10), skinMat, count);
   const thighs = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.055, 0.24, 3, 6), pantsMat, count * 2);
   const shins = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.046, 0.24, 3, 6), pantsMat, count * 2);
+  const knees = new THREE.InstancedMesh(new THREE.SphereGeometry(0.052, 8, 6), pantsMat, count * 2);
   const arms = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.046, 0.22, 3, 6), torsoMat, count * 2);
   const fores = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.04, 0.2, 3, 6), skinMat, count * 2);
   const hairMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72 });
@@ -128,9 +129,11 @@ export function createCrowd(count: number): CrowdRig {
   heads.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
   hairs.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
   thighs.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 6), 3);
+  shins.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 6), 3);
+  knees.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 6), 3);
   arms.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 6), 3);
 
-  for (const mesh of [torsos, hips, heads, thighs, shins, arms, fores, hairs, shoes, hands]) {
+  for (const mesh of [torsos, hips, heads, thighs, shins, knees, arms, fores, hairs, shoes, hands]) {
     mesh.castShadow = mesh === torsos || mesh === heads;
     mesh.frustumCulled = false;
     group.add(mesh);
@@ -144,6 +147,10 @@ export function createCrowd(count: number): CrowdRig {
     hairs.setColorAt(i, color.setHex(look.hair));
     thighs.setColorAt(i * 2, color.setHex(look.pants));
     thighs.setColorAt(i * 2 + 1, color.setHex(look.pants));
+    shins.setColorAt(i * 2, color.setHex(look.pants));
+    shins.setColorAt(i * 2 + 1, color.setHex(look.pants));
+    knees.setColorAt(i * 2, color.setHex(look.pants));
+    knees.setColorAt(i * 2 + 1, color.setHex(look.pants));
     arms.setColorAt(i * 2, color.setHex(look.jacket));
     arms.setColorAt(i * 2 + 1, color.setHex(look.jacket));
   });
@@ -212,16 +219,18 @@ export function createCrowd(count: number): CrowdRig {
 
       const swing = gait;
       const placeLeg = (slot: number, side: number, phase: number) => {
-        const hipX = side * 0.08;
-        const hipY = 0.9;
-        const kneeY = 0.48;
-        const ankleY = 0.11;
+        const hipX = side * 0.075;
+        const hipY = 0.86;
+        const kneeY = 0.47;
+        const ankleY = 0.058;
         const kneeZ = Math.sin(phase) * 0.16;
         const ankleZ = Math.sin(phase) * 0.1;
-        const lift = Math.max(0, Math.sin(phase)) * 0.035;
-        setBone(thighs, slot, hipX, hipY, 0, hipX, kneeY + lift * 0.4, kneeZ, THIGH_LEN);
-        setBone(shins, slot, hipX, kneeY + lift * 0.4, kneeZ, hipX, ankleY + lift, ankleZ, SHIN_LEN);
-        setLimb(shoes, slot, hipX, 0.048 + lift, ankleZ + 0.055, Math.PI / 2, 1);
+        const lift = Math.max(0, Math.sin(phase)) * 0.03;
+        const kneeJointY = kneeY + lift * 0.4;
+        setBone(thighs, slot, hipX, hipY, 0, hipX * 0.96, kneeJointY - 0.02, kneeZ, THIGH_LEN);
+        setBone(shins, slot, hipX * 0.96, kneeJointY + 0.02, kneeZ, hipX * 0.92, ankleY + lift, ankleZ, SHIN_LEN);
+        setLimb(knees, slot, hipX * 0.96, kneeJointY, kneeZ, 0, 1);
+        setLimb(shoes, slot, hipX * 0.92, 0.046 + lift, ankleZ + 0.035, Math.PI / 2, 1);
       };
       placeLeg(index * 2, -1, swing);
       placeLeg(index * 2 + 1, 1, -swing);
@@ -243,7 +252,7 @@ export function createCrowd(count: number): CrowdRig {
       placeArm(index * 2 + 1, 1, swing);
     },
     finish() {
-      for (const mesh of [torsos, hips, heads, thighs, shins, arms, fores, hairs, shoes, hands]) {
+      for (const mesh of [torsos, hips, heads, thighs, shins, knees, arms, fores, hairs, shoes, hands]) {
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       }

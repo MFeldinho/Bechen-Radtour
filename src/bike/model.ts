@@ -4,6 +4,15 @@ import type { RideState } from "../game/physics";
 import { mergeMeshesByMaterial } from "../world/merge";
 import { createRiderMaterials, faceHeadGeometry } from "../world/people";
 import { WHEEL_CLEARANCE_M } from "../world/surface";
+import {
+  RIDER_GRIP_L,
+  RIDER_GRIP_R,
+  RIDER_LOWER_ARM_M,
+  RIDER_SHOULDER_LOCAL_L,
+  RIDER_SHOULDER_LOCAL_R,
+  RIDER_UPPER_ARM_M,
+  torsoPoint,
+} from "./riderPose";
 
 export const BIKE_WHEEL_RADIUS = 0.394;
 export const BIKE_REAR_Z = 0.54;
@@ -68,37 +77,62 @@ function createWheel(rubber: THREE.Material, metal: THREE.Material, chrome: THRE
   return wheel;
 }
 
-function createWing(material: THREE.Material, accent: THREE.Material, side: number): THREE.Group {
+function createGlider(sail: THREE.Material, frame: THREE.Material, panel: THREE.Material): THREE.Group {
   const shape = new THREE.Shape();
-  shape.moveTo(0.1, 0.16);
-  shape.lineTo(1.16, -0.18);
-  shape.quadraticCurveTo(1.24, -0.34, 1.08, -0.4);
-  shape.lineTo(0.14, -0.46);
-  shape.quadraticCurveTo(0.02, -0.18, 0.1, 0.16);
+  shape.moveTo(0, 0.78);
+  shape.quadraticCurveTo(0.85, 0.62, 1.55, 0.12);
+  shape.quadraticCurveTo(1.78, -0.22, 1.38, -0.72);
+  shape.quadraticCurveTo(0.72, -0.98, 0, -0.62);
+  shape.quadraticCurveTo(-0.72, -0.98, -1.38, -0.72);
+  shape.quadraticCurveTo(-1.78, -0.22, -1.55, 0.12);
+  shape.quadraticCurveTo(-0.85, 0.62, 0, 0.78);
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.028,
+    depth: 0.045,
     bevelEnabled: true,
-    bevelThickness: 0.006,
-    bevelSize: 0.008,
-    bevelSegments: 1,
+    bevelThickness: 0.016,
+    bevelSize: 0.02,
+    bevelSegments: 2,
+    curveSegments: 12,
   });
-  geo.translate(0, 0, -0.014);
   geo.rotateX(-Math.PI / 2);
-  const wing = new THREE.Mesh(geo, material);
-  wing.scale.x = side;
-  wing.castShadow = true;
-  wing.receiveShadow = true;
+  const sailPos = geo.getAttribute("position");
+  for (let i = 0; i < sailPos.count; i++) {
+    const x = sailPos.getX(i);
+    const z = sailPos.getZ(i);
+    const camber = 0.11 * (1 - Math.min(1, (x * x) / 2.6)) - 0.045 * Math.max(0, -z);
+    sailPos.setY(i, sailPos.getY(i) + camber);
+  }
+  sailPos.needsUpdate = true;
+  geo.computeVertexNormals();
+  geo.translate(0, 0.04, 0);
+  const cloth = new THREE.Mesh(geo, sail);
+  cloth.castShadow = true;
+  cloth.receiveShadow = true;
 
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.012, 0.045), accent);
-  stripe.position.set(side * 0.58, 0.02, -0.02);
-  stripe.rotation.y = side * -0.28;
-  stripe.castShadow = true;
+  const panelShape = new THREE.Shape();
+  panelShape.moveTo(0, 0.42);
+  panelShape.lineTo(0.72, 0.08);
+  panelShape.lineTo(0.58, -0.38);
+  panelShape.lineTo(0, -0.22);
+  panelShape.closePath();
+  const panelGeo = new THREE.ExtrudeGeometry(panelShape, { depth: 0.012, bevelEnabled: false });
+  panelGeo.rotateX(-Math.PI / 2);
+  const panelL = new THREE.Mesh(panelGeo, panel);
+  const panelR = panelL.clone();
+  panelL.position.set(-0.18, 0.055, 0.02);
+  panelR.position.set(0.18, 0.055, 0.02);
+  panelR.scale.x = -1;
 
-  const pivot = new THREE.Group();
-  pivot.rotation.z = side * 0.11;
-  pivot.position.set(side * 0.12, 1.12, 0.28);
-  pivot.add(wing, stripe);
-  return pivot;
+  const group = new THREE.Group();
+  const sparL = tubeBetween(new THREE.Vector3(0, 0.06, -0.72), new THREE.Vector3(-1.48, 0.1, -0.02), 0.02, frame, 8);
+  const sparR = tubeBetween(new THREE.Vector3(0, 0.06, -0.72), new THREE.Vector3(1.48, 0.1, -0.02), 0.02, frame, 8);
+  const keel = tubeBetween(new THREE.Vector3(0, 0.05, -0.74), new THREE.Vector3(0, 0.04, 0.66), 0.016, frame, 8);
+  const hanger = tubeBetween(new THREE.Vector3(0, 0.0, -0.04), new THREE.Vector3(0, -0.78, 0.1), 0.012, frame, 8);
+  group.add(cloth, panelL, panelR, sparL, sparR, keel, hanger);
+  group.position.set(0, 2.22, 0.04);
+  group.rotation.x = 0.28;
+  mergeMeshesByMaterial(group);
+  return group;
 }
 
 function makeAirflowTexture(): THREE.CanvasTexture {
@@ -210,15 +244,21 @@ export function createBike(): BikeRig {
   const glove = darkMat;
   const shoe = darkMat;
   const wingMat = new THREE.MeshStandardMaterial({
-    color: 0x2c333c,
-    metalness: 0.72,
-    roughness: 0.26,
+    color: 0xf0b15a,
+    metalness: 0.04,
+    roughness: 0.48,
     side: THREE.DoubleSide,
   });
-  const wingAccent = new THREE.MeshStandardMaterial({
-    color: 0xd5dde6,
-    metalness: 0.55,
-    roughness: 0.3,
+  const wingFrame = new THREE.MeshStandardMaterial({
+    color: 0xb8432f,
+    metalness: 0.18,
+    roughness: 0.4,
+  });
+  const wingPanel = new THREE.MeshStandardMaterial({
+    color: 0xf6e2b8,
+    metalness: 0.02,
+    roughness: 0.5,
+    side: THREE.DoubleSide,
   });
 
   const rear = createWheel(rubber, alu, chrome);
@@ -257,20 +297,24 @@ export function createBike(): BikeRig {
   lowerCrown.position.set(0, 0.68, -0.53);
   lean.add(forkL, forkR, stanchionL, stanchionR, crown, lowerCrown);
 
-  const stem = tubeBetween(new THREE.Vector3(0, 0.93, -0.46), new THREE.Vector3(0, 0.99, -0.55), 0.013, darkMat);
-  const bars = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.7, 12), darkMat);
+  const stem = tubeBetween(new THREE.Vector3(0, 0.93, -0.46), new THREE.Vector3(0, 1.03, -0.55), 0.014, chrome);
+  const bars = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.94, 12), chrome);
   bars.rotation.z = Math.PI / 2;
-  bars.position.set(0, 1.0, -0.56);
-  const gripL = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.017, 0.13, 10), rubber);
+  bars.position.set(0, RIDER_GRIP_L.y, RIDER_GRIP_L.z);
+  const gripL = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.15, 10), rubber);
   gripL.rotation.z = Math.PI / 2;
-  gripL.position.set(-0.31, 1.0, -0.56);
+  gripL.position.set(RIDER_GRIP_L.x, RIDER_GRIP_L.y, RIDER_GRIP_L.z);
   const gripR = gripL.clone();
-  gripR.position.x = 0.31;
+  gripR.position.x = RIDER_GRIP_R.x;
+  const barEndL = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), chrome);
+  barEndL.position.set(-0.47, RIDER_GRIP_L.y, RIDER_GRIP_L.z);
+  const barEndR = barEndL.clone();
+  barEndR.position.x = 0.47;
   const leverL = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.01, 0.09), alu);
-  leverL.position.set(-0.23, 0.982, -0.59);
+  leverL.position.set(-0.3, RIDER_GRIP_L.y - 0.02, RIDER_GRIP_L.z - 0.03);
   const leverR = leverL.clone();
-  leverR.position.x = 0.23;
-  lean.add(stem, bars, gripL, gripR, leverL, leverR);
+  leverR.position.x = 0.3;
+  lean.add(stem, bars, gripL, gripR, barEndL, barEndR, leverL, leverR);
 
   const post = tubeBetween(seatCluster, new THREE.Vector3(0, 0.97, 0.18), 0.012, alu);
   const saddle = new THREE.Mesh(new THREE.CapsuleGeometry(0.042, 0.2, 6, 10), darkMat);
@@ -389,8 +433,8 @@ export function createBike(): BikeRig {
 
   const thighLen = 0.38;
   const shinLen = 0.36;
-  const upperArmLen = 0.28;
-  const lowerArmLen = 0.26;
+  const upperArmLen = RIDER_UPPER_ARM_M;
+  const lowerArmLen = RIDER_LOWER_ARM_M;
   const thighs = pairMesh(
     new THREE.CapsuleGeometry(0.058, Math.max(0.02, thighLen - 0.116), 8, 12),
     shorts,
@@ -398,6 +442,7 @@ export function createBike(): BikeRig {
   );
   const shins = pairMesh(new THREE.CapsuleGeometry(0.038, Math.max(0.02, shinLen - 0.076), 8, 12), skin, shinLen);
   const knees = pairMesh(new THREE.SphereGeometry(0.05, 10, 8), shorts);
+  const elbows = pairMesh(new THREE.SphereGeometry(0.042, 10, 8), jersey);
   const cuffs = pairMesh(new THREE.CylinderGeometry(0.048, 0.044, 0.12, 10), shorts);
   const shoeGeo = new THREE.CapsuleGeometry(0.032, 0.14, 4, 8);
   shoeGeo.rotateX(Math.PI / 2);
@@ -415,11 +460,10 @@ export function createBike(): BikeRig {
   const handGeo = new THREE.CapsuleGeometry(0.03, 0.055, 4, 8);
   handGeo.rotateZ(Math.PI / 2);
   const hands = pairMesh(handGeo, glove);
-  rider.add(thighs.mesh, shins.mesh, knees.mesh, cuffs.mesh, shoes.mesh, uppers.mesh, lowers.mesh, hands.mesh);
+  rider.add(thighs.mesh, shins.mesh, knees.mesh, cuffs.mesh, shoes.mesh, uppers.mesh, lowers.mesh, elbows.mesh, hands.mesh);
 
-  const wingL = createWing(wingMat, wingAccent, -1);
-  const wingR = createWing(wingMat, wingAccent, 1);
-  lean.add(wingL, wingR);
+  const glider = createGlider(wingMat, wingFrame, wingPanel);
+  lean.add(glider);
 
   const particleCount = 80;
   const particleGeo = new THREE.BufferGeometry();
@@ -438,7 +482,7 @@ export function createBike(): BikeRig {
     }),
   );
   lean.add(particles);
-  mergeMeshesByMaterial(lean, [rear, front, crank, rider, wingL, wingR, particles]);
+  mergeMeshesByMaterial(lean, [rear, front, crank, rider, glider, particles]);
 
   const hipL = new THREE.Vector3();
   const hipR = new THREE.Vector3();
@@ -446,14 +490,16 @@ export function createBike(): BikeRig {
   const pedalPosR = new THREE.Vector3();
   const shoulderL = new THREE.Vector3();
   const shoulderR = new THREE.Vector3();
-  const gripPosL = new THREE.Vector3(-0.31, 1.0, -0.56);
-  const gripPosR = new THREE.Vector3(0.31, 1.0, -0.56);
+  const gripPosL = new THREE.Vector3(RIDER_GRIP_L.x, RIDER_GRIP_L.y, RIDER_GRIP_L.z);
+  const gripPosR = new THREE.Vector3(RIDER_GRIP_R.x, RIDER_GRIP_R.y, RIDER_GRIP_R.z);
   const leftKnee = new THREE.Vector3();
   const leftAnkle = new THREE.Vector3();
   const leftElbow = new THREE.Vector3();
+  const leftHand = new THREE.Vector3();
   const rightKnee = new THREE.Vector3();
   const rightAnkle = new THREE.Vector3();
   const rightElbow = new THREE.Vector3();
+  const rightHand = new THREE.Vector3();
   const poleL = new THREE.Vector3();
   const poleR = new THREE.Vector3();
 
@@ -527,32 +573,40 @@ export function createBike(): BikeRig {
       writePair(cuffs.mesh, cuffs.left, cuffs.right);
       writePair(shoes.mesh, shoes.left, shoes.right);
 
-      shoulderL.set(-0.175, hipY + 0.33, hipZ - 0.22);
-      shoulderR.set(0.175, hipY + 0.33, hipZ - 0.22);
-      poleL.set(-0.34, hipY + 0.08, hipZ - 0.08);
+      const leftShoulder = torsoPoint(RIDER_SHOULDER_LOCAL_L, sway, hipY, hipZ, torsoPitch);
+      const rightShoulder = torsoPoint(RIDER_SHOULDER_LOCAL_R, sway, hipY, hipZ, torsoPitch);
+      shoulderL.set(leftShoulder.x, leftShoulder.y, leftShoulder.z);
+      shoulderR.set(rightShoulder.x, rightShoulder.y, rightShoulder.z);
+      poleL.set(shoulderL.x - 0.04, shoulderL.y - 0.38, shoulderL.z + 0.12);
       const leftArm = solveTwoBone(shoulderL, gripPosL, upperArmLen, lowerArmLen, poleL);
       leftElbow.copy(leftArm.knee);
-      poleR.set(0.34, hipY + 0.08, hipZ - 0.08);
+      leftHand.copy(leftArm.ankle);
+      poleR.set(shoulderR.x + 0.04, shoulderR.y - 0.38, shoulderR.z + 0.12);
       const rightArm = solveTwoBone(shoulderR, gripPosR, upperArmLen, lowerArmLen, poleR);
       rightElbow.copy(rightArm.knee);
+      rightHand.copy(rightArm.ankle);
       placeLimb(uppers.left, shoulderL, leftElbow);
-      placeLimb(lowers.left, leftElbow, gripPosL);
+      placeLimb(lowers.left, leftElbow, leftHand);
       placeLimb(uppers.right, shoulderR, rightElbow);
-      placeLimb(lowers.right, rightElbow, gripPosR);
-      hands.left.position.copy(gripPosL);
+      placeLimb(lowers.right, rightElbow, rightHand);
+      elbows.left.position.copy(leftElbow);
+      elbows.left.updateMatrix();
+      elbows.right.position.copy(rightElbow);
+      elbows.right.updateMatrix();
+      hands.left.position.copy(leftHand);
       hands.left.updateMatrix();
-      hands.right.position.copy(gripPosR);
+      hands.right.position.copy(rightHand);
       hands.right.updateMatrix();
+      root.userData.handGripGap = Math.max(leftHand.distanceTo(gripPosL), rightHand.distanceTo(gripPosR));
       writePair(uppers.mesh, uppers.left, uppers.right);
       writePair(lowers.mesh, lowers.left, lowers.right);
+      writePair(elbows.mesh, elbows.left, elbows.right);
       writePair(hands.mesh, hands.left, hands.right);
 
       const fly = state.flyBlend;
       const wingScale = Math.max(0.05, fly);
-      wingL.scale.setScalar(wingScale);
-      wingR.scale.setScalar(wingScale);
-      wingL.visible = fly > 0.05;
-      wingR.visible = fly > 0.05;
+      glider.scale.setScalar(wingScale);
+      glider.visible = fly > 0.05;
       const mat = particles.material as THREE.PointsMaterial;
       mat.opacity = fly * 0.16 + (state.turbo ? 0.12 : 0);
       const attr = particleGeo.getAttribute("position") as THREE.BufferAttribute;

@@ -6,6 +6,7 @@ import { mergeMeshesByMaterial } from "./merge";
 import { CHURCH_STREET, ROUNDABOUT_ISLAND, ROUNDABOUT_OUTER_R } from "./landmarks";
 import { blockedSpot, collectRoadSamples, onCarriageway, roadsidePoint } from "./roadside";
 import { ASPHALT_MAIN_LIFT } from "./roads";
+import { ZEBRA_BAR_LENGTH_M, ZEBRA_BAR_WIDTH_M, zebraBars } from "./zebra";
 
 interface Lod2Building {
   center: [number, number];
@@ -330,7 +331,6 @@ export function createVillageLife(
     }, { item: samples[0]!, dist: Number.POSITIVE_INFINITY }).item;
   const zebraYaw = zebraRoad.yaw;
   const zebraRight = { x: Math.cos(zebraYaw), z: -Math.sin(zebraYaw) };
-  const zebraForward = { x: -Math.sin(zebraYaw), z: -Math.cos(zebraYaw) };
   const zebraMat = new THREE.MeshStandardMaterial({
     color: 0xf7f4ec,
     roughness: 0.62,
@@ -338,23 +338,22 @@ export function createVillageLife(
     polygonOffsetFactor: -8,
     polygonOffsetUnits: -8,
   });
-  const zebraMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(zebraRoad.half * 1.72, 0.42), zebraMat, 8);
+  const bars = zebraBars(zebraRoad.x, zebraRoad.z, zebraYaw, zebraRoad.half);
+  const zebraMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(ZEBRA_BAR_WIDTH_M, ZEBRA_BAR_LENGTH_M), zebraMat, bars.length);
   zebraMesh.name = "zebra";
   zebraMesh.userData.keepBatch = true;
   zebraMesh.renderOrder = 2;
-  for (let i = 0; i < 8; i++) {
-    const along = (i - 3.5) * 0.62;
-    const zx = zebraRoad.x + zebraForward.x * along;
-    const zz = zebraRoad.z + zebraForward.z * along;
-    dummy.position.set(zx, sample(zx, zz) + ASPHALT_MAIN_LIFT + 0.014, zz);
+  bars.forEach((bar, i) => {
+    dummy.position.set(bar.x, sample(bar.x, bar.z) + ASPHALT_MAIN_LIFT + 0.014, bar.z);
     dummy.quaternion.identity();
-    dummy.rotateY(zebraYaw);
+    dummy.rotateY(bar.yaw);
     dummy.rotateX(-Math.PI / 2);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
     zebraMesh.setMatrixAt(i, dummy.matrix);
-  }
+  });
   finish(zebraMesh, root);
+  root.userData.zebra = { x: zebraRoad.x, z: zebraRoad.z, yaw: zebraYaw };
   const zebraSign = canvasSign((ctx) => {
     ctx.fillStyle = "#1d4f91";
     ctx.fillRect(0, 0, 256, 256);

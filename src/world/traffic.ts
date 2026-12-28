@@ -12,6 +12,7 @@ export interface TrafficRig {
   group: THREE.Group;
   update: (time: number, dt: number, playerX: number, playerZ: number) => void;
   bumpPlayer: (ride: RideState) => RideState;
+  nearestPedestrian: (x: number, z: number) => { x: number; y: number; z: number } | null;
   counts: { cars: number; parked: number; cyclists: number; pedestrians: number };
 }
 
@@ -334,6 +335,7 @@ export function createTraffic(
   const walkPaths = stitched.slice(0, 10);
   const crowd = createCrowd(pedCount);
   group.add(crowd.group);
+  const pedestrianPose: { x: number; y: number; z: number }[] = [];
   const pedestrians = Array.from({ length: pedCount }, (_, i) => ({
     path: walkPaths[i % Math.max(1, walkPaths.length)] ?? ring,
     dist: i * 4.2,
@@ -491,6 +493,7 @@ export function createTraffic(
       const bob = ped.stand ? 0 : Math.abs(Math.sin(time * 6.4 + i)) * 0.035;
       const visible = Math.hypot(x - playerX, z - playerZ) < 180;
       crowd.place(i, x, y, z, base.yaw, gait, bob, visible);
+      pedestrianPose[i] = { x, y, z };
     });
     crowd.finish();
   };
@@ -519,6 +522,19 @@ export function createTraffic(
     group,
     update,
     bumpPlayer,
+    nearestPedestrian(x, z) {
+      let best: { x: number; y: number; z: number } | null = null;
+      let bestDist = Number.POSITIVE_INFINITY;
+      for (const pose of pedestrianPose) {
+        if (!pose) continue;
+        const dist = Math.hypot(pose.x - x, pose.z - z);
+        if (dist < bestDist) {
+          best = pose;
+          bestDist = dist;
+        }
+      }
+      return best;
+    },
     counts: { cars: carCount, parked: parkedCount, cyclists: cyclistCount, pedestrians: pedCount },
   };
 }

@@ -171,6 +171,7 @@ async function boot(): Promise<void> {
   const applyQaMode = (mode: string) => {
     cameraRig.close = mode === "nah" || mode === "raeder";
     cameraRig.wheels = mode === "raeder";
+    cameraRig.inspect = null;
     if (mode === "kirche" || mode === "antonius") {
       ride.x = -80;
       ride.z = -0.4;
@@ -196,6 +197,48 @@ async function boot(): Promise<void> {
       ride.mode = "ground";
       ride.flyBlend = 0;
       ride.height = world.sample(ride.x, ride.z) + 1.05;
+    } else if (mode === "zebra") {
+      const zebra = world.scene.getObjectByName("village")?.userData.zebra as { x: number; z: number; yaw: number } | undefined;
+      const zx = zebra?.x ?? 8.2;
+      const zz = zebra?.z ?? 16.4;
+      const yaw = zebra?.yaw ?? 0.3;
+      const ground = world.sample(zx, zz);
+      const forwardX = -Math.sin(yaw);
+      const forwardZ = -Math.cos(yaw);
+      ride.x = 5;
+      ride.z = 24;
+      ride.headingDeg = 18;
+      ride.mode = "ground";
+      ride.flyBlend = 0;
+      ride.height = world.sample(ride.x, ride.z) + 1.05;
+      cameraRig.inspect = {
+        x: zx - forwardX * 6.2 + Math.cos(yaw) * 2.4,
+        y: ground + 5.2,
+        z: zz - forwardZ * 6.2 - Math.sin(yaw) * 2.4,
+        lookX: zx,
+        lookY: ground + 0.15,
+        lookZ: zz,
+      };
+    } else if (mode === "passanten") {
+      ride.x = 5;
+      ride.z = 24;
+      ride.headingDeg = 18;
+      ride.mode = "ground";
+      ride.flyBlend = 0;
+      ride.height = world.sample(ride.x, ride.z) + 1.05;
+      world.traffic.update(0, 0.016, ride.x, ride.z);
+      const ped = world.traffic.nearestPedestrian(ride.x, ride.z);
+      const px = ped?.x ?? 2.2;
+      const pz = ped?.z ?? 18.5;
+      const py = ped?.y ?? world.sample(px, pz);
+      cameraRig.inspect = {
+        x: px + 1.45,
+        y: py + 1.02,
+        z: pz + 2.05,
+        lookX: px,
+        lookY: py + 0.46,
+        lookZ: pz,
+      };
     } else {
       cameraRig.lookLift = 0;
       ride = createRideState(world.sample(5, 24));
@@ -230,6 +273,9 @@ async function boot(): Promise<void> {
       capturePng() {
         paintQa();
         return world.renderer.domElement.toDataURL("image/png");
+      },
+      handGripGap() {
+        return Number(bike.root.userData.handGripGap ?? 1);
       },
       measureRide(frames = 90) {
         const samples: number[] = [];
