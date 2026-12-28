@@ -86,6 +86,12 @@ test("zeigt Touch-Steuerung auf dem Handy", async ({ page }, testInfo) => {
   await expect(page.getByTestId("checkpoint-reset")).toBeVisible();
 });
 
+const ARTIFACTS = "/opt/cursor/artifacts";
+
+function ensureArtifacts(): void {
+  mkdirSync(ARTIFACTS, { recursive: true });
+}
+
 async function waitForQa(page: import("@playwright/test").Page): Promise<void> {
   await page.goto("/?qa=1");
   await waitUntilReady(page);
@@ -113,37 +119,34 @@ async function qaShot(page: import("@playwright/test").Page, mode: string, path:
 
 test("nimmt Desktop-Screenshots an Esel, Kirche und im Flug auf", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "nur Desktop");
-  mkdirSync("/opt/cursor/artifacts", { recursive: true });
-  mkdirSync("/cursor/stores/bc-a594c648-665c-54de-9410-4dc92802a327/artifacts", { recursive: true });
+  ensureArtifacts();
   const errors = attachErrorGuards(page);
   await waitForQa(page);
   await expect(page.getByTestId("menu-toggle")).toBeVisible();
   await expect(page.getByTestId("menu-panel")).toBeHidden();
-  await qaShot(page, "esel", "/cursor/stores/bc-a594c648-665c-54de-9410-4dc92802a327/artifacts/v8-desktop-esel.png");
-  await qaShot(page, "nah", "/cursor/stores/bc-a594c648-665c-54de-9410-4dc92802a327/artifacts/v8-desktop-nah-figuren.png");
-  await qaShot(page, "kirche", "/cursor/stores/bc-a594c648-665c-54de-9410-4dc92802a327/artifacts/v8-desktop-kirche.png");
-  await qaShot(page, "flug", "/cursor/stores/bc-a594c648-665c-54de-9410-4dc92802a327/artifacts/v8-desktop-flug.png");
+  await qaShot(page, "esel", `${ARTIFACTS}/v8-desktop-esel.png`);
+  await qaShot(page, "nah", `${ARTIFACTS}/v8-desktop-nah-figuren.png`);
+  await qaShot(page, "kirche", `${ARTIFACTS}/v8-desktop-kirche.png`);
+  await qaShot(page, "flug", `${ARTIFACTS}/v8-desktop-flug.png`);
   await expect(page.getByTestId("mode")).toHaveText("Flug");
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
 test("nimmt Handy-Screenshot auf der Kölner Straße auf", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile", "nur Mobile");
-  mkdirSync("/opt/cursor/artifacts", { recursive: true });
-  mkdirSync("/cursor/stores/bc-a594c648-665c-54de-9410-4dc92802a327/artifacts", { recursive: true });
+  ensureArtifacts();
   const errors = attachErrorGuards(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await waitForQa(page);
   await expect(page.getByTestId("menu-panel")).toBeHidden();
   await expect(page.getByTestId("btn-hop")).toBeVisible();
-  await qaShot(page, "esel", "/cursor/stores/bc-a594c648-665c-54de-9410-4dc92802a327/artifacts/v8-handy.png");
+  await qaShot(page, "esel", `${ARTIFACTS}/v8-handy.png`);
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
 test("zeigt den GTA-Startscreen auf dem Desktop", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "nur Desktop");
-  mkdirSync("/opt/cursor/artifacts", { recursive: true });
-  mkdirSync("/cursor/stores/bc-a594c648-665c-54de-9410-4dc92802a327/artifacts", { recursive: true });
+  ensureArtifacts();
   const errors = attachErrorGuards(page);
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto("/");
@@ -152,14 +155,14 @@ test("zeigt den GTA-Startscreen auf dem Desktop", async ({ page }, testInfo) => 
   await expect(page.getByTestId("start-go")).toBeEnabled();
   const client = await page.context().newCDPSession(page);
   const shot = await client.send("Page.captureScreenshot", { format: "png", fromSurface: true });
-  writeFileSync("/cursor/stores/bc-a594c648-665c-54de-9410-4dc92802a327/artifacts/v8-startscreen.png", Buffer.from(shot.data, "base64"));
+  writeFileSync(`${ARTIFACTS}/v8-startscreen.png`, Buffer.from(shot.data, "base64"));
   await client.detach();
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
 test("zeigt den GTA-Startscreen auf dem Handy", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile", "nur Mobile");
-  mkdirSync("/opt/cursor/artifacts", { recursive: true });
+  ensureArtifacts();
   const errors = attachErrorGuards(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
@@ -183,7 +186,7 @@ test("zeigt den GTA-Startscreen auf dem Handy", async ({ page }, testInfo) => {
   expect(scroll.height).toBeLessThanOrEqual(scroll.innerHeight);
   const client = await page.context().newCDPSession(page);
   const shot = await client.send("Page.captureScreenshot", { format: "png", fromSurface: true });
-  writeFileSync("/opt/cursor/artifacts/v7-startscreen-handy.png", Buffer.from(shot.data, "base64"));
+  writeFileSync(`${ARTIFACTS}/v8-startscreen-handy.png`, Buffer.from(shot.data, "base64"));
   await client.detach();
   expect(errors, errors.join("\n")).toEqual([]);
 });
