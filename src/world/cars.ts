@@ -15,10 +15,10 @@ export interface CarSpec {
 }
 
 const SPECS: CarSpec[] = [
-  { length: 4.12, width: 1.74, height: 1.42, wheelRadius: 0.31, wheelWidth: 0.22, axle: 1.22, halfTrack: 0.74 },
-  { length: 4.68, width: 1.82, height: 1.48, wheelRadius: 0.32, wheelWidth: 0.22, axle: 1.38, halfTrack: 0.78 },
-  { length: 4.78, width: 1.9, height: 1.68, wheelRadius: 0.35, wheelWidth: 0.24, axle: 1.42, halfTrack: 0.82 },
-  { length: 5.22, width: 1.96, height: 1.96, wheelRadius: 0.34, wheelWidth: 0.24, axle: 1.58, halfTrack: 0.84 },
+  { length: 4.12, width: 1.74, height: 1.42, wheelRadius: 0.31, wheelWidth: 0.22, axle: 1.22, halfTrack: 0.82 },
+  { length: 4.68, width: 1.82, height: 1.48, wheelRadius: 0.32, wheelWidth: 0.22, axle: 1.38, halfTrack: 0.86 },
+  { length: 4.78, width: 1.9, height: 1.68, wheelRadius: 0.35, wheelWidth: 0.24, axle: 1.42, halfTrack: 0.9 },
+  { length: 5.22, width: 1.96, height: 1.96, wheelRadius: 0.34, wheelWidth: 0.24, axle: 1.58, halfTrack: 0.92 },
 ];
 
 export function carSpec(kind: number): CarSpec {
@@ -36,10 +36,10 @@ function profile(kind: number): THREE.Shape {
     s.lineTo(1.85, 1.18);
     s.lineTo(2.42, 0.92);
     s.lineTo(2.55, 0.42);
-    s.lineTo(2.48, 0.28);
-    s.lineTo(-2.42, 0.28);
+    s.lineTo(2.48, 0.36);
+    s.lineTo(-2.42, 0.36);
   } else if (kind === 2) {
-    s.moveTo(-2.28, 0.36);
+    s.moveTo(-2.28, 0.42);
     s.lineTo(-2.32, 0.78);
     s.lineTo(-1.85, 1.18);
     s.lineTo(-1.15, 1.58);
@@ -47,11 +47,11 @@ function profile(kind: number): THREE.Shape {
     s.lineTo(1.15, 1.18);
     s.lineTo(1.85, 0.82);
     s.lineTo(2.28, 0.62);
-    s.lineTo(2.34, 0.34);
-    s.lineTo(2.22, 0.26);
-    s.lineTo(-2.18, 0.26);
+    s.lineTo(2.34, 0.4);
+    s.lineTo(2.22, 0.34);
+    s.lineTo(-2.18, 0.34);
   } else if (kind === 1) {
-    s.moveTo(-2.28, 0.32);
+    s.moveTo(-2.28, 0.4);
     s.lineTo(-2.32, 0.7);
     s.lineTo(-2.05, 0.78);
     s.lineTo(-1.55, 1.28);
@@ -59,11 +59,11 @@ function profile(kind: number): THREE.Shape {
     s.lineTo(0.95, 0.92);
     s.lineTo(1.85, 0.68);
     s.lineTo(2.28, 0.5);
-    s.lineTo(2.32, 0.3);
-    s.lineTo(2.18, 0.24);
-    s.lineTo(-2.16, 0.24);
+    s.lineTo(2.32, 0.38);
+    s.lineTo(2.18, 0.32);
+    s.lineTo(-2.16, 0.32);
   } else {
-    s.moveTo(-1.98, 0.3);
+    s.moveTo(-1.98, 0.38);
     s.lineTo(-2.02, 0.62);
     s.lineTo(-1.55, 0.78);
     s.lineTo(-0.85, 1.28);
@@ -71,9 +71,9 @@ function profile(kind: number): THREE.Shape {
     s.lineTo(0.85, 0.88);
     s.lineTo(1.62, 0.64);
     s.lineTo(1.98, 0.48);
-    s.lineTo(2.04, 0.28);
-    s.lineTo(1.92, 0.22);
-    s.lineTo(-1.88, 0.22);
+    s.lineTo(2.04, 0.36);
+    s.lineTo(1.92, 0.3);
+    s.lineTo(-1.88, 0.3);
   }
   s.closePath();
   return s;
@@ -144,9 +144,9 @@ function extras(kind: number): THREE.BufferGeometry {
   const spec = carSpec(kind);
   const parts: THREE.BufferGeometry[] = [];
   const bumperF = new THREE.BoxGeometry(spec.width * 0.98, 0.16, 0.16);
-  bumperF.translate(0, 0.3, spec.length * 0.48);
+  bumperF.translate(0, 0.36, spec.length * 0.48);
   const bumperR = new THREE.BoxGeometry(spec.width * 0.98, 0.16, 0.16);
-  bumperR.translate(0, 0.3, -spec.length * 0.48);
+  bumperR.translate(0, 0.36, -spec.length * 0.48);
   const grill = new THREE.BoxGeometry(spec.width * 0.55, 0.16, 0.06);
   grill.translate(0, 0.5, spec.length * 0.5);
   const mirrorL = new THREE.BoxGeometry(0.16, 0.08, 0.1);

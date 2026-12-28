@@ -387,31 +387,37 @@ export function createTraffic(
       const spec = carSpec(car.kind);
       const right = rightOf(car.yaw);
       const forward = { x: -Math.sin(car.yaw), z: -Math.cos(car.yaw) };
-      const ahead = sample(car.x + forward.x * spec.axle, car.z + forward.z * spec.axle);
-      const behind = sample(car.x - forward.x * spec.axle, car.z - forward.z * spec.axle);
-      const leftY = sample(car.x - right.x * spec.halfTrack, car.z - right.z * spec.halfTrack);
-      const rightY = sample(car.x + right.x * spec.halfTrack, car.z + right.z * spec.halfTrack);
-      car.pitch = -Math.atan2(ahead - behind, spec.axle * 2);
+      const halfW = spec.halfTrack;
+      const axle = spec.axle;
+      const contact = [0, 0, 0, 0];
+      for (let w = 0; w < 4; w++) {
+        const side = w < 2 ? -halfW : halfW;
+        const along = w % 2 === 0 ? axle : -axle;
+        contact[w] = sample(car.x + right.x * side + forward.x * along, car.z + right.z * side + forward.z * along) + WHEEL_CLEARANCE_M;
+      }
+      const frontY = (contact[0]! + contact[2]!) * 0.5;
+      const rearY = (contact[1]! + contact[3]!) * 0.5;
+      const leftY = (contact[0]! + contact[1]!) * 0.5;
+      const rightY = (contact[2]! + contact[3]!) * 0.5;
+      car.pitch = -Math.atan2(frontY - rearY, spec.axle * 2);
       car.roll = Math.atan2(rightY - leftY, spec.halfTrack * 2);
       const far = Math.hypot(car.x - playerX, car.z - playerZ) > 230;
       const mesh = carMeshes[car.kind]!;
       const slot = kindCounts[car.kind]!;
       kindCounts[car.kind] = slot + 1;
-      const y = sample(car.x, car.z) + WHEEL_CLEARANCE_M;
+      const y = (contact[0]! + contact[1]! + contact[2]! + contact[3]!) * 0.25;
       const scale = far ? 0.001 : 1;
       const size = carSize(car.kind);
       setMatrix(mesh, slot, car.x, y, car.z, car.yaw, car.pitch, scale, car.roll);
       mesh.setColorAt(slot, car.color);
       setMatrix(glassMeshes[car.kind]!, slot, car.x, y, car.z, car.yaw, car.pitch, scale, car.roll);
       setMatrix(extraMeshes[car.kind]!, slot, car.x, y, car.z, car.yaw, car.pitch, scale, car.roll);
-      const halfW = spec.halfTrack;
-      const axle = spec.axle;
       for (let w = 0; w < 4; w++) {
         const side = w < 2 ? -halfW : halfW;
         const along = w % 2 === 0 ? axle : -axle;
         dummy.position.set(
           car.x + right.x * side + forward.x * along,
-          y + spec.wheelRadius,
+          contact[w]! + spec.wheelRadius,
           car.z + right.z * side + forward.z * along,
         );
         dummy.rotation.set(car.pitch + car.spin, car.yaw, car.roll);

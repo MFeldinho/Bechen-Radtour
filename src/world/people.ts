@@ -24,6 +24,13 @@ export const PED_LOOKS: PedLook[] = [
 const dummy = new THREE.Object3D();
 const parent = new THREE.Object3D();
 const limb = new THREE.Object3D();
+const boneDir = new THREE.Vector3();
+const boneUp = new THREE.Vector3(0, 1, 0);
+
+const THIGH_LEN = 0.35;
+const SHIN_LEN = 0.332;
+const ARM_LEN = 0.312;
+const FORE_LEN = 0.28;
 
 function latheBody(): THREE.BufferGeometry {
   const profile = [
@@ -158,6 +165,27 @@ export function createCrowd(count: number): CrowdRig {
     mesh.setMatrixAt(index, dummy.matrix);
   };
 
+  const setBone = (
+    mesh: THREE.InstancedMesh,
+    index: number,
+    ax: number,
+    ay: number,
+    az: number,
+    bx: number,
+    by: number,
+    bz: number,
+    baseLen: number,
+  ) => {
+    boneDir.set(bx - ax, by - ay, bz - az);
+    const len = boneDir.length() || 0.001;
+    limb.position.set((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5);
+    limb.quaternion.setFromUnitVectors(boneUp, boneDir.multiplyScalar(1 / len));
+    limb.scale.set(1, len / baseLen, 1);
+    limb.updateMatrix();
+    dummy.matrix.multiplyMatrices(parent.matrix, limb.matrix);
+    mesh.setMatrixAt(index, dummy.matrix);
+  };
+
   return {
     group,
     place(index, x, y, z, yaw, gait, bob, visible) {
@@ -183,18 +211,36 @@ export function createCrowd(count: number): CrowdRig {
       hairs.setMatrixAt(index, dummy.matrix);
 
       const swing = gait;
-      setLimb(thighs, index * 2, -0.08, 0.84, 0, swing, 1);
-      setLimb(thighs, index * 2 + 1, 0.08, 0.84, 0, -swing, 1);
-      setLimb(shins, index * 2, -0.08, 0.5, 0.02 + Math.max(0, swing) * 0.04, Math.max(0.08, -swing) * 0.85, 1);
-      setLimb(shins, index * 2 + 1, 0.08, 0.5, 0.02 + Math.max(0, -swing) * 0.04, Math.max(0.08, swing) * 0.85, 1);
-      setLimb(arms, index * 2, -0.22, 1.28, 0, -swing * 0.85, 1);
-      setLimb(arms, index * 2 + 1, 0.22, 1.28, 0, swing * 0.85, 1);
-      setLimb(fores, index * 2, -0.22, 1.02, 0.02, -0.28 - Math.max(0, swing) * 0.25, 1);
-      setLimb(fores, index * 2 + 1, 0.22, 1.02, 0.02, -0.28 - Math.max(0, -swing) * 0.25, 1);
-      setLimb(shoes, index * 2, -0.08, 0.08, 0.05, 1.35, 1);
-      setLimb(shoes, index * 2 + 1, 0.08, 0.08, 0.05, 1.35, 1);
-      setLimb(hands, index * 2, -0.22, 0.86, 0.06, 0, 1);
-      setLimb(hands, index * 2 + 1, 0.22, 0.86, 0.06, 0, 1);
+      const placeLeg = (slot: number, side: number, phase: number) => {
+        const hipX = side * 0.08;
+        const hipY = 0.9;
+        const kneeY = 0.48;
+        const ankleY = 0.11;
+        const kneeZ = Math.sin(phase) * 0.16;
+        const ankleZ = Math.sin(phase) * 0.1;
+        const lift = Math.max(0, Math.sin(phase)) * 0.035;
+        setBone(thighs, slot, hipX, hipY, 0, hipX, kneeY + lift * 0.4, kneeZ, THIGH_LEN);
+        setBone(shins, slot, hipX, kneeY + lift * 0.4, kneeZ, hipX, ankleY + lift, ankleZ, SHIN_LEN);
+        setLimb(shoes, slot, hipX, 0.048 + lift, ankleZ + 0.055, Math.PI / 2, 1);
+      };
+      placeLeg(index * 2, -1, swing);
+      placeLeg(index * 2 + 1, 1, -swing);
+
+      const placeArm = (slot: number, side: number, phase: number) => {
+        const shoulderX = side * 0.2;
+        const shoulderY = 1.4;
+        const elbowX = side * 0.22;
+        const elbowY = 1.12;
+        const elbowZ = Math.sin(phase) * 0.08;
+        const wristX = side * 0.21;
+        const wristY = 0.9;
+        const wristZ = 0.04 + Math.sin(phase) * 0.1;
+        setBone(arms, slot, shoulderX, shoulderY, -0.02, elbowX, elbowY, elbowZ, ARM_LEN);
+        setBone(fores, slot, elbowX, elbowY, elbowZ, wristX, wristY, wristZ, FORE_LEN);
+        setLimb(hands, slot, wristX, wristY - 0.02, wristZ, 0, 1);
+      };
+      placeArm(index * 2, -1, -swing);
+      placeArm(index * 2 + 1, 1, swing);
     },
     finish() {
       for (const mesh of [torsos, hips, heads, thighs, shins, arms, fores, hairs, shoes, hands]) {

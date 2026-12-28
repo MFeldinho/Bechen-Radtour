@@ -15,10 +15,6 @@ export interface BikeRig {
   update: (state: RideState, time: number, sample?: (x: number, z: number) => number) => void;
 }
 
-const scratchA = new THREE.Vector3();
-const scratchB = new THREE.Vector3();
-const scratchC = new THREE.Vector3();
-const scratchD = new THREE.Vector3();
 const scratchE = new THREE.Vector3();
 const upAxis = new THREE.Vector3(0, 1, 0);
 
@@ -127,6 +123,10 @@ function makeAirflowTexture(): THREE.CanvasTexture {
 
 const ikKnee = new THREE.Vector3();
 const ikAnkle = new THREE.Vector3();
+const ikDir = new THREE.Vector3();
+const ikPole = new THREE.Vector3();
+const ikAxis = new THREE.Vector3();
+const ikBend = new THREE.Vector3();
 
 function solveTwoBone(
   hip: THREE.Vector3,
@@ -135,21 +135,21 @@ function solveTwoBone(
   lenB: number,
   pole: THREE.Vector3,
 ): { knee: THREE.Vector3; ankle: THREE.Vector3 } {
-  scratchA.subVectors(target, hip);
-  let dist = scratchA.length();
+  ikDir.subVectors(target, hip);
+  let dist = ikDir.length();
   const maxd = lenA + lenB - 0.001;
   const mind = Math.abs(lenA - lenB) + 0.001;
   dist = THREE.MathUtils.clamp(dist, mind, maxd);
-  scratchA.normalize();
-  ikAnkle.copy(hip).addScaledVector(scratchA, dist);
+  ikDir.normalize();
+  ikAnkle.copy(hip).addScaledVector(ikDir, dist);
   const cosA = THREE.MathUtils.clamp((lenA * lenA + dist * dist - lenB * lenB) / (2 * lenA * dist), -1, 1);
   const proj = lenA * cosA;
   const height = Math.sqrt(Math.max(0, lenA * lenA - proj * proj));
-  scratchB.subVectors(pole, hip);
-  scratchC.crossVectors(scratchA, scratchB).normalize();
-  if (scratchC.lengthSq() < 1e-6) scratchC.set(1, 0, 0);
-  scratchD.crossVectors(scratchC, scratchA).normalize();
-  ikKnee.copy(hip).addScaledVector(scratchA, proj).addScaledVector(scratchD, height);
+  ikPole.subVectors(pole, hip);
+  ikAxis.crossVectors(ikDir, ikPole).normalize();
+  if (ikAxis.lengthSq() < 1e-6) ikAxis.set(1, 0, 0);
+  ikBend.crossVectors(ikAxis, ikDir).normalize();
+  ikKnee.copy(hip).addScaledVector(ikDir, proj).addScaledVector(ikBend, height);
   return { knee: ikKnee, ankle: ikAnkle };
 }
 
@@ -448,6 +448,14 @@ export function createBike(): BikeRig {
   const shoulderR = new THREE.Vector3();
   const gripPosL = new THREE.Vector3(-0.31, 1.0, -0.56);
   const gripPosR = new THREE.Vector3(0.31, 1.0, -0.56);
+  const leftKnee = new THREE.Vector3();
+  const leftAnkle = new THREE.Vector3();
+  const leftElbow = new THREE.Vector3();
+  const rightKnee = new THREE.Vector3();
+  const rightAnkle = new THREE.Vector3();
+  const rightElbow = new THREE.Vector3();
+  const poleL = new THREE.Vector3();
+  const poleR = new THREE.Vector3();
 
   return {
     root,
@@ -489,33 +497,29 @@ export function createBike(): BikeRig {
       lean.worldToLocal(pedalPosR);
       hipL.set(-0.09 + sway, hipY - 0.02, hipZ);
       hipR.set(0.09 + sway, hipY - 0.02, hipZ);
-      scratchB.set(-0.12, hipY - 0.2, hipZ - 0.25);
-      const leftLeg = solveTwoBone(hipL, pedalPosL, thighLen, shinLen, scratchB);
-      const leftKneeX = leftLeg.knee.x;
-      const leftKneeY = leftLeg.knee.y;
-      const leftKneeZ = leftLeg.knee.z;
-      const leftAnkleX = leftLeg.ankle.x;
-      const leftAnkleY = leftLeg.ankle.y;
-      const leftAnkleZ = leftLeg.ankle.z;
-      scratchB.set(0.12, hipY - 0.2, hipZ - 0.25);
-      const rightLeg = solveTwoBone(hipR, pedalPosR, thighLen, shinLen, scratchB);
-      scratchC.set(leftKneeX, leftKneeY, leftKneeZ);
-      scratchD.set(leftAnkleX, leftAnkleY, leftAnkleZ);
-      placeLimb(thighs.left, hipL, scratchC);
-      placeLimb(shins.left, scratchC, scratchD);
-      knees.left.position.copy(scratchC);
+      poleL.set(-0.12, hipY - 0.2, hipZ - 0.25);
+      const leftLeg = solveTwoBone(hipL, pedalPosL, thighLen, shinLen, poleL);
+      leftKnee.copy(leftLeg.knee);
+      leftAnkle.copy(leftLeg.ankle);
+      poleR.set(0.12, hipY - 0.2, hipZ - 0.25);
+      const rightLeg = solveTwoBone(hipR, pedalPosR, thighLen, shinLen, poleR);
+      rightKnee.copy(rightLeg.knee);
+      rightAnkle.copy(rightLeg.ankle);
+      placeLimb(thighs.left, hipL, leftKnee);
+      placeLimb(shins.left, leftKnee, leftAnkle);
+      knees.left.position.copy(leftKnee);
       knees.left.updateMatrix();
-      cuffs.left.position.copy(scratchC).lerp(scratchD, 0.28);
+      cuffs.left.position.copy(leftKnee).lerp(leftAnkle, 0.28);
       cuffs.left.updateMatrix();
-      placeLimb(thighs.right, hipR, rightLeg.knee);
-      placeLimb(shins.right, rightLeg.knee, rightLeg.ankle);
-      knees.right.position.copy(rightLeg.knee);
+      placeLimb(thighs.right, hipR, rightKnee);
+      placeLimb(shins.right, rightKnee, rightAnkle);
+      knees.right.position.copy(rightKnee);
       knees.right.updateMatrix();
-      cuffs.right.position.copy(rightLeg.knee).lerp(rightLeg.ankle, 0.28);
+      cuffs.right.position.copy(rightKnee).lerp(rightAnkle, 0.28);
       cuffs.right.updateMatrix();
-      shoes.left.position.copy(scratchD);
+      shoes.left.position.copy(leftAnkle);
       shoes.left.updateMatrix();
-      shoes.right.position.copy(rightLeg.ankle);
+      shoes.right.position.copy(rightAnkle);
       shoes.right.updateMatrix();
       writePair(thighs.mesh, thighs.left, thighs.right);
       writePair(shins.mesh, shins.left, shins.right);
@@ -525,15 +529,16 @@ export function createBike(): BikeRig {
 
       shoulderL.set(-0.175, hipY + 0.33, hipZ - 0.22);
       shoulderR.set(0.175, hipY + 0.33, hipZ - 0.22);
-      scratchB.set(-0.3, hipY + 0.1, hipZ - 0.2);
-      const leftArm = solveTwoBone(shoulderL, gripPosL, upperArmLen, lowerArmLen, scratchB);
-      scratchC.copy(leftArm.knee);
-      scratchB.set(0.3, hipY + 0.1, hipZ - 0.2);
-      const rightArm = solveTwoBone(shoulderR, gripPosR, upperArmLen, lowerArmLen, scratchB);
-      placeLimb(uppers.left, shoulderL, scratchC);
-      placeLimb(lowers.left, scratchC, gripPosL);
-      placeLimb(uppers.right, shoulderR, rightArm.knee);
-      placeLimb(lowers.right, rightArm.knee, gripPosR);
+      poleL.set(-0.34, hipY + 0.08, hipZ - 0.08);
+      const leftArm = solveTwoBone(shoulderL, gripPosL, upperArmLen, lowerArmLen, poleL);
+      leftElbow.copy(leftArm.knee);
+      poleR.set(0.34, hipY + 0.08, hipZ - 0.08);
+      const rightArm = solveTwoBone(shoulderR, gripPosR, upperArmLen, lowerArmLen, poleR);
+      rightElbow.copy(rightArm.knee);
+      placeLimb(uppers.left, shoulderL, leftElbow);
+      placeLimb(lowers.left, leftElbow, gripPosL);
+      placeLimb(uppers.right, shoulderR, rightElbow);
+      placeLimb(lowers.right, rightElbow, gripPosR);
       hands.left.position.copy(gripPosL);
       hands.left.updateMatrix();
       hands.right.position.copy(gripPosR);

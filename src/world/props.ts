@@ -11,9 +11,16 @@ export interface CheckpointView {
   aerial: THREE.InstancedMesh;
   groundGlow: THREE.InstancedMesh;
   aerialGlow: THREE.InstancedMesh;
+  groundColumn: THREE.InstancedMesh;
 }
 
 const dummy = new THREE.Object3D();
+
+function layFlat(yaw: number, tiltX: number): void {
+  dummy.quaternion.identity();
+  dummy.rotateY(yaw);
+  dummy.rotateX(tiltX);
+}
 
 export function createRamps(sample: (x: number, z: number) => number): THREE.Group {
   const root = new THREE.Group();
@@ -89,14 +96,27 @@ export function createCheckpoints(sample: (x: number, z: number) => number): Che
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  const ground = new THREE.InstancedMesh(new THREE.TorusGeometry(2.15, 0.18, 10, 32), material, Math.max(1, groundIds.length));
-  const aerial = new THREE.InstancedMesh(new THREE.TorusGeometry(2.8, 0.18, 10, 32), material, Math.max(1, aerialIds.length));
-  const groundGlow = new THREE.InstancedMesh(new THREE.RingGeometry(1.05, 2.05, 28), glowMat, Math.max(1, groundIds.length));
-  const aerialGlow = new THREE.InstancedMesh(new THREE.RingGeometry(1.6, 2.7, 28), glowMat, Math.max(1, aerialIds.length));
+  const ground = new THREE.InstancedMesh(new THREE.TorusGeometry(1.85, 0.07, 8, 36), material, Math.max(1, groundIds.length));
+  const aerial = new THREE.InstancedMesh(new THREE.TorusGeometry(2.35, 0.08, 8, 36), material, Math.max(1, aerialIds.length));
+  const groundGlow = new THREE.InstancedMesh(new THREE.RingGeometry(1.15, 1.95, 32), glowMat, Math.max(1, groundIds.length));
+  const aerialGlow = new THREE.InstancedMesh(new THREE.RingGeometry(1.55, 2.45, 32), glowMat, Math.max(1, aerialIds.length));
+  const columnMat = new THREE.MeshBasicMaterial({
+    color: 0xffd56a,
+    transparent: true,
+    opacity: 0.14,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const groundColumn = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.18, 0.62, 2.15, 14, 1, true),
+    columnMat,
+    Math.max(1, groundIds.length),
+  );
   ground.count = groundIds.length;
   aerial.count = aerialIds.length;
   groundGlow.count = groundIds.length;
   aerialGlow.count = aerialIds.length;
+  groundColumn.count = groundIds.length;
 
   const placeRing = (checkpoint: Checkpoint, mesh: THREE.InstancedMesh, glow: THREE.InstancedMesh, index: number) => {
     const pose = ringPose(checkpoint, sample);
@@ -107,23 +127,30 @@ export function createCheckpoints(sample: (x: number, z: number) => number): Che
     marker.userData.aerial = checkpoint.aerial;
     rings.set(checkpoint.id, marker);
     dummy.position.copy(marker.position);
-    dummy.rotation.set(Math.PI / 2, 0, 0);
     dummy.scale.setScalar(1);
+    layFlat(0, Math.PI / 2);
     dummy.updateMatrix();
     mesh.setMatrixAt(index, dummy.matrix);
-    dummy.rotation.set(-Math.PI / 2, 0, 0);
+    layFlat(0, -Math.PI / 2);
     dummy.updateMatrix();
     glow.setMatrixAt(index, dummy.matrix);
+    if (!checkpoint.aerial) {
+      dummy.position.set(pose.x, pose.y + 1.05, pose.z);
+      dummy.quaternion.identity();
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      groundColumn.setMatrixAt(index, dummy.matrix);
+    }
   };
 
   groundIds.forEach((checkpoint, index) => placeRing(checkpoint, ground, groundGlow, index));
   aerialIds.forEach((checkpoint, index) => placeRing(checkpoint, aerial, aerialGlow, index));
-  for (const mesh of [ground, aerial, groundGlow, aerialGlow]) {
+  for (const mesh of [ground, aerial, groundGlow, aerialGlow, groundColumn]) {
     mesh.instanceMatrix.needsUpdate = true;
     mesh.frustumCulled = false;
     group.add(mesh);
   }
-  return { group, rings, ground, aerial, groundGlow, aerialGlow };
+  return { group, rings, ground, aerial, groundGlow, aerialGlow, groundColumn };
 }
 
 function writeRing(view: CheckpointView, marker: THREE.Object3D): void {
@@ -133,15 +160,23 @@ function writeRing(view: CheckpointView, marker: THREE.Object3D): void {
   const index = marker.userData.slot as number;
   const scale = marker.visible ? marker.scale.x : 0.0001;
   dummy.position.copy(marker.position);
-  dummy.rotation.set(Math.PI / 2, marker.rotation.y, 0);
   dummy.scale.setScalar(scale);
+  layFlat(marker.rotation.y, Math.PI / 2);
   dummy.updateMatrix();
   mesh.setMatrixAt(index, dummy.matrix);
-  dummy.rotation.set(-Math.PI / 2, marker.rotation.y, 0);
+  layFlat(marker.rotation.y, -Math.PI / 2);
   dummy.updateMatrix();
   glow.setMatrixAt(index, dummy.matrix);
   mesh.instanceMatrix.needsUpdate = true;
   glow.instanceMatrix.needsUpdate = true;
+  if (!aerial) {
+    dummy.position.set(marker.position.x, marker.position.y + 1.05, marker.position.z);
+    dummy.quaternion.identity();
+    dummy.scale.setScalar(scale);
+    dummy.updateMatrix();
+    view.groundColumn.setMatrixAt(index, dummy.matrix);
+    view.groundColumn.instanceMatrix.needsUpdate = true;
+  }
 }
 
 export function markCheckpointCollected(view: CheckpointView, id: string): void {

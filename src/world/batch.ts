@@ -99,6 +99,7 @@ export function batchStaticRoot(root: THREE.Object3D): void {
 
   root.traverse((node) => {
     if (!(node instanceof THREE.Mesh) || Array.isArray(node.material)) return;
+    if (node.userData.keepBatch) return;
     const bucket = bucketOf(node.material);
     if (!bucket) return;
     meshColor(node, tint);

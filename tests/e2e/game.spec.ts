@@ -104,13 +104,22 @@ const STORE = "/cursor/stores/self/artifacts";
 
 function ensureArtifacts(): void {
   mkdirSync(ARTIFACTS, { recursive: true });
-  mkdirSync(STORE, { recursive: true });
+  try {
+    mkdirSync(STORE, { recursive: true });
+  } catch {
+    // GitHub Actions has no agent store.
+  }
 }
 
 function saveShot(path: string, data: Buffer): void {
   writeFileSync(path, data);
   const name = path.split("/").pop();
-  if (name) copyFileSync(path, `${STORE}/${name}`);
+  if (!name) return;
+  try {
+    copyFileSync(path, `${STORE}/${name}`);
+  } catch {
+    // Keep the local artifact even when the agent store is unavailable.
+  }
 }
 
 async function waitForQa(page: import("@playwright/test").Page): Promise<void> {
@@ -146,10 +155,10 @@ test("nimmt Desktop-Screenshots und misst Draw-Calls", async ({ page }, testInfo
   await waitForQa(page);
   await expect(page.getByTestId("menu-toggle")).toBeVisible();
   await expect(page.getByTestId("menu-panel")).toBeHidden();
-  await qaShot(page, "esel", `${ARTIFACTS}/v10-desktop-esel.png`);
-  await qaShot(page, "raeder", `${ARTIFACTS}/v10-desktop-raeder-nah.png`);
-  await qaShot(page, "kirche", `${ARTIFACTS}/v10-desktop-kirche.png`);
-  await qaShot(page, "flug", `${ARTIFACTS}/v10-desktop-flug.png`);
+  await qaShot(page, "esel", `${ARTIFACTS}/v11-desktop-esel.png`);
+  await qaShot(page, "raeder", `${ARTIFACTS}/v11-desktop-raeder-nah.png`);
+  await qaShot(page, "kirche", `${ARTIFACTS}/v11-desktop-kirche.png`);
+  await qaShot(page, "flug", `${ARTIFACTS}/v11-desktop-flug.png`);
   await expect(page.getByTestId("mode")).toHaveText("Flug");
   const perf = await page.evaluate(() => {
     const qa = (
@@ -160,8 +169,12 @@ test("nimmt Desktop-Screenshots und misst Draw-Calls", async ({ page }, testInfo
     if (!qa) throw new Error("QA-Hilfe fehlt");
     return qa.measureRide(80);
   });
-  writeFileSync(`${ARTIFACTS}/v10-perf.json`, JSON.stringify(perf, null, 2));
-  copyFileSync(`${ARTIFACTS}/v10-perf.json`, `${STORE}/v10-perf.json`);
+  writeFileSync(`${ARTIFACTS}/v11-perf.json`, JSON.stringify(perf, null, 2));
+  try {
+    copyFileSync(`${ARTIFACTS}/v11-perf.json`, `${STORE}/v11-perf.json`);
+  } catch {
+    // Keep the local perf log even when the agent store is unavailable.
+  }
   expect(perf.calls).toBeLessThan(150);
   expect(errors, errors.join("\n")).toEqual([]);
 });
@@ -174,7 +187,7 @@ test("nimmt Handy-Screenshot im Querformat auf", async ({ page }, testInfo) => {
   await waitForQa(page);
   await expect(page.getByTestId("menu-panel")).toBeHidden();
   await expect(page.getByTestId("btn-hop")).toBeVisible();
-  await qaShot(page, "esel", `${ARTIFACTS}/v10-handy-landscape.png`);
+  await qaShot(page, "esel", `${ARTIFACTS}/v11-handy-landscape.png`);
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
@@ -189,7 +202,7 @@ test("zeigt den Dreh-Hinweis im Hochformat", async ({ page }, testInfo) => {
   await expect(page.getByText("Handy quer drehen für GTA: Bechen")).toBeVisible();
   const client = await page.context().newCDPSession(page);
   const shot = await client.send("Page.captureScreenshot", { format: "png", fromSurface: true });
-  saveShot(`${ARTIFACTS}/v10-handy-portrait-hinweis.png`, Buffer.from(shot.data, "base64"));
+  saveShot(`${ARTIFACTS}/v11-handy-portrait-hinweis.png`, Buffer.from(shot.data, "base64"));
   await client.detach();
   expect(errors, errors.join("\n")).toEqual([]);
 });

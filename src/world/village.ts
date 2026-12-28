@@ -5,6 +5,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { mergeMeshesByMaterial } from "./merge";
 import { CHURCH_STREET, ROUNDABOUT_ISLAND, ROUNDABOUT_OUTER_R } from "./landmarks";
 import { blockedSpot, collectRoadSamples, onCarriageway, roadsidePoint } from "./roadside";
+import { ASPHALT_MAIN_LIFT } from "./roads";
 
 interface Lod2Building {
   center: [number, number];
@@ -329,6 +330,7 @@ export function createVillageLife(
     }, { item: samples[0]!, dist: Number.POSITIVE_INFINITY }).item;
   const zebraYaw = zebraRoad.yaw;
   const zebraRight = { x: Math.cos(zebraYaw), z: -Math.sin(zebraYaw) };
+  const zebraForward = { x: -Math.sin(zebraYaw), z: -Math.cos(zebraYaw) };
   const zebraMat = new THREE.MeshStandardMaterial({
     color: 0xf7f4ec,
     roughness: 0.62,
@@ -336,13 +338,18 @@ export function createVillageLife(
     polygonOffsetFactor: -8,
     polygonOffsetUnits: -8,
   });
-  const zebraMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.38, zebraRoad.half * 1.55), zebraMat, 7);
-  for (let i = 0; i < 7; i++) {
-    const across = (i - 3) * 0.62;
-    const zx = zebraRoad.x + zebraRight.x * across;
-    const zz = zebraRoad.z + zebraRight.z * across;
-    dummy.position.set(zx, sample(zx, zz) + 0.232, zz);
-    dummy.rotation.set(-Math.PI / 2, zebraYaw, 0);
+  const zebraMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(zebraRoad.half * 1.72, 0.42), zebraMat, 8);
+  zebraMesh.name = "zebra";
+  zebraMesh.userData.keepBatch = true;
+  zebraMesh.renderOrder = 2;
+  for (let i = 0; i < 8; i++) {
+    const along = (i - 3.5) * 0.62;
+    const zx = zebraRoad.x + zebraForward.x * along;
+    const zz = zebraRoad.z + zebraForward.z * along;
+    dummy.position.set(zx, sample(zx, zz) + ASPHALT_MAIN_LIFT + 0.014, zz);
+    dummy.quaternion.identity();
+    dummy.rotateY(zebraYaw);
+    dummy.rotateX(-Math.PI / 2);
     dummy.scale.set(1, 1, 1);
     dummy.updateMatrix();
     zebraMesh.setMatrixAt(i, dummy.matrix);
