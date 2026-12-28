@@ -52,9 +52,9 @@ export async function buildWorld(container: HTMLElement): Promise<GameWorld> {
   scene.add(terrain.mesh);
   scene.add(createAreas(data.areas, terrain.sample));
   scene.add(createRoads(data.roads, terrain.sample, textures));
-  const buildings = await loadLod2Buildings(textures);
+  const buildings = await loadLod2Buildings();
   scene.add(buildings);
-  const vegetation = createVegetation(data.areas, data.roads, data.buildings, terrain.sample, textures);
+  const vegetation = createVegetation(data.areas, data.roads, data.buildings, terrain.sample);
   scene.add(vegetation.group);
   const leafCount = vegetation.group.children.reduce(
     (sum, child) => sum + (child instanceof THREE.InstancedMesh ? child.count : 0),
@@ -63,7 +63,7 @@ export async function buildWorld(container: HTMLElement): Promise<GameWorld> {
   container.dataset.treeCount = String(leafCount);
   container.dataset.treeTotal = String(vegetation.group.userData.treeTotal ?? 0);
   scene.add(createStreetFurniture(data.roads, terrain.sample));
-  scene.add(createLandmarks(terrain.sample, textures));
+  scene.add(createLandmarks(terrain.sample));
   scene.add(createRamps(terrain.sample));
   const checkpoints = createCheckpoints(terrain.sample);
   scene.add(checkpoints.group);

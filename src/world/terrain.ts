@@ -49,10 +49,10 @@ function rasterizeSplat(areas: AreaFeature[], size: number, min: number, max: nu
   paint("forest", "rgb(0,255,0)");
   paint("water", "rgb(20,40,80)");
 
-  const [cx, cy] = toPx(0, 0);
+  const [cx, cy] = toPx(19.68, -13.03);
   ctx.fillStyle = "rgb(255,255,0)";
   ctx.beginPath();
-  ctx.arc(cx, cy, (8.2 / span) * size, 0, Math.PI * 2);
+  ctx.arc(cx, cy, (5.4 / span) * size, 0, Math.PI * 2);
   ctx.fill();
 
   const texture = new THREE.CanvasTexture(canvas);

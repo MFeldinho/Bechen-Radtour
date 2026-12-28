@@ -162,6 +162,45 @@ function addEdgeLines(
   }
 }
 
+function roadLength(pts: [number, number][]): number {
+  let length = 0;
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1]!;
+    const b = pts[i]!;
+    length += Math.hypot(b[0] - a[0], b[1] - a[1]);
+  }
+  return length;
+}
+
+function roadTurnDeg(pts: [number, number][]): number {
+  let turn = 0;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = pts[i - 1]!;
+    const b = pts[i]!;
+    const c = pts[i + 1]!;
+    const h1 = Math.atan2(b[0] - a[0], b[1] - a[1]);
+    const h2 = Math.atan2(c[0] - b[0], c[1] - b[1]);
+    let delta = h2 - h1;
+    while (delta > Math.PI) delta -= Math.PI * 2;
+    while (delta < -Math.PI) delta += Math.PI * 2;
+    turn += Math.abs(delta);
+  }
+  return (turn * 180) / Math.PI;
+}
+
+function isRoundaboutArc(road: RoadFeature): boolean {
+  if (!["primary", "primary_link", "secondary", "tertiary", "unclassified"].includes(road.type)) {
+    return false;
+  }
+  const length = roadLength(road.pts);
+  if (length < 4 || length > 34) return false;
+  return roadTurnDeg(road.pts) > 25;
+}
+
+function skipDashedCenter(road: RoadFeature): boolean {
+  return roadLength(road.pts) < 16 || isRoundaboutArc(road);
+}
+
 function addCenterLine(
   accum: MeshAccum,
   pts: [number, number][],
@@ -174,12 +213,56 @@ function addCenterLine(
     const b = line[Math.min(line.length - 1, i + 1)]!;
     const dx = b[0] - a[0];
     const dz = b[1] - a[1];
-    const len = Math.hypot(dx, dz) || 1;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.45) continue;
     const px = (-dz / len) * 0.07;
     const pz = (dx / len) * 0.07;
     const y0 = sample(a[0], a[1]) + lift;
     const y1 = sample(b[0], b[1]) + lift;
     accum.addQuad(a[0] + px, y0, a[1] + pz, a[0] - px, y0, a[1] - pz, b[0] - px, y1, b[1] - pz, b[0] + px, y1, b[1] + pz, 1, 1);
+  }
+}
+
+function addRoundaboutEdge(
+  accum: MeshAccum,
+  pts: [number, number][],
+  width: number,
+  sample: (x: number, z: number) => number,
+  lift: number,
+): void {
+  const line = densify(pts, 2.4);
+  const inset = width * 0.38;
+  for (const sign of [-1, 1]) {
+    for (let i = 0; i < line.length - 1; i++) {
+      const a = line[i]!;
+      const b = line[i + 1]!;
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      const len = Math.hypot(dx, dz);
+      if (len < 0.2) continue;
+      const ox = (-dz / len) * inset * sign;
+      const oz = (dx / len) * inset * sign;
+      const px = (-dz / len) * 0.055 * sign;
+      const pz = (dx / len) * 0.055 * sign;
+      const y0 = sample(a[0] + ox, a[1] + oz) + lift;
+      const y1 = sample(b[0] + ox, b[1] + oz) + lift;
+      accum.addQuad(
+        a[0] + ox + px,
+        y0,
+        a[1] + oz + pz,
+        a[0] + ox - px,
+        y0,
+        a[1] + oz - pz,
+        b[0] + ox - px,
+        y1,
+        b[1] + oz - pz,
+        b[0] + ox + px,
+        y1,
+        b[1] + oz + pz,
+        1,
+        1,
+      );
+    }
   }
 }
 
@@ -246,10 +329,13 @@ export function createRoads(
       kind === "gravel" ? GRAVEL_LIFT : kind === "cobble" ? COBBLE_LIFT : mainAsphalt ? ASPHALT_MAIN_LIFT : ASPHALT_SIDE_LIFT;
     const target = kind === "asphalt" ? (mainAsphalt ? asphaltMain : asphaltSide) : kind === "cobble" ? cobble : gravel;
     addRibbon(target, curbs, road.pts, width, sample, lift, kind === "asphalt" ? undefined : overlapsAsphalt);
-    if ((lined.has(road.type) || namedMain) && kind === "asphalt") {
+    const roundabout = isRoundaboutArc(road);
+    if (roundabout && kind === "asphalt") {
+      addRoundaboutEdge(lines, road.pts, width, sample, lift + 0.02);
+    } else if ((lined.has(road.type) || namedMain) && kind === "asphalt") {
       addEdgeLines(lines, road.pts, width, sample, lift + 0.025);
     }
-    if ((centerLined.has(road.type) || namedMain) && kind === "asphalt") {
+    if ((centerLined.has(road.type) || namedMain) && kind === "asphalt" && !skipDashedCenter(road)) {
       addCenterLine(lines, road.pts, sample, lift + 0.025);
     }
   }

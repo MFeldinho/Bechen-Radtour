@@ -108,9 +108,9 @@ test("nimmt Desktop-Screenshots an Esel, Kirche und im Flug auf", async ({ page 
   mkdirSync("/opt/cursor/artifacts", { recursive: true });
   const errors = attachErrorGuards(page);
   await waitForQa(page);
-  await qaShot(page, "esel", "/opt/cursor/artifacts/v4-desktop-esel.png");
-  await qaShot(page, "kirche", "/opt/cursor/artifacts/v4-desktop-kirche.png");
-  await qaShot(page, "flug", "/opt/cursor/artifacts/v4-desktop-flug.png");
+  await qaShot(page, "esel", "/opt/cursor/artifacts/v5-desktop-esel.png");
+  await qaShot(page, "kirche", "/opt/cursor/artifacts/v5-desktop-kirche.png");
+  await qaShot(page, "flug", "/opt/cursor/artifacts/v5-desktop-flug.png");
   await expect(page.getByTestId("mode")).toHaveText("Flug");
   expect(errors, errors.join("\n")).toEqual([]);
 });
@@ -119,8 +119,9 @@ test("nimmt Handy-Screenshot auf der Kölner Straße auf", async ({ page }, test
   test.skip(testInfo.project.name !== "mobile", "nur Mobile");
   mkdirSync("/opt/cursor/artifacts", { recursive: true });
   const errors = attachErrorGuards(page);
+  await page.setViewportSize({ width: 390, height: 844 });
   await waitForQa(page);
   await expect(page.getByTestId("menu-panel")).toBeHidden();
-  await qaShot(page, "esel", "/opt/cursor/artifacts/v4-handy.png");
+  await qaShot(page, "esel", "/opt/cursor/artifacts/v5-handy.png");
   expect(errors, errors.join("\n")).toEqual([]);
 });

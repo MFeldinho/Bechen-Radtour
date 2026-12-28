@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { bechenAsset } from "../game/assets";
-import { pbrMaterial, type WorldTextures } from "./textures";
 
 const WALL_GROUPS = new Set(["walls_plaster_warm", "walls_plaster_cool", "walls_civic"]);
 
@@ -84,7 +83,43 @@ metalnessFactor = mix(metalnessFactor, 0.22, glassM);`,
   material.customProgramCacheKey = () => `bechen-facade-${kind}`;
 }
 
-function paintMesh(root: THREE.Object3D, textures: WorldTextures): void {
+function grainMap(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    throw new Error("Fassaden-Canvas fehlt.");
+  }
+  const image = ctx.createImageData(64, 64);
+  for (let i = 0; i < image.data.length; i += 4) {
+    const n = 236 + ((i * 17) % 13);
+    image.data[i] = n;
+    image.data[i + 1] = n;
+    image.data[i + 2] = n - 2;
+    image.data[i + 3] = 255;
+  }
+  ctx.putImageData(image, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.repeat.set(1, 1);
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function cleanMaterial(color: number, roughness: number, map: THREE.Texture | null): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    color,
+    map: map ?? undefined,
+    roughness,
+    metalness: 0.03,
+    envMapIntensity: 0.32,
+  });
+}
+
+function paintMesh(root: THREE.Object3D, grain: THREE.Texture): void {
   root.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return;
     const name = node.name || (Array.isArray(node.material) ? "" : node.material.name);
@@ -94,38 +129,30 @@ function paintMesh(root: THREE.Object3D, textures: WorldTextures): void {
       const civic = name === "walls_civic";
       const cool = name === "walls_plaster_cool";
       const kind: FacadeKind = civic ? "civic" : cool ? "cool" : "warm";
-      const material = pbrMaterial(
-        textures.plaster,
-        {
-          color: civic ? 0xe4d6c0 : cool ? 0xd8d4cc : 0xf6f0e4,
-          roughness: civic ? 0.8 : 0.84,
-          envMapIntensity: 0.38,
-        },
-        true,
-      );
+      const material = cleanMaterial(civic ? 0xe8dcc8 : cool ? 0xe4e0d8 : 0xf4eee3, civic ? 0.78 : 0.86, grain);
       applyWindowLayer(material, kind);
       node.material = material;
       return;
     }
     if (name === "roofs_red") {
-      node.material = pbrMaterial(textures.roofRed, { color: 0xb85a3c, roughness: 0.7 }, true);
+      node.material = cleanMaterial(0xa34432, 0.68, null);
       return;
     }
     if (name === "roofs_slate") {
-      node.material = pbrMaterial(textures.roofSlate, { color: 0x6a6c70, roughness: 0.58 }, true);
+      node.material = cleanMaterial(0x4c5560, 0.56, null);
       return;
     }
     if (name === "roofs_flat") {
-      node.material = pbrMaterial(textures.roofSlate, { color: 0x5c5e62, roughness: 0.76 }, true);
+      node.material = cleanMaterial(0x3f464e, 0.74, null);
       return;
     }
     if (name === "foundation") {
-      node.material = pbrMaterial(textures.plaster, { color: 0x8a8176, roughness: 0.92 }, true);
+      node.material = cleanMaterial(0x8d8478, 0.92, null);
     }
   });
 }
 
-export async function loadLod2Buildings(textures: WorldTextures): Promise<THREE.Group> {
+export async function loadLod2Buildings(): Promise<THREE.Group> {
   const loader = new GLTFLoader();
   const [lod2, foundations] = await Promise.all([
     loader.loadAsync(bechenAsset("bechen-lod2.glb")),
@@ -133,8 +160,9 @@ export async function loadLod2Buildings(textures: WorldTextures): Promise<THREE.
   ]);
   const root = new THREE.Group();
   root.name = "lod2";
-  paintMesh(lod2.scene, textures);
-  paintMesh(foundations.scene, textures);
+  const grain = grainMap();
+  paintMesh(lod2.scene, grain);
+  paintMesh(foundations.scene, grain);
   root.add(lod2.scene, foundations.scene);
   return root;
 }

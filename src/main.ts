@@ -70,8 +70,8 @@ async function boot(): Promise<void> {
     onTeleport: (poi: Poi) => {
       const local = lonLatToLocal(poi.lon, poi.lat);
       if (poi.id === "antonius") {
-        ride.x = -71.0;
-        ride.z = -4.8;
+        ride.x = -38.2;
+        ride.z = -16.0;
         ride.headingDeg = headingBetween(ride.x, ride.z, -136.14, -16.08);
       } else {
         const snapped = scenicRoadPoint(data.roads, data.buildings, local.x, local.z, poi.id);
@@ -140,8 +140,8 @@ async function boot(): Promise<void> {
 
   const applyQaMode = (mode: string) => {
     if (mode === "kirche" || mode === "antonius") {
-      ride.x = -71.0;
-      ride.z = -4.8;
+      ride.x = -38.2;
+      ride.z = -16.0;
       ride.headingDeg = headingBetween(ride.x, ride.z, -136.14, -16.08);
       ride.mode = "ground";
       ride.flyBlend = 0;

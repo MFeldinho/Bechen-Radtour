@@ -3,7 +3,6 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { AreaFeature, BuildingFeature, RoadFeature } from "../game/worldData";
 import { hashString, pointInPolygon, polygonCentroid } from "./geom";
 import { buildBuildingIndex, buildRoadIndex, insideBuilding, nearRoad, plantableAreas } from "./spatial";
-import { pbrMaterial, type WorldTextures } from "./textures";
 
 interface TreeInstance {
   x: number;
@@ -20,7 +19,26 @@ export interface VegetationRig {
   update: (time: number) => void;
 }
 
-const LEAF_TINTS = [0xe7f0d4, 0xd5e4bc, 0xeef4dc, 0xc9dbb0];
+const LEAF_COLORS = [0x6faf55, 0x5e9d4c, 0x7cbc62, 0x4f8f45];
+const ISLAND_X = 19.68;
+const ISLAND_Z = -13.03;
+
+function blocksLandmarkView(x: number, z: number): boolean {
+  if (Math.hypot(x - ISLAND_X, z - ISLAND_Z) < 8.4) return true;
+  if (Math.hypot(x + 136.14, z + 16.08) < 20) return true;
+  if (Math.hypot(x + 117.98, z + 26.57) < 14) return true;
+  const ax = -38.2;
+  const az = -16.0;
+  const bx = -136.14;
+  const bz = -16.08;
+  const dx = bx - ax;
+  const dz = bz - az;
+  const len2 = dx * dx + dz * dz;
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / len2));
+  const px = ax + dx * t;
+  const pz = az + dz * t;
+  return t > 0.04 && Math.hypot(x - px, z - pz) < 16;
+}
 
 function areaBounds(pts: [number, number][]): { minX: number; maxX: number; minZ: number; maxZ: number } {
   let minX = Infinity;
@@ -59,6 +77,7 @@ export function scatterTrees(
         if (nearRoad(jx, jz, road.index, road.samples)) continue;
         if (insideBuilding(jx, jz, house.index, house.buildings)) continue;
         if (Math.hypot(jx, jz) < 9) continue;
+        if (blocksLandmarkView(jx, jz)) continue;
         const chance = dense ? 0.94 : 0.42;
         if (hashString(`${jx.toFixed(1)}:${jz.toFixed(1)}`) > chance) continue;
         const pine = dense && hashString(`${jz}:${jx}`) > 0.52;
@@ -96,6 +115,7 @@ export function scatterTrees(
         const jz = b[1] + nz * 8.4 * side;
         if (nearRoad(jx, jz, road.index, road.samples)) continue;
         if (insideBuilding(jx, jz, house.index, house.buildings)) continue;
+        if (blocksLandmarkView(jx, jz)) continue;
         if (hashString(`${jx.toFixed(1)}:${jz.toFixed(1)}:lane`) > (villageRoad ? 0.72 : 0.48)) continue;
         const hedge = hashString(`${jx}:hedge`) > 0.62;
         trees.push({
@@ -114,7 +134,7 @@ export function scatterTrees(
     [-11, 16, "leaf"],
     [14, 18, "leaf"],
     [-16, 4, "pine"],
-    [18, -8, "leaf"],
+    [28, -4, "leaf"],
     [-8, -14, "leaf"],
     [22, 28, "pine"],
     [-22, 30, "leaf"],
@@ -131,6 +151,7 @@ export function scatterTrees(
   for (const [x, z, kind] of showcase) {
     if (nearRoad(x, z, road.index, road.samples)) continue;
     if (insideBuilding(x, z, house.index, house.buildings)) continue;
+    if (blocksLandmarkView(x, z)) continue;
     trees.push({
       x,
       y: sample(x, z),
@@ -195,113 +216,104 @@ transformed.z += sway * 0.45;`,
   return { material, uniforms };
 }
 
-function leafMaterial(map: THREE.Texture, color: number, sway: number) {
+function foliageMaterial(color: number, sway: number) {
   const material = new THREE.MeshStandardMaterial({
-    map,
     color,
-    alphaTest: 0.5,
-    alphaToCoverage: true,
-    transparent: false,
-    side: THREE.DoubleSide,
-    roughness: 0.82,
+    roughness: 0.78,
     metalness: 0.0,
-    envMapIntensity: 0.28,
+    envMapIntensity: 0.22,
   });
   return enableSway(material, sway);
 }
 
-function makeLeafCards(count: number, radius: number, y0: number, y1: number): THREE.BufferGeometry {
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-  const addCard = (
-    ox: number,
-    y: number,
-    oz: number,
-    cx: number,
-    cz: number,
-    upx: number,
-    upy: number,
-    upz: number,
-    w: number,
-    h: number,
-  ) => {
-    const base = positions.length / 3;
-    const corners: Array<[number, number]> = [
-      [-w, -h * 0.46],
-      [w, -h * 0.46],
-      [w, h * 0.54],
-      [-w, h * 0.54],
-    ];
-    for (const [lx, ly] of corners) {
-      positions.push(ox + cx * lx + upx * ly, y + upy * ly, oz + cz * lx + upz * ly);
-      normals.push(cz * 0.55, 0.72, -cx * 0.55);
-      uvs.push(lx > 0 ? 1 : 0, ly > 0 ? 1 : 0);
+function organicBlob(radius: number, detail: number, seed: number, squashY: number): THREE.BufferGeometry {
+  const geo = new THREE.IcosahedronGeometry(radius, detail);
+  const pos = geo.attributes.position;
+  if (pos) {
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      const wobble =
+        1 +
+        0.07 * Math.sin(x * 2.4 + seed) * Math.cos(z * 2.1 + seed * 0.6) +
+        0.045 * Math.sin(y * 3.3 + seed * 1.4);
+      pos.setXYZ(i, x * wobble, y * wobble * squashY, z * wobble);
     }
-    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
-  };
-  for (let i = 0; i < count; i++) {
-    const yaw = (i / count) * Math.PI * 2 + (i % 3) * 0.27;
-    const tilt = ((i % 5) - 2) * 0.16;
-    const y = y0 + ((i * 0.41) % 1) * (y1 - y0);
-    const ox = Math.cos(yaw * 1.7) * radius * 0.34;
-    const oz = Math.sin(yaw * 1.3) * radius * 0.34;
-    const w = radius * (0.78 + (i % 4) * 0.06);
-    const h = radius * (0.82 + (i % 3) * 0.08);
-    const cx = Math.cos(yaw);
-    const cz = Math.sin(yaw);
-    addCard(ox, y, oz, cx, cz, -cz * Math.sin(tilt), Math.cos(tilt), cx * Math.sin(tilt), w, h);
+    pos.needsUpdate = true;
   }
-  for (let i = 0; i < 6; i++) {
-    const y = y0 + 0.28 + (i / 5) * (y1 - y0 - 0.4);
-    const w = radius * (0.98 - i * 0.05);
-    addCard(0, y, 0, 1, 0, 0, 0, 1, w, w * 0.78);
-    addCard(0, y + 0.08, 0, 0, 1, 0, 0, 1, w * 0.92, w * 0.7);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
-  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  return geometry;
+  geo.computeVertexNormals();
+  return geo;
 }
 
-function makeNeedleLayers(): THREE.BufferGeometry {
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-  for (let layer = 0; layer < 8; layer++) {
-    const y = 1.15 + layer * 0.62;
-    const radius = 1.88 - layer * 0.2;
-    for (let k = 0; k < 6; k++) {
-      const yaw = (k / 6) * Math.PI * 2 + layer * 0.18;
-      const cx = Math.cos(yaw);
-      const cz = Math.sin(yaw);
-      const droop = 0.18 + layer * 0.02;
-      const base = positions.length / 3;
-      const corners: Array<[number, number]> = [
-        [-radius, -0.08],
-        [radius, -0.08],
-        [radius * 0.12, 1.05],
-        [-radius * 0.12, 1.05],
-      ];
-      for (const [lx, ly] of corners) {
-        positions.push(cx * lx, y + ly - Math.abs(lx) * droop, cz * lx);
-        normals.push(cz, 0.55, -cx);
-        uvs.push(lx > 0 ? 1 : 0, ly > 0 ? 1 : 0);
-      }
-      indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
-    }
+function mergeParts(parts: THREE.BufferGeometry[], label: string): THREE.BufferGeometry {
+  const merged = mergeGeometries(parts, false);
+  for (const part of parts) part.dispose();
+  if (!merged) {
+    throw new Error(`${label} konnte nicht zusammengeführt werden.`);
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
-  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
-  return geometry;
+  merged.computeVertexNormals();
+  return merged;
+}
+
+function makeLeafCanopy(): THREE.BufferGeometry {
+  const clusters: Array<[number, number, number, number, number]> = [
+    [0, 4.15, 0, 1.55, 0.2],
+    [0.95, 3.55, 0.35, 1.22, 1.1],
+    [-0.88, 3.62, -0.28, 1.18, 2.0],
+    [0.28, 3.35, -0.92, 1.12, 2.8],
+    [-0.22, 4.85, 0.42, 1.05, 3.6],
+    [0.55, 4.55, -0.48, 0.92, 4.4],
+  ];
+  const parts = clusters.map(([x, y, z, radius, seed]) => {
+    const blob = organicBlob(radius, 1, seed, 0.86);
+    blob.translate(x, y, z);
+    return blob;
+  });
+  return mergeParts(parts, "Laubkrone");
+}
+
+function makeBushCanopy(): THREE.BufferGeometry {
+  const clusters: Array<[number, number, number, number, number]> = [
+    [0, 0.72, 0, 0.62, 0.4],
+    [0.38, 0.58, 0.16, 0.46, 1.3],
+    [-0.34, 0.55, -0.12, 0.44, 2.2],
+    [0.05, 0.95, -0.22, 0.38, 3.1],
+  ];
+  const parts = clusters.map(([x, y, z, radius, seed]) => {
+    const blob = organicBlob(radius, 0, seed, 0.78);
+    blob.translate(x, y, z);
+    return blob;
+  });
+  return mergeParts(parts, "Strauchkrone");
+}
+
+function makePineCrown(): THREE.BufferGeometry {
+  const layers: Array<[number, number, number]> = [
+    [1.28, 2.05, 2.15],
+    [2.45, 1.72, 2.05],
+    [3.55, 1.38, 1.9],
+    [4.55, 1.02, 1.7],
+    [5.45, 0.62, 1.45],
+  ];
+  const parts = layers.map(([y, radius, height], index) => {
+    const cone = new THREE.ConeGeometry(radius, height, 9, 1);
+    cone.translate(0, y + height * 0.42, 0);
+    const pos = cone.attributes.position;
+    if (pos) {
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const z = pos.getZ(i);
+        const wobble = 1 + 0.04 * Math.sin(x * 3.2 + index) * Math.cos(z * 2.6);
+        pos.setX(i, x * wobble);
+        pos.setZ(i, z * wobble);
+      }
+      pos.needsUpdate = true;
+    }
+    cone.computeVertexNormals();
+    return cone;
+  });
+  return mergeParts(parts, "Tannenkrone");
 }
 
 function curvedTrunk(): THREE.BufferGeometry {
@@ -357,7 +369,6 @@ export function createVegetation(
   roads: RoadFeature[],
   buildings: BuildingFeature[],
   sample: (x: number, z: number) => number,
-  textures: WorldTextures,
 ): VegetationRig {
   const trees = scatterTrees(areas, roads, buildings, sample);
   const leaves = trees.filter((tree) => tree.kind === "leaf");
@@ -368,49 +379,34 @@ export function createVegetation(
   group.userData.firstTree = trees[0] ?? null;
   const swayUniforms: { uTime: { value: number } }[] = [];
 
-  const bark = pbrMaterial(textures.bark, { roughness: 0.92 });
+  const bark = new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 0.9, metalness: 0.02 });
   const leafTrunks = new THREE.InstancedMesh(curvedTrunk(), bark, Math.max(1, leaves.length));
   const pineTrunks = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.08, 0.17, 2.6, 8).translate(0, 1.3, 0),
+    new THREE.CylinderGeometry(0.09, 0.16, 1.35, 8).translate(0, 0.68, 0),
     bark,
     Math.max(1, pines.length),
   );
   const branches = new THREE.InstancedMesh(branchGeometry(), bark, Math.max(1, leaves.length));
 
-  const leafMats = LEAF_TINTS.map((tint) => leafMaterial(textures.leaf, tint, 0.045));
+  const leafMats = LEAF_COLORS.map((tint) => foliageMaterial(tint, 0.04));
   leafMats.forEach((entry) => swayUniforms.push(entry.uniforms));
-  const canopyGeo = makeLeafCards(22, 2.85, 2.2, 6.05);
+  const canopyGeo = makeLeafCanopy();
   const canopies = leafMats.map((entry, index) => {
     const subset = leaves.filter((tree) => tree.tint === index);
     const mesh = new THREE.InstancedMesh(canopyGeo, entry.material, Math.max(1, subset.length));
     subset.forEach((tree, i) => setInstance(mesh, i, tree.x, tree.y, tree.z, tree.scale, tree.yaw));
     mesh.count = subset.length;
-    mesh.customDepthMaterial = new THREE.MeshDepthMaterial({
-      depthPacking: THREE.RGBADepthPacking,
-      map: textures.leaf,
-      alphaTest: 0.5,
-    });
     finishInstanced(mesh, group);
     return mesh;
   });
 
-  const needle = leafMaterial(textures.needle, 0xb7d0a8, 0.03);
+  const needle = foliageMaterial(0x2f6b45, 0.028);
   swayUniforms.push(needle.uniforms);
-  const pineTops = new THREE.InstancedMesh(makeNeedleLayers(), needle.material, Math.max(1, pines.length));
-  pineTops.customDepthMaterial = new THREE.MeshDepthMaterial({
-    depthPacking: THREE.RGBADepthPacking,
-    map: textures.needle,
-    alphaTest: 0.5,
-  });
+  const pineTops = new THREE.InstancedMesh(makePineCrown(), needle.material, Math.max(1, pines.length));
 
-  const hedge = leafMaterial(textures.hedge, 0xc5d8b0, 0.02);
+  const hedge = foliageMaterial(0x5d9a4e, 0.018);
   swayUniforms.push(hedge.uniforms);
-  const bushMesh = new THREE.InstancedMesh(makeLeafCards(10, 1.05, 0.22, 1.35), hedge.material, Math.max(1, bushes.length));
-  bushMesh.customDepthMaterial = new THREE.MeshDepthMaterial({
-    depthPacking: THREE.RGBADepthPacking,
-    map: textures.hedge,
-    alphaTest: 0.5,
-  });
+  const bushMesh = new THREE.InstancedMesh(makeBushCanopy(), hedge.material, Math.max(1, bushes.length));
 
   leaves.forEach((tree, i) => {
     setInstance(leafTrunks, i, tree.x, tree.y, tree.z, tree.scale, tree.yaw);

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CHECKPOINTS, type Checkpoint } from "../game/checkpoints";
 import { JUMP_RAMPS, type JumpRamp } from "../game/ramps";
+import { eselCheckpointRing } from "./landmarks";
 
 export interface CheckpointView {
   group: THREE.Group;
@@ -60,20 +61,21 @@ export function createCheckpoints(sample: (x: number, z: number) => number): Che
 }
 
 function makeRing(checkpoint: Checkpoint, sample: (x: number, z: number) => number): THREE.Object3D {
-  const ground = sample(checkpoint.x, checkpoint.z);
+  const ringAt =
+    checkpoint.poiId === "esel" && !checkpoint.aerial ? eselCheckpointRing() : { x: checkpoint.x, z: checkpoint.z };
+  const ground = sample(ringAt.x, ringAt.z);
   const color = checkpoint.aerial ? 0x7bdff2 : 0x80ed99;
   const material = new THREE.MeshStandardMaterial({
     color,
     emissive: color,
-    emissiveIntensity: 0.85,
+    emissiveIntensity: 1.15,
     transparent: true,
     opacity: 0.82,
     roughness: 0.3,
   });
   const mesh = new THREE.Mesh(new THREE.TorusGeometry(checkpoint.aerial ? 2.6 : 1.55, 0.12, 10, 28), material);
   mesh.rotation.x = Math.PI / 2;
-  const offset = checkpoint.poiId === "esel" && !checkpoint.aerial ? 4.2 : 0;
-  mesh.position.set(checkpoint.x + offset, ground + checkpoint.heightOffsetM, checkpoint.z + offset * 0.35);
+  mesh.position.set(ringAt.x, ground + checkpoint.heightOffsetM, ringAt.z);
   mesh.userData.checkpointId = checkpoint.id;
   return mesh;
 }

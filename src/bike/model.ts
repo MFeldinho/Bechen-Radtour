@@ -48,25 +48,57 @@ function createWheel(rubber: THREE.Material, metal: THREE.Material, chrome: THRE
   return wheel;
 }
 
-function createWing(material: THREE.Material, side: number): THREE.Mesh {
+function createWing(material: THREE.Material, accent: THREE.Material, side: number): THREE.Group {
   const shape = new THREE.Shape();
-  shape.moveTo(0, 0);
-  shape.quadraticCurveTo(0.18, 0.55, 0.12, 1.42);
-  shape.quadraticCurveTo(0.62, 1.18, 0.48, 0.72);
-  shape.lineTo(0.2, 0);
+  shape.moveTo(0.1, 0.16);
+  shape.lineTo(1.16, -0.18);
+  shape.quadraticCurveTo(1.24, -0.34, 1.08, -0.4);
+  shape.lineTo(0.14, -0.46);
+  shape.quadraticCurveTo(0.02, -0.18, 0.1, 0.16);
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.018,
+    depth: 0.028,
     bevelEnabled: true,
     bevelThickness: 0.006,
-    bevelSize: 0.006,
+    bevelSize: 0.008,
     bevelSegments: 1,
   });
+  geo.translate(0, 0, -0.014);
+  geo.rotateX(-Math.PI / 2);
   const wing = new THREE.Mesh(geo, material);
-  wing.rotation.z = side * 0.12;
-  wing.position.set(side * 0.16, 0.78, 0.02);
-  wing.scale.set(side, 1, 1);
+  wing.scale.x = side;
   wing.castShadow = true;
-  return wing;
+  wing.receiveShadow = true;
+
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.012, 0.045), accent);
+  stripe.position.set(side * 0.58, 0.02, -0.02);
+  stripe.rotation.y = side * -0.28;
+  stripe.castShadow = true;
+
+  const pivot = new THREE.Group();
+  pivot.rotation.z = side * 0.11;
+  pivot.position.set(side * 0.12, 1.12, 0.28);
+  pivot.add(wing, stripe);
+  return pivot;
+}
+
+function makeAirflowTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 32;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    throw new Error("Partikel-Canvas fehlt.");
+  }
+  const gradient = ctx.createRadialGradient(32, 16, 1.5, 32, 16, 28);
+  gradient.addColorStop(0, "rgba(236, 248, 255, 0.9)");
+  gradient.addColorStop(0.42, "rgba(186, 224, 242, 0.32)");
+  gradient.addColorStop(1, "rgba(170, 214, 236, 0)");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 64, 32);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
 }
 
 function solveTwoBone(
@@ -132,10 +164,15 @@ export function createBike(): BikeRig {
   const glove = new THREE.MeshStandardMaterial({ color: 0x17191d, roughness: 0.55 });
   const shoe = new THREE.MeshStandardMaterial({ color: 0x22262c, roughness: 0.48 });
   const wingMat = new THREE.MeshStandardMaterial({
-    color: 0xcfd8e3,
-    metalness: 0.45,
-    roughness: 0.28,
+    color: 0x2c333c,
+    metalness: 0.72,
+    roughness: 0.26,
     side: THREE.DoubleSide,
+  });
+  const wingAccent = new THREE.MeshStandardMaterial({
+    color: 0xd5dde6,
+    metalness: 0.55,
+    roughness: 0.3,
   });
 
   const rear = createWheel(rubber, alu, chrome);
@@ -224,12 +261,14 @@ export function createBike(): BikeRig {
   hips.rotation.z = Math.PI / 2;
   hips.scale.set(1, 1.05, 0.92);
   const torsoProfile = [
+    new THREE.Vector2(0, 0),
     new THREE.Vector2(0.086, 0),
     new THREE.Vector2(0.112, 0.07),
     new THREE.Vector2(0.132, 0.18),
     new THREE.Vector2(0.148, 0.3),
     new THREE.Vector2(0.136, 0.4),
     new THREE.Vector2(0.07, 0.46),
+    new THREE.Vector2(0, 0.46),
   ];
   const torso = new THREE.Mesh(new THREE.LatheGeometry(torsoProfile, 22), jersey);
   torso.scale.set(1.16, 1, 0.86);
@@ -276,8 +315,8 @@ export function createBike(): BikeRig {
   const handR = handL.clone();
   rider.add(thighL, thighR, shinL, shinR, shoeL, shoeR, upperL, upperR, lowerL, lowerR, handL, handR);
 
-  const wingL = createWing(wingMat, -1);
-  const wingR = createWing(wingMat, 1);
+  const wingL = createWing(wingMat, wingAccent, -1);
+  const wingR = createWing(wingMat, wingAccent, 1);
   lean.add(wingL, wingR);
 
   const particleCount = 80;
@@ -286,7 +325,15 @@ export function createBike(): BikeRig {
   particleGeo.setAttribute("position", new THREE.BufferAttribute(particlePos, 3));
   const particles = new THREE.Points(
     particleGeo,
-    new THREE.PointsMaterial({ color: 0xd7f3ff, size: 0.07, transparent: true, opacity: 0.0, depthWrite: false }),
+    new THREE.PointsMaterial({
+      map: makeAirflowTexture(),
+      color: 0xe7f6ff,
+      size: 0.42,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      sizeAttenuation: true,
+    }),
   );
   lean.add(particles);
 
@@ -313,21 +360,22 @@ export function createBike(): BikeRig {
 
       const hipY = 1.03;
       const hipZ = 0.16;
+      const torsoPitch = -Math.atan2(0.21, 0.32);
       hips.position.set(0, hipY, hipZ);
       torso.position.set(0, hipY + 0.02, hipZ - 0.01);
-      torso.rotation.x = 0.8;
+      torso.rotation.x = torsoPitch;
       shoulders.position.set(0, hipY + 0.34, hipZ - 0.22);
-      shoulders.rotation.x = 0.18;
+      shoulders.rotation.x = 0;
       shoulderCapL.position.set(-0.17, hipY + 0.34, hipZ - 0.22);
       shoulderCapR.position.set(0.17, hipY + 0.34, hipZ - 0.22);
-      pack.position.set(0, hipY + 0.28, hipZ + 0.01);
-      pack.rotation.x = 0.8;
-      strapL.position.set(-0.06, hipY + 0.27, hipZ - 0.05);
-      strapL.rotation.x = 0.72;
-      strapR.position.set(0.06, hipY + 0.27, hipZ - 0.05);
-      strapR.rotation.x = 0.72;
+      pack.position.set(0, hipY + 0.3, hipZ + 0.1);
+      pack.rotation.x = torsoPitch;
+      strapL.position.set(-0.055, hipY + 0.26, hipZ - 0.07);
+      strapL.rotation.x = torsoPitch;
+      strapR.position.set(0.055, hipY + 0.26, hipZ - 0.07);
+      strapR.rotation.x = torsoPitch;
       neck.position.set(0, hipY + 0.42, hipZ - 0.3);
-      neck.rotation.x = 0.28;
+      neck.rotation.x = -Math.atan2(0.06, 0.1);
       head.position.set(0, hipY + 0.52, hipZ - 0.36);
       helmet.position.set(0, hipY + 0.56, hipZ - 0.35);
       visor.position.set(0, hipY + 0.5, hipZ - 0.48);
@@ -359,12 +407,13 @@ export function createBike(): BikeRig {
       handR.position.copy(gripPosR);
 
       const fly = state.flyBlend;
-      wingL.scale.set(-Math.max(0.05, fly), Math.max(0.05, fly), 1);
-      wingR.scale.set(Math.max(0.05, fly), Math.max(0.05, fly), 1);
+      const wingScale = Math.max(0.05, fly);
+      wingL.scale.setScalar(wingScale);
+      wingR.scale.setScalar(wingScale);
       wingL.visible = fly > 0.05;
       wingR.visible = fly > 0.05;
       const mat = particles.material as THREE.PointsMaterial;
-      mat.opacity = fly * 0.7 + (state.turbo ? 0.35 : 0);
+      mat.opacity = fly * 0.42 + (state.turbo ? 0.22 : 0);
       const attr = particleGeo.getAttribute("position") as THREE.BufferAttribute;
       for (let i = 0; i < particleCount; i++) {
         const drift = (time * 8 + i) % 6;
