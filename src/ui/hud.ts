@@ -1,15 +1,16 @@
 import { CHECKPOINTS } from "../game/checkpoints";
 import { POIS, type Poi } from "../game/pois";
+import { relativeToNhn } from "../game/coords";
 import type { RideState } from "../game/physics";
 import { speedKmh } from "../game/physics";
 import type { ScoreState } from "../game/score";
 
 export interface HudHandles {
   setStatus: (text: string) => void;
-  setMeshStatus: (text: string) => void;
   setCollectFlash: (text: string) => void;
   update: (state: RideState, collected: number, score: ScoreState, arrowDeg: number | null) => void;
   bind: (handlers: HudHandlers) => void;
+  minimapCanvas: HTMLCanvasElement;
 }
 
 export interface HudHandlers {
@@ -29,7 +30,7 @@ export function createHud(root: HTMLElement): HudHandles {
       <header class="topbar">
         <div>
           <h1>Bechen Radtour</h1>
-          <p class="subtitle">51515 Kürten · natives NRW-3D-Mesh</p>
+          <p class="subtitle">51515 Kürten · 4 km um den Bechener Esel</p>
         </div>
         <div class="stats">
           <div data-testid="speed">0 km/h</div>
@@ -46,9 +47,11 @@ export function createHud(root: HTMLElement): HudHandles {
         <span>Turbo</span>
         <div class="turbo-bar" data-testid="turbo-bar"><div class="turbo-fill"></div></div>
       </div>
+      <canvas class="minimap" data-testid="minimap" width="168" height="168"></canvas>
       <button type="button" class="menu-toggle" data-testid="menu-toggle" aria-expanded="false">Menü</button>
       <aside class="panel" data-testid="menu-panel">
         <button type="button" data-testid="checkpoint-reset">Checkpoints zurücksetzen</button>
+        <button type="button" data-testid="btn-reset">Start / Reset</button>
         <button type="button" data-testid="mute-toggle">Ton aus</button>
         <label>
           Schnellziel
@@ -57,8 +60,7 @@ export function createHud(root: HTMLElement): HudHandles {
             ${POIS.map((poi) => `<option value="${poi.id}">${poi.name}</option>`).join("")}
           </select>
         </label>
-        <p class="status" data-testid="mesh-status">NRW-3D-Mesh: wird geladen …</p>
-        <p class="status" data-testid="status">Steuerung ist aktiv.</p>
+        <p class="status" data-testid="status">Welt wird geladen …</p>
         <p class="flash" data-testid="flash"></p>
         <details>
           <summary>Steuerung</summary>
@@ -72,10 +74,9 @@ export function createHud(root: HTMLElement): HudHandles {
           <button type="button" data-testid="btn-fly">Fliegen</button>
           <button type="button" data-testid="btn-up" class="fly-only">Hoch</button>
           <button type="button" data-testid="btn-down" class="fly-only">Runter</button>
-          <button type="button" data-testid="btn-reset">Start</button>
         </div>
       </div>
-      <footer class="credits">Geobasis NRW 3D-Mesh &amp; DOP · OSM · dl-de/zero-2-0</footer>
+      <footer class="credits">Geobasis NRW LoD2/DGM1 · OSM · Poly Haven · Three.js</footer>
     </div>
   `;
 
@@ -89,12 +90,12 @@ export function createHud(root: HTMLElement): HudHandles {
   const arrowEl = root.querySelector("[data-testid=dir-arrow]") as HTMLElement;
   const turboFill = root.querySelector(".turbo-fill") as HTMLElement;
   const statusEl = root.querySelector("[data-testid=status]") as HTMLElement;
-  const meshStatusEl = root.querySelector("[data-testid=mesh-status]") as HTMLElement;
   const flashEl = root.querySelector("[data-testid=flash]") as HTMLElement;
   const muteToggle = root.querySelector("[data-testid=mute-toggle]") as HTMLButtonElement;
   const flyOnly = [...root.querySelectorAll(".fly-only")] as HTMLElement[];
   const menuToggle = root.querySelector("[data-testid=menu-toggle]") as HTMLButtonElement;
   const panel = root.querySelector("[data-testid=menu-panel]") as HTMLElement;
+  const minimapCanvas = root.querySelector("[data-testid=minimap]") as HTMLCanvasElement;
   const mobileQuery = window.matchMedia("(max-width: 767px)");
   const syncMenu = () => {
     const mobile = mobileQuery.matches;
@@ -117,27 +118,22 @@ export function createHud(root: HTMLElement): HudHandles {
   mobileQuery.addEventListener("change", syncMenu);
   syncMenu();
 
-  const blurButtons = () => {
-    for (const button of root.querySelectorAll("button")) {
-      button.addEventListener("click", () => button.blur());
-    }
-  };
-  blurButtons();
+  for (const button of root.querySelectorAll("button")) {
+    button.addEventListener("click", () => button.blur());
+  }
 
   return {
+    minimapCanvas,
     setStatus(text: string) {
       statusEl.textContent = text;
-    },
-    setMeshStatus(text: string) {
-      meshStatusEl.textContent = text;
     },
     setCollectFlash(text: string) {
       flashEl.textContent = text;
     },
     update(state, collected, score, arrowDeg) {
       speedEl.textContent = `${speedKmh(state).toFixed(0)} km/h`;
-      altEl.textContent = `Höhe ${state.height.toFixed(0)} m`;
-      modeEl.textContent = state.mode === "fly" ? "Flug" : "Boden";
+      altEl.textContent = `Höhe ${relativeToNhn(state.height).toFixed(0)} m`;
+      modeEl.textContent = state.mode === "fly" ? "Flug" : state.airborne ? "Sprung" : "Boden";
       cpEl.textContent = `${collected} / ${CHECKPOINTS.length}`;
       scoreEl.textContent = `${score.points} Pkt`;
       comboEl.textContent = `Kombo x${Math.max(1, score.combo)}`;

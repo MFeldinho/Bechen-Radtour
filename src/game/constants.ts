@@ -1,22 +1,31 @@
 export const START_LON = 7.209935;
 export const START_LAT = 51.040517;
-export const START_HEADING_DEG = 156;
+export const START_HEADING_DEG = 18;
+export const START_OFFSET_X = 5;
+export const START_OFFSET_Z = 24;
 export const START_NAME = "Bechener Esel / Kölner Straße";
 
-export const I3S_SCENE_SERVER = "https://www.gis.nrw.de/geobasis/3D_mesh/SceneServer";
-export const WMS_DOP_URL = "https://www.wms.nrw.de/geobasis/wms_nw_dop";
-export const WMS_DOP_LAYER = "nw_dop_rgb";
+export const CENTER_LAT = 51.040517;
+export const CENTER_LON = 7.209935;
+export const WORLD_RADIUS_M = 2050;
+export const WORLD_SOUTH = 51.0225;
+export const WORLD_NORTH = 51.0585;
+export const WORLD_WEST = 7.1814;
+export const WORLD_EAST = 7.2384;
 
-export const SCENE_WKID = 25832;
-export const BECHEN_CLIP_CENTER = { easting: 374450, northing: 5655850 };
-export const BECHEN_CLIP_HALF_M = 2000;
-export const FALLBACK_GROUND_M = 228;
+/** Relative Höhe y = NHN - 240; Esel liegt bei ca. 10.24 m. */
+export const FALLBACK_GROUND_M = 10.24;
+export const BASE_ELEVATION_M = 240;
 
-export const STORAGE_KEY = "bechen-radtour-checkpoints-v2";
+export const STORAGE_KEY = "bechen-radtour-checkpoints-v3";
 export const MUTE_STORAGE_KEY = "bechen-radtour-muted-v1";
+export const SCORE_STORAGE_KEY = "bechen-radtour-score-v1";
 
-export const GROUND_CLEARANCE_M = 1.15;
+export const GROUND_CLEARANCE_M = 1.05;
 export const FLY_CLEARANCE_M = 1.4;
 
-export const MAX_GROUND_KMH = 30;
-export const MAX_TURBO_KMH = 60;
+export const MAX_GROUND_KMH = 35;
+export const MAX_TURBO_KMH = 65;
+
+export const CAMERA_BACK_M = 4.55;
+export const CAMERA_HEIGHT_M = 1.92;

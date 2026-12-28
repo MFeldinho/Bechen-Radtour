@@ -1,4 +1,5 @@
-import { MUTE_STORAGE_KEY, STORAGE_KEY } from "./constants";
+import { MUTE_STORAGE_KEY, SCORE_STORAGE_KEY, STORAGE_KEY } from "./constants";
+import { createScoreState, type ScoreState } from "./score";
 
 export interface CheckpointSave {
   collected: string[];
@@ -44,4 +45,32 @@ export function loadMuted(storage: Pick<Storage, "getItem"> | null = globalThis.
 
 export function saveMuted(muted: boolean, storage: Pick<Storage, "setItem"> | null = globalThis.localStorage): void {
   storage?.setItem(MUTE_STORAGE_KEY, muted ? "1" : "0");
+}
+
+export function loadScore(storage: Pick<Storage, "getItem"> | null = globalThis.localStorage): ScoreState {
+  if (!storage) {
+    return createScoreState();
+  }
+  try {
+    const raw = storage.getItem(SCORE_STORAGE_KEY);
+    if (!raw) {
+      return createScoreState();
+    }
+    const parsed = JSON.parse(raw) as Partial<ScoreState>;
+    return {
+      points: typeof parsed.points === "number" ? parsed.points : 0,
+      combo: typeof parsed.combo === "number" ? parsed.combo : 0,
+      lastCollectMs: typeof parsed.lastCollectMs === "number" ? parsed.lastCollectMs : 0,
+    };
+  } catch {
+    return createScoreState();
+  }
+}
+
+export function saveScore(score: ScoreState, storage: Pick<Storage, "setItem"> | null = globalThis.localStorage): void {
+  storage?.setItem(SCORE_STORAGE_KEY, JSON.stringify(score));
+}
+
+export function resetScore(storage: Pick<Storage, "removeItem"> | null = globalThis.localStorage): void {
+  storage?.removeItem(SCORE_STORAGE_KEY);
 }

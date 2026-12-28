@@ -1,76 +1,98 @@
 import "./style.css";
-import "@arcgis/core/assets/esri/themes/light/main.css";
-import { configureArcGisAssets } from "./arcgis/assets";
-import { createBicycle, updateBicycle } from "./arcgis/bicycle";
-import { ChaseCamera } from "./arcgis/chaseCamera";
-import {
-  createMarkers,
-  markCheckpointCollected,
-  resetCheckpointMarkers,
-  updateCheckpointHeights,
-  updateDirectionArrow,
-} from "./arcgis/markers";
-import { createWorld, loadBechenMesh, loadOptionalDop, sampleGroundHeight } from "./arcgis/world";
+import { createBike } from "./bike/model";
+import { ChaseCamera } from "./camera/chase";
 import { GameAudio } from "./game/audio";
 import { CHECKPOINTS, collectNearby, headingToCheckpoint, nextOpenCheckpoint } from "./game/checkpoints";
-import { FALLBACK_GROUND_M } from "./game/constants";
-import { createHeightSmoother, smoothHeight } from "./game/heightSmooth";
+import { headingBetween, localToLonLat, lonLatToLocal } from "./game/coords";
+import type { BuildingFeature, RoadFeature } from "./game/worldData";
+import { pointInPolygon } from "./world/geom";
 import { InputController } from "./game/input";
 import { createRideState, stepRide, type RideState } from "./game/physics";
 import { type Poi } from "./game/pois";
-import { applyCollect, createScoreState, decayCombo } from "./game/score";
-import { loadCollected, loadMuted, resetCollected, saveCollected, saveMuted } from "./game/storage";
-import { lonLatToUtm32 } from "./geo/utm32";
+import { applyAirBonus, applyCollect, createScoreState, decayCombo } from "./game/score";
+import {
+  loadCollected,
+  loadMuted,
+  loadScore,
+  resetCollected,
+  resetScore,
+  saveCollected,
+  saveMuted,
+  saveScore,
+} from "./game/storage";
 import { createHud } from "./ui/hud";
-
-configureArcGisAssets();
+import { Minimap } from "./ui/minimap";
+import { markCheckpointCollected, pulseCheckpoints, resetCheckpointMarkers } from "./world/props";
+import { buildWorld } from "./world/scene";
 
 const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) {
   throw new Error("App-Wurzel fehlt.");
 }
 
-app.innerHTML = `<div id="viewDiv" data-testid="scene"></div><div id="hudRoot"></div>`;
+app.innerHTML = `<div id="scene" data-testid="scene"></div><div id="hudRoot"></div>`;
 
 const hud = createHud(document.querySelector("#hudRoot") as HTMLElement);
 const input = new InputController();
-const smoother = createHeightSmoother();
-const camera = new ChaseCamera();
+const cameraRig = new ChaseCamera();
 const audio = new GameAudio();
 audio.setMuted(loadMuted());
 
-let ride: RideState = createRideState(FALLBACK_GROUND_M);
+let ride: RideState = createRideState();
 let collected = loadCollected();
-let score = createScoreState();
+let score = loadScore();
 let lastTime = performance.now();
-let groundHeight = FALLBACK_GROUND_M;
 let lastTurbo = false;
 let lastMode = ride.mode;
+let lastAirborne = false;
+let collectArmed = false;
+let lastCamX = ride.x;
+let lastCamZ = ride.z;
 
 async function boot(): Promise<void> {
-  const world = createWorld(document.querySelector("#viewDiv") as HTMLDivElement);
-  const bike = createBicycle(world.graphicsLayer);
-  const markers = createMarkers(world.graphicsLayer, groundHeight);
+  hud.setStatus("Echte Bechen-Daten werden geladen …");
+  const container = document.querySelector("#scene") as HTMLElement;
+  hud.setStatus("3D-Welt wird aufgebaut …");
+  const world = await buildWorld(container);
+  const data = world.data;
+  const bike = createBike();
+  world.scene.add(bike.root);
   for (const id of collected) {
-    markCheckpointCollected(markers, id);
+    markCheckpointCollected(world.checkpoints, id);
   }
+  const minimap = new Minimap(hud.minimapCanvas, data.roads);
+  minimap.setCollected(collected);
+
+  const groundNow = () => world.sample(ride.x, ride.z);
+  ride = createRideState(groundNow());
 
   hud.bind({
     onTeleport: (poi: Poi) => {
-      const utm = lonLatToUtm32(poi.lon, poi.lat);
-      ride.lon = poi.lon;
-      ride.lat = poi.lat;
-      ride.easting = utm.easting;
-      ride.northing = utm.northing;
+      const local = lonLatToLocal(poi.lon, poi.lat);
+      if (poi.id === "antonius") {
+        ride.x = -38.2;
+        ride.z = -16.0;
+        ride.headingDeg = headingBetween(ride.x, ride.z, -136.14, -16.08);
+      } else {
+        const snapped = scenicRoadPoint(data.roads, data.buildings, local.x, local.z, poi.id);
+        ride.x = snapped.x;
+        ride.z = snapped.z;
+        ride.headingDeg = headingBetween(ride.x, ride.z, local.x, local.z);
+      }
+      const geo = localToLonLat(ride.x, ride.z);
+      ride.lon = geo.lon;
+      ride.lat = geo.lat;
       ride.speedMps = 0;
+      ride.height = world.sample(ride.x, ride.z) + 1.05;
+      cameraRig.snap();
     },
     onResetCheckpoints: () => {
       collected = new Set();
       resetCollected();
-      resetCheckpointMarkers(markers);
+      resetScore();
       score = createScoreState();
-      collectUnlockAt = performance.now() + 5000;
-      collectArmed = false;
+      resetCheckpointMarkers(world.checkpoints);
+      minimap.setCollected(collected);
       hud.setCollectFlash("Checkpoints zurückgesetzt.");
     },
     onToggleMute: () => {
@@ -99,94 +121,150 @@ async function boot(): Promise<void> {
   });
 
   window.addEventListener("pointerdown", () => audio.unlock(), { once: true });
-
-  await world.view.when();
   document.body.dataset.bikeReady = "1";
   document.body.dataset.checkpointsReady = "1";
-  camera.update(world.view, ride, 0.016);
+  hud.setStatus("Gute Fahrt durch Bechen!");
 
-  hud.setMeshStatus("NRW-3D-Mesh: wird geladen …");
-  hud.setStatus("Fahrrad, Checkpoints und Steuerung sind aktiv.");
-  void loadOptionalDop(world.map);
+  const qaMode = new URLSearchParams(window.location.search).get("qa") === "1";
 
-  let meshReady = false;
-  let collectUnlockAt = performance.now() + 3500;
-  let collectArmed = false;
-  void loadBechenMesh(world).then((mesh) => {
-    meshReady = mesh.meshReady;
-    hud.setMeshStatus(mesh.meshReady ? "NRW-3D-Mesh: geladen" : "NRW-3D-Mesh: offline / Fallback");
-    hud.setStatus(mesh.meshReady ? "3D-Mesh von Bechen geladen. Gute Fahrt!" : mesh.meshError ?? "Mesh nicht verfügbar.");
-  });
+  const renderScene = (now: number) => {
+    bike.update(ride, now / 1000);
+    cameraRig.update(world.camera, ride, 0.016);
+    world.sky.update(ride.x, ride.height, ride.z);
+    world.vegetation.update(now / 1000);
+    pulseCheckpoints(world.checkpoints, now / 1000);
+    hud.update(ride, collected.size, score, null);
+    minimap.draw(ride);
+    world.renderer.render(world.scene, world.camera);
+  };
 
-  const frame = () => {
-    const now = performance.now();
-    let remaining = Math.min(0.25, (now - lastTime) / 1000);
+  const applyQaMode = (mode: string) => {
+    if (mode === "kirche" || mode === "antonius") {
+      ride.x = -38.2;
+      ride.z = -16.0;
+      ride.headingDeg = headingBetween(ride.x, ride.z, -136.14, -16.08);
+      ride.mode = "ground";
+      ride.flyBlend = 0;
+      ride.height = world.sample(ride.x, ride.z) + 1.05;
+    } else if (mode === "flug" || mode === "fly") {
+      ride.x = 5;
+      ride.z = 24;
+      ride.headingDeg = 18;
+      ride.mode = "fly";
+      ride.flyBlend = 1;
+      ride.speedMps = 12;
+      ride.height = world.sample(ride.x, ride.z) + 32;
+    } else {
+      ride = createRideState(world.sample(5, 24));
+    }
+    const geo = localToLonLat(ride.x, ride.z);
+    ride.lon = geo.lon;
+    ride.lat = geo.lat;
+    ride.speedMps = mode === "flug" || mode === "fly" ? 12 : 0;
+    cameraRig.snap();
+  };
+
+  if (qaMode) {
+    world.renderer.setPixelRatio(1);
+    world.renderer.setSize(container.clientWidth, Math.max(1, container.clientHeight));
+    let painting = false;
+    const paintQa = () => {
+      if (painting) return;
+      painting = true;
+      renderScene(performance.now());
+      document.body.dataset.qaFrame = String(Number(document.body.dataset.qaFrame ?? "0") + 1);
+      painting = false;
+    };
+    const qaApi = {
+      setMode(mode: string) {
+        applyQaMode(mode);
+        document.body.dataset.qaFrame = "0";
+        window.requestAnimationFrame(paintQa);
+      },
+      renderOnce() {
+        window.requestAnimationFrame(paintQa);
+      },
+      capturePng() {
+        paintQa();
+        return world.renderer.domElement.toDataURL("image/png");
+      },
+    };
+    (window as Window & { __bechenQA?: typeof qaApi }).__bechenQA = qaApi;
+    applyQaMode("esel");
+    document.body.dataset.qaFrame = "0";
+    window.requestAnimationFrame(paintQa);
+    return;
+  }
+
+  const frame = (now: number) => {
+    const frameDt = Math.min(1.25, Math.max(0, (now - lastTime) / 1000));
     lastTime = now;
+    let remaining = frameDt;
     const controls = input.sample();
+    const groundHeight = groundNow();
     while (remaining > 0) {
       const step = Math.min(0.05, remaining);
-      ride = stepRide(ride, controls, step, groundHeight);
+      ride = stepRide(ride, controls, step, { groundHeight, ramps: undefined });
       remaining -= step;
       controls.toggleFly = false;
       controls.reset = false;
     }
-    updateBicycle(bike, ride);
-    camera.update(world.view, ride, 0.016);
+
+    bike.update(ride, now / 1000);
+    if (Math.hypot(ride.x - lastCamX, ride.z - lastCamZ) > 18) {
+      cameraRig.snap();
+    }
+    lastCamX = ride.x;
+    lastCamZ = ride.z;
+    cameraRig.update(world.camera, ride, Math.min(0.08, frameDt || 0.016));
+    world.sky.update(ride.x, ride.height, ride.z);
+    world.vegetation.update(now / 1000);
+    pulseCheckpoints(world.checkpoints, now / 1000);
 
     const next = nextOpenCheckpoint(collected, ride.lon, ride.lat);
     const arrowDeg = next ? headingToCheckpoint(ride.lon, ride.lat, next) : null;
-    updateDirectionArrow(markers, ride.easting, ride.northing, ride.height, ride.headingDeg, next);
     score = decayCombo(score, now);
     hud.update(ride, collected.size, score, arrowDeg);
+    minimap.draw(ride);
 
-    if (ride.turbo && !lastTurbo) {
-      audio.playBoost();
-    }
-    if (ride.mode === "fly" && lastMode !== "fly") {
-      audio.playTakeoff();
+    if (ride.turbo && !lastTurbo) audio.playBoost();
+    if (ride.mode === "fly" && lastMode !== "fly") audio.playTakeoff();
+    if (ride.airborne && !lastAirborne) audio.playJump();
+    if (!ride.airborne && lastAirborne) {
+      audio.playLand();
+      const bonus = applyAirBonus(score, ride.airTime > 0 ? ride.airTime : 0.4, now);
+      if (bonus.gained > 0) {
+        score = bonus.state;
+        saveScore(score);
+        hud.setCollectFlash(`Airtime +${bonus.gained}`);
+      }
     }
     lastTurbo = ride.turbo;
     lastMode = ride.mode;
+    lastAirborne = ride.airborne;
 
-    if (!collectArmed) {
-      const start = lonLatToUtm32(7.209935, 51.040517);
-      const moved = Math.hypot(ride.easting - start.easting, ride.northing - start.northing);
-      if (moved > 4) {
-        collectArmed = true;
-      }
+    if (!collectArmed && Math.hypot(ride.x - 5, ride.z - 24) > 4) {
+      collectArmed = true;
     }
-    const gained =
-      collectArmed && now >= collectUnlockAt
-        ? collectNearby(collected, ride.lon, ride.lat, ride.height, groundHeight)
-        : [];
+    const gained = collectArmed ? collectNearby(collected, ride.lon, ride.lat, ride.height, groundHeight) : [];
     if (gained.length > 0) {
       saveCollected(collected);
+      minimap.setCollected(collected);
       for (const id of gained) {
-        markCheckpointCollected(markers, id);
+        markCheckpointCollected(world.checkpoints, id);
         const checkpoint = CHECKPOINTS.find((item) => item.id === id);
         const result = applyCollect(score, checkpoint?.points ?? 250, now);
         score = result.state;
+        saveScore(score);
         hud.setCollectFlash(`+${result.gained} · ${checkpoint?.name ?? "Checkpoint"}!`);
         audio.playCollect();
       }
     }
 
+    world.renderer.render(world.scene, world.camera);
     window.requestAnimationFrame(frame);
   };
   window.requestAnimationFrame(frame);
-
-  const tickHeight = async () => {
-    const sample = await sampleGroundHeight(world, ride.easting, ride.northing, meshReady);
-    const smoothed = smoothHeight(smoother, sample ?? (meshReady ? undefined : FALLBACK_GROUND_M), 0.2, 6);
-    if (smoothed !== null) {
-      groundHeight = smoothed;
-      updateCheckpointHeights(markers, groundHeight);
-    }
-    window.setTimeout(() => {
-      void tickHeight();
-    }, 180);
-  };
-  void tickHeight();
 }
 
 boot().catch((error: unknown) => {
@@ -194,3 +272,88 @@ boot().catch((error: unknown) => {
   hud.setStatus(`Start fehlgeschlagen: ${message}`);
 });
 
+function buildingClearance(buildings: BuildingFeature[], x: number, z: number): number {
+  let best = 40;
+  for (const building of buildings) {
+    if (pointInPolygon(x, z, building.pts)) return 0;
+    let cx = 0;
+    let cz = 0;
+    for (const p of building.pts) {
+      cx += p[0];
+      cz += p[1];
+    }
+    const n = Math.max(1, building.pts.length);
+    best = Math.min(best, Math.hypot(cx / n - x, cz / n - z));
+  }
+  return best;
+}
+
+function scenicRoadPoint(
+  roads: RoadFeature[],
+  buildings: BuildingFeature[],
+  x: number,
+  z: number,
+  poiId: string,
+): { x: number; z: number } {
+  const driveable = new Set(["primary", "primary_link", "secondary", "tertiary", "residential", "unclassified", "living_street"]);
+  const preferredNames =
+    poiId === "antonius"
+      ? ["Odenthaler Straße", "Altenberger Straße", "Alte Schulstraße"]
+      : [];
+  const preferred = roads.filter((road) => driveable.has(road.type));
+  const named = preferred.filter((road) => preferredNames.includes(road.name ?? ""));
+  const pool = named.length > 0 ? named : preferred.length > 0 ? preferred : roads;
+  let best = { x, z, score: Number.NEGATIVE_INFINITY };
+  for (const road of pool) {
+    for (let i = 1; i < road.pts.length; i++) {
+      const a = road.pts[i - 1]!;
+      const b = road.pts[i]!;
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      const len = Math.hypot(dx, dz) || 1;
+      const steps = Math.max(1, Math.ceil(len / 4));
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const px = a[0] + dx * t;
+        const pz = a[1] + dz * t;
+        const dist = Math.hypot(px - x, pz - z);
+        if (dist < 18 || dist > 62) continue;
+        const clearance = buildingClearance(buildings, px, pz);
+        if (clearance < 7) continue;
+        const namedBonus = preferredNames.includes(road.name ?? "") ? 8 : 0;
+        const score = namedBonus + clearance * 0.35 - Math.abs(dist - 36) * 0.12;
+        if (score > best.score) {
+          best = { x: px, z: pz, score };
+        }
+      }
+    }
+  }
+  if (best.score === Number.NEGATIVE_INFINITY) {
+    return nearestRoadPoint(roads, x, z);
+  }
+  return best;
+}
+
+function nearestRoadPoint(roads: RoadFeature[], x: number, z: number): { x: number; z: number } {
+  const driveable = new Set(["primary", "primary_link", "secondary", "tertiary", "residential", "unclassified", "living_street"]);
+  const preferred = roads.filter((road) => driveable.has(road.type));
+  const pool = preferred.length > 0 ? preferred : roads;
+  let best = { x, z, dist: Number.POSITIVE_INFINITY };
+  for (const road of pool) {
+    for (let i = 1; i < road.pts.length; i++) {
+      const a = road.pts[i - 1]!;
+      const b = road.pts[i]!;
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      const len2 = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / len2));
+      const px = a[0] + dx * t;
+      const pz = a[1] + dz * t;
+      const dist = Math.hypot(px - x, pz - z);
+      if (dist < best.dist) {
+        best = { x: px, z: pz, dist };
+      }
+    }
+  }
+  return best;
+}

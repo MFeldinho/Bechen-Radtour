@@ -8,7 +8,8 @@ export class GameAudio {
 
   unlock(): void {
     if (!this.ctx) {
-      const Ctor = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      const Ctor =
+        window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!Ctor) {
         return;
       }
@@ -29,6 +30,15 @@ export class GameAudio {
 
   playTakeoff(): void {
     this.tone(240, 0.18, "sine", 0.06, 520);
+  }
+
+  playJump(): void {
+    this.tone(140, 0.16, "square", 0.04, 90);
+    this.tone(320, 0.12, "triangle", 0.035, 180);
+  }
+
+  playLand(): void {
+    this.tone(90, 0.1, "sine", 0.05, 50);
   }
 
   private tone(startHz: number, duration: number, type: OscillatorType, gainValue: number, endHz: number): void {
