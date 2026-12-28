@@ -19,7 +19,7 @@ export interface VegetationRig {
   update: (time: number) => void;
 }
 
-const LEAF_COLORS = [0x6faf55, 0x5e9d4c, 0x7cbc62, 0x4f8f45];
+const LEAF_COLORS = [0x3f5130, 0x354628, 0x4a5836, 0x2f4026];
 const ISLAND_X = 19.68;
 const ISLAND_Z = -13.03;
 
@@ -237,8 +237,8 @@ function organicBlob(radius: number, detail: number, seed: number, squashY: numb
       const z = pos.getZ(i);
       const wobble =
         1 +
-        0.07 * Math.sin(x * 2.4 + seed) * Math.cos(z * 2.1 + seed * 0.6) +
-        0.045 * Math.sin(y * 3.3 + seed * 1.4);
+        0.12 * Math.sin(x * 2.4 + seed) * Math.cos(z * 2.1 + seed * 0.6) +
+        0.08 * Math.sin(y * 3.3 + seed * 1.4);
       pos.setXYZ(i, x * wobble, y * wobble * squashY, z * wobble);
     }
     pos.needsUpdate = true;
@@ -265,6 +265,8 @@ function makeLeafCanopy(): THREE.BufferGeometry {
     [0.28, 3.35, -0.92, 1.12, 2.8],
     [-0.22, 4.85, 0.42, 1.05, 3.6],
     [0.55, 4.55, -0.48, 0.92, 4.4],
+    [-0.62, 2.95, 0.7, 0.86, 5.2],
+    [0.78, 3.05, -0.62, 0.8, 6.1],
   ];
   const parts = clusters.map(([x, y, z, radius, seed]) => {
     const blob = organicBlob(radius, 1, seed, 0.86);
@@ -401,7 +403,7 @@ export function createVegetation(
     return mesh;
   });
 
-  const needle = foliageMaterial(0x2f6b45, 0.028);
+  const needle = foliageMaterial(0x2c4a38, 0.028);
   swayUniforms.push(needle.uniforms);
   const pineTops = new THREE.InstancedMesh(makePineCrown(), needle.material, Math.max(1, pines.length));
 

@@ -38,7 +38,7 @@ function addDonkey(root: THREE.Group, x: number, y: number, z: number): void {
 
   const lawn = new THREE.Mesh(
     new THREE.CylinderGeometry(ROUNDABOUT_ISLAND.radius - 0.15, ROUNDABOUT_ISLAND.radius - 0.15, 0.1, 40),
-    new THREE.MeshStandardMaterial({ color: 0x6f9a52, roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: 0x465338, roughness: 0.94 }),
   );
   lawn.position.y = 0.08;
   lawn.receiveShadow = true;
@@ -56,7 +56,7 @@ function addDonkey(root: THREE.Group, x: number, y: number, z: number): void {
 
   const bed = new THREE.Mesh(
     new THREE.CylinderGeometry(2.35, 2.45, 0.16, 28),
-    new THREE.MeshStandardMaterial({ color: 0x5d8a46, roughness: 0.88 }),
+    new THREE.MeshStandardMaterial({ color: 0x4c5c38, roughness: 0.9 }),
   );
   bed.position.y = 0.16;
   bed.receiveShadow = true;
@@ -236,7 +236,7 @@ function pointedArch(width: number, height: number, depth: number, material: THR
 
 function addChurch(root: THREE.Group, sample: (x: number, z: number) => number): void {
   const ground = sample(CHURCH_TOWER.x, CHURCH_TOWER.z);
-  const stone = new THREE.MeshStandardMaterial({ color: 0xe7dcc8, roughness: 0.78, metalness: 0.02 });
+  const stone = new THREE.MeshStandardMaterial({ color: 0xcfc3b0, roughness: 0.82, metalness: 0.02 });
   const recess = new THREE.MeshStandardMaterial({ color: 0x2a3036, roughness: 0.45, metalness: 0.08 });
   const slate = new THREE.MeshStandardMaterial({ color: 0x4a5560, roughness: 0.52, metalness: 0.08 });
   const gold = new THREE.MeshStandardMaterial({

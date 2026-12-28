@@ -29,7 +29,7 @@ export function createHud(root: HTMLElement): HudHandles {
     <div class="hud" data-testid="hud">
       <header class="topbar">
         <div>
-          <h1>Bechen Radtour</h1>
+          <h1>GTA: Bechen</h1>
           <p class="subtitle">51515 Kürten · 4 km um den Bechener Esel</p>
         </div>
         <div class="stats">

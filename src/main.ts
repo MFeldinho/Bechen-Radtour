@@ -78,7 +78,9 @@ async function boot(): Promise<void> {
         ride.x = -80;
         ride.z = -0.4;
         ride.headingDeg = headingBetween(ride.x, ride.z, -126, -14);
+        cameraRig.lookLift = 2.6;
       } else {
+        cameraRig.lookLift = 0;
         const snapped = scenicRoadPoint(data.roads, data.buildings, local.x, local.z, poi.id);
         ride.x = snapped.x;
         ride.z = snapped.z;
@@ -149,10 +151,12 @@ async function boot(): Promise<void> {
       ride.x = -80;
       ride.z = -0.4;
       ride.headingDeg = headingBetween(ride.x, ride.z, -126, -14);
+      cameraRig.lookLift = 2.6;
       ride.mode = "ground";
       ride.flyBlend = 0;
       ride.height = world.sample(ride.x, ride.z) + 1.05;
     } else if (mode === "flug" || mode === "fly") {
+      cameraRig.lookLift = 0;
       ride.x = 5;
       ride.z = 24;
       ride.headingDeg = 18;
@@ -161,6 +165,7 @@ async function boot(): Promise<void> {
       ride.speedMps = 12;
       ride.height = world.sample(ride.x, ride.z) + 32;
     } else {
+      cameraRig.lookLift = 0;
       ride = createRideState(world.sample(5, 24));
     }
     const geo = localToLonLat(ride.x, ride.z);

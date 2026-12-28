@@ -189,7 +189,8 @@ export function createTerrain(
     map: textures.grass.map,
     normalMap: textures.grass.normalMap,
     roughnessMap: textures.grass.roughnessMap,
-    roughness: 0.92,
+    color: 0xcfc4ae,
+    roughness: 0.94,
     metalness: 0.02,
   });
   applySplat(material, splat, textures);

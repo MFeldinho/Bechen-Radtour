@@ -147,7 +147,7 @@ export function createBike(): BikeRig {
   root.add(lean);
 
   const frameMat = new THREE.MeshStandardMaterial({
-    color: 0xb4232c,
+    color: 0x8e2a30,
     metalness: 0.58,
     roughness: 0.26,
     envMapIntensity: 1.1,
@@ -156,7 +156,7 @@ export function createBike(): BikeRig {
   const alu = new THREE.MeshStandardMaterial({ color: 0xc5ccd3, metalness: 0.86, roughness: 0.24, envMapIntensity: 1.2 });
   const chrome = new THREE.MeshStandardMaterial({ color: 0xe8edf1, metalness: 0.96, roughness: 0.14, envMapIntensity: 1.3 });
   const rubber = new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.92, metalness: 0.02 });
-  const jersey = new THREE.MeshStandardMaterial({ color: 0x1d63c4, roughness: 0.52 });
+  const jersey = new THREE.MeshStandardMaterial({ color: 0x2c4d73, roughness: 0.58 });
   const shorts = new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.62 });
   const skin = new THREE.MeshStandardMaterial({ color: 0xd7a07c, roughness: 0.62 });
   const helmetMat = new THREE.MeshStandardMaterial({ color: 0x2c3138, roughness: 0.32, metalness: 0.18, envMapIntensity: 0.95 });

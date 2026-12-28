@@ -8,6 +8,7 @@ export class ChaseCamera {
   private look = new THREE.Vector3();
   private initialized = false;
   fov = 62;
+  lookLift = 0;
 
   snap(): void {
     this.initialized = false;
@@ -25,7 +26,7 @@ export class ChaseCamera {
       state.z - dir.z * back - dir.x * side,
     );
     const lookAhead = state.mode === "fly" ? 3.4 : 6.4;
-    const lookY = state.mode === "fly" ? state.height + 0.35 : state.height + 1.05;
+    const lookY = (state.mode === "fly" ? state.height + 0.35 : state.height + 1.05) + this.lookLift;
     const lookTarget = new THREE.Vector3(state.x + dir.x * lookAhead, lookY, state.z + dir.z * lookAhead);
     if (!this.initialized) {
       this.current.copy(desired);

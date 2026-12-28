@@ -128,7 +128,7 @@ export function createVillageLife(
 
   const hedgeMesh = new THREE.InstancedMesh(
     new THREE.BoxGeometry(2.3, 0.8, 0.42),
-    new THREE.MeshStandardMaterial({ color: 0x4f8a45, roughness: 0.9 }),
+    new THREE.MeshStandardMaterial({ color: 0x4a623c, roughness: 0.92 }),
     Math.max(1, hedges.length),
   );
   hedges.forEach((item, i) => place(hedgeMesh, i, item.x, item.y + 0.4, item.z, item.yaw));
@@ -300,7 +300,7 @@ export function createVillageLife(
     if (!spot) continue;
     const y = sample(spot.x, spot.z);
     if (item.kind === "post") {
-      const box = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.66, 0.3), new THREE.MeshStandardMaterial({ color: 0xf0c400, roughness: 0.45 }));
+      const box = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.66, 0.3), new THREE.MeshStandardMaterial({ color: 0xc4a03a, roughness: 0.52 }));
       box.position.set(spot.x, y + 0.82, spot.z);
       root.add(box);
     } else if (item.kind === "bin") {

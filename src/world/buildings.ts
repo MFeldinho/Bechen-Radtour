@@ -50,7 +50,7 @@ float mullion = glass * (1.0 - step(0.01, abs(fu - 0.5)));
 float sill = step(0.35, fu) * step(fu, 0.65) * step(0.31, fv) * step(fv, 0.345) * (1.0 - skip);
 float door = (1.0 - step(0.5, storeyIndex)) * step(0.44, fu) * step(fu, 0.56) * step(0.02, fv) * step(fv, 0.62) * step(0.62, fract(bayIndex * 0.41));
 vec3 wall = mix(diffuseColor.rgb, ${tint}, 0.72);
-wall *= 1.08;
+wall *= 0.96;
 vec3 frameCol = vec3(0.34, 0.32, 0.29);
 vec3 glassCol = vec3(0.10, 0.13, 0.16);
 vec3 sillCol = mix(wall, vec3(0.62, 0.58, 0.52), 0.35);
@@ -129,13 +129,13 @@ function paintMesh(root: THREE.Object3D, grain: THREE.Texture): void {
       const civic = name === "walls_civic";
       const cool = name === "walls_plaster_cool";
       const kind: FacadeKind = civic ? "civic" : cool ? "cool" : "warm";
-      const material = cleanMaterial(civic ? 0xe8dcc8 : cool ? 0xe4e0d8 : 0xf4eee3, civic ? 0.78 : 0.86, grain);
+      const material = cleanMaterial(civic ? 0xd5cbbd : cool ? 0xcfcbc3 : 0xddd4c6, civic ? 0.8 : 0.88, grain);
       applyWindowLayer(material, kind);
       node.material = material;
       return;
     }
     if (name === "roofs_red") {
-      node.material = cleanMaterial(0xa34432, 0.68, null);
+      node.material = cleanMaterial(0x7d4338, 0.72, null);
       return;
     }
     if (name === "roofs_slate") {

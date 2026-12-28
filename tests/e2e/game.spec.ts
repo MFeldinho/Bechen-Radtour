@@ -35,7 +35,7 @@ test("startet die App und zeigt das HUD", async ({ page }) => {
   const errors = attachErrorGuards(page);
   await page.goto("/");
   await waitUntilReady(page);
-  await expect(page.getByRole("heading", { name: "Bechen Radtour" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "GTA: Bechen" })).toBeVisible();
   await expect(page.getByTestId("speed")).toContainText("km/h");
   await expect(page.getByTestId("checkpoints")).toContainText("/ 12");
   await expect(page.getByTestId("minimap")).toBeVisible();

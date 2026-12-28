@@ -385,7 +385,7 @@ export function createRoads(
   add(
     asphaltSide,
     pbrMaterial(textures.asphalt, {
-      color: 0xb7b4ae,
+      color: 0x8e8b86,
       roughness: 0.86,
       polygonOffset: true,
       polygonOffsetFactor: -3,
@@ -396,7 +396,7 @@ export function createRoads(
   add(
     asphaltMain,
     pbrMaterial(textures.asphalt, {
-      color: 0xb4b1ab,
+      color: 0x86837e,
       roughness: 0.84,
       polygonOffset: true,
       polygonOffsetFactor: -4,
@@ -407,7 +407,7 @@ export function createRoads(
   add(
     walks,
     new THREE.MeshStandardMaterial({
-      color: 0xc8c2b6,
+      color: 0xb0aaa0,
       roughness: 0.88,
       polygonOffset: true,
       polygonOffsetFactor: -2,
@@ -429,7 +429,7 @@ export function createRoads(
   add(
     lines,
     new THREE.MeshStandardMaterial({
-      color: 0xf4f1e8,
+      color: 0xe4dfd4,
       roughness: 0.55,
       polygonOffset: true,
       polygonOffsetFactor: -6,
