@@ -368,10 +368,187 @@ function makeTownSign(): THREE.Group {
   return group;
 }
 
+function stoneTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Naturstein-Canvas fehlt.");
+  ctx.fillStyle = "#6f675c";
+  ctx.fillRect(0, 0, 256, 256);
+  const tones = ["#8a8074", "#7a7166", "#95897a", "#655e54", "#a39888"];
+  for (let row = 0; row < 8; row++) {
+    const y = row * 32;
+    const shift = row % 2 === 0 ? 0 : 18;
+    for (let col = -1; col < 7; col++) {
+      ctx.fillStyle = tones[(row * 3 + col + 8) % tones.length]!;
+      ctx.fillRect(col * 42 + shift + 2, y + 2, 38, 28);
+    }
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(2.4, 1.2);
+  return map;
+}
+
+function addStairFlight(
+  root: THREE.Group,
+  sample: (x: number, z: number) => number,
+  bottom: { x: number; z: number },
+  top: { x: number; z: number },
+  tread: THREE.Material,
+  riser: THREE.Material,
+  rail: THREE.Material,
+): void {
+  const steps = 16;
+  const dx = top.x - bottom.x;
+  const dz = top.z - bottom.z;
+  const yaw = Math.atan2(dx, dz);
+  const width = 3.1;
+  let prevY = sample(bottom.x, bottom.z);
+  for (let i = 0; i < steps; i++) {
+    const t = (i + 0.5) / steps;
+    const sx = bottom.x + dx * t;
+    const sz = bottom.z + dz * t;
+    const ground = sample(sx, sz);
+    const treadY = Math.max(ground + 0.05, prevY + 0.11);
+    const step = new THREE.Mesh(new THREE.BoxGeometry(width, 0.16, 0.72), tread);
+    step.position.set(sx, treadY, sz);
+    step.rotation.y = yaw;
+    step.castShadow = true;
+    step.receiveShadow = true;
+    root.add(step);
+    const rise = Math.max(0.12, treadY - prevY);
+    const face = new THREE.Mesh(new THREE.BoxGeometry(width, rise, 0.12), riser);
+    face.position.set(sx - (dx / steps) * 0.42, treadY - rise * 0.5, sz - (dz / steps) * 0.42);
+    face.rotation.y = yaw;
+    face.castShadow = true;
+    face.receiveShadow = true;
+    root.add(face);
+    prevY = treadY;
+  }
+  for (const side of [-1.62, 1.62]) {
+    const cheekLen = Math.hypot(dx, dz);
+    const mx = (bottom.x + top.x) * 0.5 + Math.cos(yaw) * side;
+    const mz = (bottom.z + top.z) * 0.5 - Math.sin(yaw) * side;
+    const low = sample(bottom.x, bottom.z);
+    const high = sample(top.x, top.z);
+    const cheek = new THREE.Mesh(new THREE.BoxGeometry(0.28, Math.max(0.7, high - low + 0.45), cheekLen), riser);
+    cheek.position.set(mx, (low + high) * 0.5 + 0.1, mz);
+    cheek.rotation.y = yaw;
+    cheek.castShadow = true;
+    cheek.receiveShadow = true;
+    root.add(cheek);
+    for (let i = 0; i <= steps; i += 2) {
+      const t = i / steps;
+      const sx = bottom.x + dx * t + Math.cos(yaw) * side;
+      const sz = bottom.z + dz * t - Math.sin(yaw) * side;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.95, 6), rail);
+      post.position.set(sx, sample(sx, sz) + 0.62, sz);
+      root.add(post);
+    }
+  }
+}
+
+function addChurchHill(root: THREE.Group, sample: (x: number, z: number) => number): void {
+  const stoneMap = stoneTexture();
+  const stone = new THREE.MeshStandardMaterial({ map: stoneMap, color: 0xd2c6b4, roughness: 0.86 });
+  const coping = new THREE.MeshStandardMaterial({ color: 0xcbbfae, roughness: 0.72 });
+  const paving = new THREE.MeshStandardMaterial({ color: 0xcfc6b6, roughness: 0.82 });
+  const rail = new THREE.MeshStandardMaterial({ color: 0x4d545c, metalness: 0.55, roughness: 0.35 });
+  const wood = new THREE.MeshStandardMaterial({ color: 0x7a5230, roughness: 0.76 });
+
+  const plazaGeo = new THREE.CircleGeometry(17.5, 28);
+  const plazaPos = plazaGeo.attributes.position;
+  if (plazaPos) {
+    for (let i = 0; i < plazaPos.count; i++) {
+      const lx = plazaPos.getX(i);
+      const lz = plazaPos.getY(i);
+      plazaPos.setZ(i, sample(-118 + lx, -24 + lz) + 0.05 - sample(-118, -24));
+    }
+    plazaGeo.computeVertexNormals();
+  }
+  const plaza = new THREE.Mesh(plazaGeo, paving);
+  plaza.rotation.x = -Math.PI / 2;
+  plaza.position.set(-118, sample(-118, -24), -24);
+  plaza.receiveShadow = true;
+  root.add(plaza);
+
+  const wallPts: [number, number][] = [
+    [-148.9, 4.58],
+    [-135.7, 1.4],
+    [-122.1, -0.63],
+    [-108.3, -2.41],
+    [-94.8, -4.48],
+    [-81.2, -6.84],
+  ];
+  const stairGap = { x: -126.2, z: 0.4 };
+  for (let i = 0; i < wallPts.length - 1; i++) {
+    const a = wallPts[i]!;
+    const b = wallPts[i + 1]!;
+    const dx = b[0] - a[0];
+    const dz = b[1] - a[1];
+    const len = Math.hypot(dx, dz) || 1;
+    const mx = (a[0] + b[0]) * 0.5;
+    const mz = (a[1] + b[1]) * 0.5;
+    if (Math.hypot(mx - stairGap.x, mz - stairGap.z) < 3.4) continue;
+    const nx = -dz / len;
+    const nz = dx / len;
+    const streetY = sample(mx + nx * 3.4, mz + nz * 3.4);
+    const hillY = sample(mx - nx * 2.6, mz - nz * 2.6);
+    const bottom = Math.min(streetY, hillY) - 0.42;
+    const top = Math.max(streetY, hillY, bottom + 1.85) + 0.06;
+    const height = top - bottom;
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(len + 0.2, height, 0.58), stone);
+    wall.position.set(mx, bottom + height * 0.5, mz);
+    wall.rotation.y = Math.atan2(dx, dz);
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    root.add(wall);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(len + 0.28, 0.14, 0.7), coping);
+    cap.position.set(mx, top + 0.04, mz);
+    cap.rotation.y = wall.rotation.y;
+    cap.castShadow = true;
+    root.add(cap);
+  }
+
+  addStairFlight(root, sample, { x: -127.1, z: 1.03 }, { x: -118.6, z: -11.8 }, coping, stone, rail);
+  addStairFlight(root, sample, { x: -96.8, z: -5.4 }, { x: -108.2, z: -15.2 }, coping, stone, rail);
+
+  const cross = new THREE.Group();
+  const crossY = sample(-124.5, -18);
+  cross.position.set(-124.5, crossY, -18);
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.4, 0.16), stone);
+  post.position.y = 1.2;
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.16, 0.16), stone);
+  arm.position.y = 1.85;
+  cross.add(post, arm);
+  root.add(cross);
+
+  for (const [bx, bz, yaw] of [
+    [-112, -20, 0.4],
+    [-128, -28, -0.6],
+    [-108, -30, 1.2],
+  ] as const) {
+    const bench = new THREE.Group();
+    bench.position.set(bx, sample(bx, bz), bz);
+    bench.rotation.y = yaw;
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 0.42), wood);
+    seat.position.y = 0.46;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.38, 0.06), wood);
+    back.position.set(0, 0.7, -0.2);
+    bench.add(seat, back);
+    root.add(bench);
+  }
+}
+
 export function createLandmarks(sample: (x: number, z: number) => number): THREE.Group {
   const root = new THREE.Group();
   addDonkey(root, ROUNDABOUT_ISLAND.x, sample(ROUNDABOUT_ISLAND.x, ROUNDABOUT_ISLAND.z), ROUNDABOUT_ISLAND.z);
   addChurch(root, sample);
+  addChurchHill(root, sample);
 
   const signA = makeTownSign();
   const signAx = 11.4;

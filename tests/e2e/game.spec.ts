@@ -17,11 +17,18 @@ function attachErrorGuards(page: import("@playwright/test").Page): string[] {
   return errors;
 }
 
-async function waitUntilReady(page: import("@playwright/test").Page): Promise<void> {
+async function waitUntilReady(page: import("@playwright/test").Page, dismissStart = true): Promise<void> {
   await expect(page.getByTestId("hud")).toBeVisible();
   await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 180_000 });
   await expect(page.locator("body")).toHaveAttribute("data-bike-ready", "1", { timeout: 180_000 });
   await expect(page.getByTestId("status")).toContainText("Gute Fahrt", { timeout: 180_000 });
+  if (!dismissStart) return;
+  const start = page.getByTestId("start-go");
+  if (await start.isVisible()) {
+    await expect(start).toBeEnabled({ timeout: 30_000 });
+    await start.click();
+    await expect(page.getByTestId("start-screen")).toBeHidden({ timeout: 10_000 });
+  }
 }
 
 test("startet die App und zeigt das HUD", async ({ page }) => {
@@ -108,9 +115,9 @@ test("nimmt Desktop-Screenshots an Esel, Kirche und im Flug auf", async ({ page 
   mkdirSync("/opt/cursor/artifacts", { recursive: true });
   const errors = attachErrorGuards(page);
   await waitForQa(page);
-  await qaShot(page, "esel", "/opt/cursor/artifacts/v5-desktop-esel.png");
-  await qaShot(page, "kirche", "/opt/cursor/artifacts/v5-desktop-kirche.png");
-  await qaShot(page, "flug", "/opt/cursor/artifacts/v5-desktop-flug.png");
+  await qaShot(page, "esel", "/opt/cursor/artifacts/v6-desktop-esel.png");
+  await qaShot(page, "kirche", "/opt/cursor/artifacts/v6-desktop-kirche.png");
+  await qaShot(page, "flug", "/opt/cursor/artifacts/v6-desktop-flug.png");
   await expect(page.getByTestId("mode")).toHaveText("Flug");
   expect(errors, errors.join("\n")).toEqual([]);
 });
@@ -122,6 +129,38 @@ test("nimmt Handy-Screenshot auf der Kölner Straße auf", async ({ page }, test
   await page.setViewportSize({ width: 390, height: 844 });
   await waitForQa(page);
   await expect(page.getByTestId("menu-panel")).toBeHidden();
-  await qaShot(page, "esel", "/opt/cursor/artifacts/v5-handy.png");
+  await qaShot(page, "esel", "/opt/cursor/artifacts/v6-handy.png");
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("zeigt den GTA-Startscreen auf dem Desktop", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "nur Desktop");
+  mkdirSync("/opt/cursor/artifacts", { recursive: true });
+  const errors = attachErrorGuards(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto("/");
+  await waitUntilReady(page, false);
+  await expect(page.getByTestId("start-screen")).toBeVisible();
+  await expect(page.getByTestId("start-go")).toBeEnabled();
+  const client = await page.context().newCDPSession(page);
+  const shot = await client.send("Page.captureScreenshot", { format: "png", fromSurface: true });
+  writeFileSync("/opt/cursor/artifacts/v6-startscreen.png", Buffer.from(shot.data, "base64"));
+  await client.detach();
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("zeigt den GTA-Startscreen auf dem Handy", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "nur Mobile");
+  mkdirSync("/opt/cursor/artifacts", { recursive: true });
+  const errors = attachErrorGuards(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await waitUntilReady(page, false);
+  await expect(page.getByTestId("start-screen")).toBeVisible();
+  await expect(page.getByTestId("start-go")).toBeVisible();
+  const client = await page.context().newCDPSession(page);
+  const shot = await client.send("Page.captureScreenshot", { format: "png", fromSurface: true });
+  writeFileSync("/opt/cursor/artifacts/v6-startscreen-handy.png", Buffer.from(shot.data, "base64"));
+  await client.detach();
   expect(errors, errors.join("\n")).toEqual([]);
 });

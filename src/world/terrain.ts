@@ -6,6 +6,7 @@ import type { WorldTextures } from "./textures";
 export interface TerrainMesh {
   mesh: THREE.Mesh;
   sample: (x: number, z: number) => number;
+  rawSample: (x: number, z: number) => number;
 }
 
 function rasterizeSplat(areas: AreaFeature[], size: number, min: number, max: number): THREE.CanvasTexture {
@@ -134,7 +135,12 @@ normal = normalize(normal + vec3(nLand.x, 0.0, nLand.y) * 0.72);`,
   material.customProgramCacheKey = () => "bechen-terrain-splat";
 }
 
-export function createTerrain(grid: Dgm1Grid, textures: WorldTextures, areas: AreaFeature[]): TerrainMesh {
+export function createTerrain(
+  grid: Dgm1Grid,
+  textures: WorldTextures,
+  areas: AreaFeature[],
+  heightAt: (x: number, z: number) => number = (x, z) => sampleDgm1(grid, x, z),
+): TerrainMesh {
   const { gridN, minX, maxX, minZ, maxZ } = grid.meta;
   const segments = gridN - 1;
   const geometry = new THREE.PlaneGeometry(maxX - minX, maxZ - minZ, segments, segments);
@@ -144,10 +150,34 @@ export function createTerrain(grid: Dgm1Grid, textures: WorldTextures, areas: Ar
     throw new Error("Terrain-Positionen fehlen.");
   }
   const uv = geometry.attributes.uv;
+  const spacingM = grid.meta.spacingM;
+  const meshHeights = new Float32Array(gridN * gridN);
+  for (let row = 0; row < gridN; row++) {
+    for (let col = 0; col < gridN; col++) {
+      meshHeights[row * gridN + col] = heightAt(minX + col * spacingM, minZ + row * spacingM);
+    }
+  }
+  const meshSample = (x: number, z: number) => {
+    const col = Math.min(gridN - 1, Math.max(0, (x - minX) / spacingM));
+    const row = Math.min(gridN - 1, Math.max(0, (z - minZ) / spacingM));
+    const c0 = Math.floor(col);
+    const r0 = Math.floor(row);
+    const c1 = Math.min(gridN - 1, c0 + 1);
+    const r1 = Math.min(gridN - 1, r0 + 1);
+    const tx = col - c0;
+    const tz = row - r0;
+    const h00 = meshHeights[r0 * gridN + c0] ?? 0;
+    const h10 = meshHeights[r0 * gridN + c1] ?? h00;
+    const h01 = meshHeights[r1 * gridN + c0] ?? h00;
+    const h11 = meshHeights[r1 * gridN + c1] ?? h00;
+    const h0 = h00 + (h10 - h00) * tx;
+    const h1 = h01 + (h11 - h01) * tx;
+    return h0 + (h1 - h0) * tz;
+  };
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i) + (minX + maxX) * 0.5;
     const z = pos.getZ(i) + (minZ + maxZ) * 0.5;
-    const y = sampleDgm1(grid, x, z);
+    const y = meshSample(x, z);
     pos.setXYZ(i, x, y, z);
     if (uv) {
       uv.setXY(i, x / 8, z / 8);
@@ -168,6 +198,7 @@ export function createTerrain(grid: Dgm1Grid, textures: WorldTextures, areas: Ar
   mesh.castShadow = false;
   return {
     mesh,
-    sample: (x, z) => sampleDgm1(grid, x, z),
+    sample: meshSample,
+    rawSample: (x, z) => sampleDgm1(grid, x, z),
   };
 }

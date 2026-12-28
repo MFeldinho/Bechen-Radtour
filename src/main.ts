@@ -22,6 +22,7 @@ import {
 } from "./game/storage";
 import { createHud } from "./ui/hud";
 import { Minimap } from "./ui/minimap";
+import { createStartScreen } from "./ui/startScreen";
 import { markCheckpointCollected, pulseCheckpoints, resetCheckpointMarkers } from "./world/props";
 import { buildWorld } from "./world/scene";
 
@@ -31,6 +32,10 @@ if (!app) {
 }
 
 app.innerHTML = `<div id="scene" data-testid="scene"></div><div id="hudRoot"></div>`;
+
+const qaMode = new URLSearchParams(window.location.search).get("qa") === "1";
+const startScreen = createStartScreen(app);
+if (qaMode) startScreen.hideImmediate();
 
 const hud = createHud(document.querySelector("#hudRoot") as HTMLElement);
 const input = new InputController();
@@ -70,9 +75,9 @@ async function boot(): Promise<void> {
     onTeleport: (poi: Poi) => {
       const local = lonLatToLocal(poi.lon, poi.lat);
       if (poi.id === "antonius") {
-        ride.x = -38.2;
-        ride.z = -16.0;
-        ride.headingDeg = headingBetween(ride.x, ride.z, -136.14, -16.08);
+        ride.x = -80;
+        ride.z = -0.4;
+        ride.headingDeg = headingBetween(ride.x, ride.z, -126, -14);
       } else {
         const snapped = scenicRoadPoint(data.roads, data.buildings, local.x, local.z, poi.id);
         ride.x = snapped.x;
@@ -125,10 +130,11 @@ async function boot(): Promise<void> {
   document.body.dataset.checkpointsReady = "1";
   hud.setStatus("Gute Fahrt durch Bechen!");
 
-  const qaMode = new URLSearchParams(window.location.search).get("qa") === "1";
+  startScreen.setReady(true);
 
   const renderScene = (now: number) => {
     bike.update(ride, now / 1000);
+    world.traffic.update(now / 1000, 0.016, ride.x, ride.z);
     cameraRig.update(world.camera, ride, 0.016);
     world.sky.update(ride.x, ride.height, ride.z);
     world.vegetation.update(now / 1000);
@@ -140,9 +146,9 @@ async function boot(): Promise<void> {
 
   const applyQaMode = (mode: string) => {
     if (mode === "kirche" || mode === "antonius") {
-      ride.x = -38.2;
-      ride.z = -16.0;
-      ride.headingDeg = headingBetween(ride.x, ride.z, -136.14, -16.08);
+      ride.x = -80;
+      ride.z = -0.4;
+      ride.headingDeg = headingBetween(ride.x, ride.z, -126, -14);
       ride.mode = "ground";
       ride.flyBlend = 0;
       ride.height = world.sample(ride.x, ride.z) + 1.05;
@@ -196,6 +202,8 @@ async function boot(): Promise<void> {
     return;
   }
 
+  await startScreen.waitUntilStarted();
+
   const frame = (now: number) => {
     const frameDt = Math.min(1.25, Math.max(0, (now - lastTime) / 1000));
     lastTime = now;
@@ -205,12 +213,14 @@ async function boot(): Promise<void> {
     while (remaining > 0) {
       const step = Math.min(0.05, remaining);
       ride = stepRide(ride, controls, step, { groundHeight, ramps: undefined });
+      ride = world.traffic.bumpPlayer(ride);
       remaining -= step;
       controls.toggleFly = false;
       controls.reset = false;
     }
 
     bike.update(ride, now / 1000);
+    world.traffic.update(now / 1000, frameDt || 0.016, ride.x, ride.z);
     if (Math.hypot(ride.x - lastCamX, ride.z - lastCamZ) > 18) {
       cameraRig.snap();
     }

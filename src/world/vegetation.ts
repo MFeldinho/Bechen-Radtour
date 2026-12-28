@@ -25,19 +25,20 @@ const ISLAND_Z = -13.03;
 
 function blocksLandmarkView(x: number, z: number): boolean {
   if (Math.hypot(x - ISLAND_X, z - ISLAND_Z) < 8.4) return true;
-  if (Math.hypot(x + 136.14, z + 16.08) < 20) return true;
-  if (Math.hypot(x + 117.98, z + 26.57) < 14) return true;
-  const ax = -38.2;
-  const az = -16.0;
-  const bx = -136.14;
-  const bz = -16.08;
+  if (Math.hypot(x + 136.14, z + 16.08) < 24) return true;
+  if (Math.hypot(x + 117.98, z + 26.57) < 22) return true;
+  if (Math.hypot(x + 80, z + 0.4) < 14) return true;
+  const ax = -80;
+  const az = -0.4;
+  const bx = -128;
+  const bz = -16;
   const dx = bx - ax;
   const dz = bz - az;
   const len2 = dx * dx + dz * dz;
   const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / len2));
   const px = ax + dx * t;
   const pz = az + dz * t;
-  return t > 0.04 && Math.hypot(x - px, z - pz) < 16;
+  return t > 0.02 && Math.hypot(x - px, z - pz) < 22;
 }
 
 function areaBounds(pts: [number, number][]): { minX: number; maxX: number; minZ: number; maxZ: number } {

@@ -152,7 +152,25 @@ function paintMesh(root: THREE.Object3D, grain: THREE.Texture): void {
   });
 }
 
-export async function loadLod2Buildings(): Promise<THREE.Group> {
+function liftChurchBuildings(root: THREE.Object3D, liftAt: (x: number, z: number) => number): void {
+  root.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    const pos = node.geometry.attributes.position;
+    if (!pos) return;
+    let changed = false;
+    for (let i = 0; i < pos.count; i++) {
+      const lift = liftAt(pos.getX(i), pos.getZ(i));
+      if (lift < 0.01) continue;
+      pos.setY(i, pos.getY(i) + lift);
+      changed = true;
+    }
+    if (!changed) return;
+    pos.needsUpdate = true;
+    node.geometry.computeVertexNormals();
+  });
+}
+
+export async function loadLod2Buildings(liftAt?: (x: number, z: number) => number): Promise<THREE.Group> {
   const loader = new GLTFLoader();
   const [lod2, foundations] = await Promise.all([
     loader.loadAsync(bechenAsset("bechen-lod2.glb")),
@@ -163,6 +181,10 @@ export async function loadLod2Buildings(): Promise<THREE.Group> {
   const grain = grainMap();
   paintMesh(lod2.scene, grain);
   paintMesh(foundations.scene, grain);
+  if (liftAt) {
+    liftChurchBuildings(lod2.scene, liftAt);
+    liftChurchBuildings(foundations.scene, liftAt);
+  }
   root.add(lod2.scene, foundations.scene);
   return root;
 }

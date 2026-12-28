@@ -120,6 +120,50 @@ function addRibbon(
   }
 }
 
+const ROUNDABOUT_CENTER = { x: 19.68, z: -13.03 };
+const ROUNDABOUT_CLEAR_M = 16.2;
+
+function inRoundaboutMouth(x: number, z: number): boolean {
+  return Math.hypot(x - ROUNDABOUT_CENTER.x, z - ROUNDABOUT_CENTER.z) < ROUNDABOUT_CLEAR_M;
+}
+
+function addSidewalk(
+  walks: MeshAccum,
+  curbs: MeshAccum,
+  pts: [number, number][],
+  width: number,
+  sample: (x: number, z: number) => number,
+  lift: number,
+): void {
+  const line = densify(pts, 3.2);
+  const inner = width * 0.5 + 0.08;
+  const outer = inner + 1.55;
+  const walkLift = lift + 0.13;
+  for (const sign of [-1, 1]) {
+    for (let i = 0; i < line.length - 1; i++) {
+      const a = line[i]!;
+      const b = line[i + 1]!;
+      if (inRoundaboutMouth((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5)) continue;
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      const len = Math.hypot(dx, dz) || 1;
+      const nx = (-dz / len) * sign;
+      const nz = (dx / len) * sign;
+      const iA: [number, number] = [a[0] + nx * inner, a[1] + nz * inner];
+      const oA: [number, number] = [a[0] + nx * outer, a[1] + nz * outer];
+      const iB: [number, number] = [b[0] + nx * inner, b[1] + nz * inner];
+      const oB: [number, number] = [b[0] + nx * outer, b[1] + nz * outer];
+      const yIA = sample(iA[0], iA[1]) + walkLift;
+      const yOA = sample(oA[0], oA[1]) + walkLift;
+      const yIB = sample(iB[0], iB[1]) + walkLift;
+      const yOB = sample(oB[0], oB[1]) + walkLift;
+      walks.addQuad(iA[0], yIA, iA[1], oA[0], yOA, oA[1], oB[0], yOB, oB[1], iB[0], yIB, iB[1], 1, 1);
+      const roadY = sample(iA[0], iA[1]) + lift;
+      curbs.addQuad(iA[0], yIA, iA[1], iB[0], yIB, iB[1], iB[0], roadY, iB[1], iA[0], roadY, iA[1], 1, 1);
+    }
+  }
+}
+
 function addEdgeLines(
   accum: MeshAccum,
   pts: [number, number][],
@@ -133,6 +177,7 @@ function addEdgeLines(
     for (let i = 0; i < line.length - 1; i++) {
       const a = line[i]!;
       const b = line[i + 1]!;
+      if (inRoundaboutMouth(a[0], a[1]) || inRoundaboutMouth(b[0], b[1])) continue;
       const dx = b[0] - a[0];
       const dz = b[1] - a[1];
       const len = Math.hypot(dx, dz) || 1;
@@ -211,6 +256,7 @@ function addCenterLine(
   for (let i = 0; i < line.length - 1; i += 2) {
     const a = line[i]!;
     const b = line[Math.min(line.length - 1, i + 1)]!;
+    if (inRoundaboutMouth(a[0], a[1]) || inRoundaboutMouth(b[0], b[1])) continue;
     const dx = b[0] - a[0];
     const dz = b[1] - a[1];
     const len = Math.hypot(dx, dz);
@@ -243,6 +289,7 @@ export function createRoads(
   const cobble = new MeshAccum();
   const gravel = new MeshAccum();
   const curbs = new MeshAccum();
+  const walks = new MeshAccum();
   const lines = new MeshAccum();
   const lined = new Set(["primary", "primary_link", "secondary", "tertiary"]);
   const centerLined = new Set(["primary", "primary_link", "secondary"]);
@@ -287,6 +334,15 @@ export function createRoads(
     const target = kind === "asphalt" ? (mainAsphalt ? asphaltMain : asphaltSide) : kind === "cobble" ? cobble : gravel;
     addRibbon(target, curbs, road.pts, width, sample, lift, kind === "asphalt" ? undefined : overlapsAsphalt);
     const roundabout = isRoundaboutArc(road);
+    const villageCore = road.pts.some((p) => Math.abs(p[0]) < 240 && Math.abs(p[1]) < 240);
+    if (
+      kind === "asphalt" &&
+      villageCore &&
+      !roundabout &&
+      (namedMain || road.type === "primary" || road.type === "secondary" || road.type === "tertiary")
+    ) {
+      addSidewalk(walks, curbs, road.pts, width, sample, lift);
+    }
     if (!roundabout && (lined.has(road.type) || namedMain) && kind === "asphalt") {
       addEdgeLines(lines, road.pts, width, sample, lift + 0.025);
     }
@@ -347,6 +403,17 @@ export function createRoads(
       polygonOffsetUnits: -4,
     }),
     4,
+  );
+  add(
+    walks,
+    new THREE.MeshStandardMaterial({
+      color: 0xc8c2b6,
+      roughness: 0.88,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
+    2,
   );
   add(
     curbs,
