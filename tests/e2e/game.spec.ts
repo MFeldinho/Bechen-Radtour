@@ -417,3 +417,40 @@ test("vergleicht die festen QA-Ansichten", async ({ page }, testInfo) => {
     }
   }
 });
+
+test("schlägt an, wenn der Kreisel 0,3 m schwebt", async ({ page }, testInfo) => {
+  // Der Bildvergleich muss eine große Abweichung sehen. Ein um 0,3 m angehobener
+  // Kreiselring verändert die Ansicht kreisel-fahrt deutlich über 1 % der Pixel.
+  test.skip(testInfo.project.name !== "desktop", "nur Desktop");
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await waitForQa(page);
+  await page.addStyleTag({
+    content: "[data-testid=hud], [data-testid=minimap], [data-testid=touch-controls], [data-testid=menu-toggle] { visibility: hidden !important; }",
+  });
+  await page.evaluate(() => {
+    const world = (window as Window & {
+      __bechenWorld?: { scene: { getObjectByName: (name: string) => { position: { y: number } } | null } };
+    }).__bechenWorld;
+    const ring = world?.scene.getObjectByName("roundabout-ring");
+    if (!ring) throw new Error("Kreiselring fehlt");
+    ring.position.y += 0.3;
+    const qa = (window as Window & { __bechenQA?: { setMode: (mode: string) => void } }).__bechenQA;
+    if (!qa) throw new Error("QA-Hilfe fehlt");
+    qa.setMode("kreisel-fahrt");
+  });
+  await page.waitForFunction(() => document.body.dataset.qaFrame !== "0", null, { timeout: 90_000 });
+  let mismatch = "";
+  try {
+    await expect(page).toHaveScreenshot("qa-kreisel-fahrt.png", {
+      maxDiffPixelRatio: 0.01,
+      animations: "disabled",
+      timeout: 20_000,
+    });
+  } catch (error) {
+    mismatch = error instanceof Error ? error.message : String(error);
+  }
+  expect(mismatch, "toHaveScreenshot muss den angehobenen Kreisel melden").toContain("pixels");
+  expect(mismatch).toMatch(/ratio 0\.\d+/);
+  const ratio = Number(mismatch.match(/ratio ([0-9.]+)/)?.[1] ?? "0");
+  expect(ratio).toBeGreaterThan(0.01);
+});
