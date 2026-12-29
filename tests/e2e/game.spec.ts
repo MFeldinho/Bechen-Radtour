@@ -127,6 +127,17 @@ function saveShot(path: string, data: Buffer): void {
   writeFileSync(path, data);
 }
 
+async function waitForTwoFrames(page: import("@playwright/test").Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => resolve());
+        });
+      }),
+  );
+}
+
 async function waitForQa(page: import("@playwright/test").Page): Promise<void> {
   await page.goto("/?qa=1");
   await waitUntilReady(page);
@@ -403,7 +414,8 @@ test("vergleicht die festen QA-Ansichten", async ({ page }, testInfo) => {
     }, mode);
     await page.waitForFunction(() => document.body.dataset.qaFrame !== "0", null, { timeout: 90_000 });
     await expect(page).toHaveScreenshot(`qa-${mode}.png`, {
-      maxDiffPixelRatio: mode === "kreisel-fahrt" || mode === "kreisel-flug" || mode === "gleitschirm" ? 0.002 : 0.01,
+      maxDiffPixelRatio:
+        mode === "fassade" || mode === "tonne" || mode === "zebrastreifen-start" || mode === "kreisel-zufahrt" ? 0.01 : 0.002,
       animations: "disabled",
       timeout: 20_000,
     });
@@ -1010,7 +1022,7 @@ test("hält den Start-Zebrastreifen nach dem normalen Losfahren vollständig", a
     if (!traffic) throw new Error("Verkehr fehlt");
     traffic.visible = false;
   });
-  await page.waitForTimeout(100);
+  await waitForTwoFrames(page);
 
   const loaded = await page.evaluate(() => {
     const world = (window as Window & { __bechenWorld?: any }).__bechenWorld;
