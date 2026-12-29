@@ -1367,6 +1367,26 @@ test("blendet die Ortstafel samt Pfosten und Schatten aus", async ({ page }, tes
     });
     renderer.info.autoReset = previousAuto;
 
+    const coverY = (ax: number, az: number, bx: number, bz: number, cx: number, cz: number, px: number, pz: number) => {
+      const v0x = cx - ax;
+      const v0z = cz - az;
+      const v1x = bx - ax;
+      const v1z = bz - az;
+      const v2x = px - ax;
+      const v2z = pz - az;
+      const dot00 = v0x * v0x + v0z * v0z;
+      const dot01 = v0x * v1x + v0z * v1z;
+      const dot02 = v0x * v2x + v0z * v2z;
+      const dot11 = v1x * v1x + v1z * v1z;
+      const dot12 = v1x * v2x + v1z * v2z;
+      const denom = dot00 * dot11 - dot01 * dot01;
+      if (Math.abs(denom) < 1e-10) return null;
+      const u = (dot11 * dot02 - dot01 * dot12) / denom;
+      const v = (dot00 * dot12 - dot01 * dot02) / denom;
+      if (u < -0.001 || v < -0.001 || u + v > 1.001) return null;
+      return { u, v };
+    };
+
     const sidewalk = spots.map((spot) => {
       const ground = world.sample(spot.x, spot.z);
       let hitY = Number.NEGATIVE_INFINITY;
@@ -1375,11 +1395,19 @@ test("blendet die Ortstafel samt Pfosten und Schatten aus", async ({ page }, tes
         if (boardMeshes.includes(node)) return;
         const pos = node.geometry.attributes?.position;
         if (!pos) return;
-        for (let i = 0; i < pos.count; i += 1) {
-          const point = worldPoint(node, pos.getX(i), pos.getY(i), pos.getZ(i));
-          if (Math.hypot(point.x - spot.x, point.z - spot.z) < 0.55 && point.y < ground + 0.35) {
-            hitY = Math.max(hitY, point.y);
-          }
+        const index = node.geometry.index;
+        const triCount = index ? index.count / 3 : pos.count / 3;
+        for (let t = 0; t < triCount; t += 1) {
+          const ia = index ? index.getX(t * 3) : t * 3;
+          const ib = index ? index.getX(t * 3 + 1) : t * 3 + 1;
+          const ic = index ? index.getX(t * 3 + 2) : t * 3 + 2;
+          const a = worldPoint(node, pos.getX(ia), pos.getY(ia), pos.getZ(ia));
+          const b = worldPoint(node, pos.getX(ib), pos.getY(ib), pos.getZ(ib));
+          const c = worldPoint(node, pos.getX(ic), pos.getY(ic), pos.getZ(ic));
+          const cover = coverY(a.x, a.z, b.x, b.z, c.x, c.z, spot.x, spot.z);
+          if (!cover) continue;
+          const y = a.y + cover.v * (b.y - a.y) + cover.u * (c.y - a.y);
+          if (y < ground + 0.45) hitY = Math.max(hitY, y);
         }
       });
       return { ground, hitY };
