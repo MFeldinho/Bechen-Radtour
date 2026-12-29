@@ -17,6 +17,7 @@ export class ChaseCamera {
   close = false;
   wheels = false;
   inspect: { x: number; y: number; z: number; lookX: number; lookY: number; lookZ: number } | null = null;
+  blocked: ((x: number, y: number, z: number) => boolean) | null = null;
 
   snap(): void {
     this.initialized = false;
@@ -78,6 +79,12 @@ export class ChaseCamera {
       const ground = sample(this.current.x, this.current.z);
       const minY = ground + (this.wheels ? 0.22 : state.mode === "fly" ? 1.6 : 1.15);
       if (this.current.y < minY) this.current.y = minY;
+    }
+    if (this.blocked && state.mode !== "fly") {
+      origin.set(state.x, state.height + 0.7, state.z);
+      for (let i = 0; i < 8 && this.blocked(this.current.x, this.current.y, this.current.z); i++) {
+        this.current.lerp(origin, 0.28);
+      }
     }
     camera.position.copy(this.current);
     camera.lookAt(this.look);

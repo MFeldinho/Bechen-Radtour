@@ -11,6 +11,7 @@ import {
   benchOffsetFromRoad,
   benchYawAlongRoad,
   createLitterBin,
+  litterBinGeometry,
   createParkBench,
   nearBenchSpot,
   registerBenchSpot,
@@ -28,6 +29,38 @@ interface Lod2Building {
 }
 
 const dummy = new THREE.Object3D();
+
+function gardenCanopyGeometry(radius: number, height: number): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const clusters: Array<[number, number, number, number]> = [
+    [0, height * 0.72, 0, radius],
+    [radius * 0.62, height * 0.52, radius * 0.28, radius * 0.72],
+    [-radius * 0.58, height * 0.56, -radius * 0.22, radius * 0.68],
+    [radius * 0.18, height * 0.92, -radius * 0.42, radius * 0.58],
+    [-radius * 0.22, height * 0.4, radius * 0.5, radius * 0.54],
+  ];
+  for (const [x, y, z, r] of clusters) {
+    const blob = new THREE.IcosahedronGeometry(r, 1);
+    const pos = blob.attributes.position;
+    if (pos) {
+      for (let i = 0; i < pos.count; i++) {
+        const px = pos.getX(i);
+        const py = pos.getY(i);
+        const pz = pos.getZ(i);
+        const wobble = 1 + 0.14 * Math.sin(px * 3.1 + pz * 2.4);
+        pos.setXYZ(i, px * wobble, py * wobble * 0.78, pz * wobble);
+      }
+      pos.needsUpdate = true;
+    }
+    blob.translate(x, y, z);
+    parts.push(blob);
+  }
+  const merged = mergeGeometries(parts, false);
+  for (const part of parts) part.dispose();
+  if (!merged) throw new Error("Gartenkrone fehlt.");
+  merged.computeVertexNormals();
+  return merged;
+}
 
 function place(mesh: THREE.InstancedMesh, index: number, x: number, y: number, z: number, yaw = 0, scale = 1): void {
   dummy.position.set(x, y, z);
@@ -99,6 +132,7 @@ export function createVillageLife(
   roads: RoadFeature[],
   sample: (x: number, z: number) => number,
   lod2: Lod2Building[] = [],
+  surface: (x: number, z: number) => number = sample,
 ): THREE.Group {
   const root = new THREE.Group();
   const samples = collectRoadSamples(roads, 280);
@@ -163,20 +197,6 @@ export function createVillageLife(
   heads.count = lamps.length;
   finish(poles, root, false);
   finish(heads, root, false);
-
-  const flowers = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(0.15, 8, 6),
-    new THREE.MeshStandardMaterial({ color: 0xd45b6a, roughness: 0.58 }),
-    14,
-  );
-  for (let i = 0; i < 14; i++) {
-    const ang = (i / 14) * Math.PI * 2;
-    const x = ROUNDABOUT_ISLAND.x + Math.cos(ang) * 3.6;
-    const z = ROUNDABOUT_ISLAND.z + Math.sin(ang) * 3.6;
-    place(flowers, i, x, sample(x, z) + 0.28, z);
-  }
-  flowers.count = 14;
-  finish(flowers, root, false);
 
   const placeOffRoad = (x: number, z: number, _yaw: number, _extra: number) => {
     const near = samples.reduce((best, item) => (Math.hypot(item.x - x, item.z - z) < Math.hypot(best.x - x, best.z - z) ? item : best), samples[0]!);
@@ -452,12 +472,16 @@ export function createVillageLife(
     const y = sample(spot.x, spot.z);
     if (item.kind === "post") {
       const bin = createLitterBin();
-      bin.position.set(spot.x, y, spot.z);
+      bin.position.set(spot.x, surface(spot.x, spot.z), spot.z);
+      bin.rotation.y = Math.PI * 0.5;
       root.add(bin);
+      rememberPost(spot.x, spot.z);
     } else if (item.kind === "bin") {
-      const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.18, 0.66, 10), new THREE.MeshStandardMaterial({ color: 0x3d4a42, roughness: 0.6 }));
-      bin.position.set(spot.x, y + 0.38, spot.z);
+      const bin = createLitterBin();
+      bin.position.set(spot.x, surface(spot.x, spot.z), spot.z);
+      bin.rotation.y = Math.PI * 0.5;
       root.add(bin);
+      rememberPost(spot.x, spot.z);
     } else {
       const cab = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.86, 0.3), new THREE.MeshStandardMaterial({ color: 0x8d9398, metalness: 0.25, roughness: 0.5 }));
       cab.position.set(spot.x, y + 0.48, spot.z);
@@ -709,8 +733,10 @@ export function createVillageLife(
     const alongZ = -Math.cos(near.yaw);
     const binX = spot.x + alongX * 1.35;
     const binZ = spot.z + alongZ * 1.35;
-    bin.position.set(binX, sample(binX, binZ), binZ);
+    bin.position.set(binX, surface(binX, binZ), binZ);
+    bin.rotation.y = near.yaw + Math.PI * 0.5;
     root.add(bin);
+    rememberPost(binX, binZ);
   }
   const heading = (18 * Math.PI) / 180;
   const forwardX = Math.sin(heading);
@@ -760,8 +786,12 @@ export function createVillageLife(
     const bin = createLitterBin();
     const alongX = -Math.sin(startRoad.yaw);
     const alongZ = -Math.cos(startRoad.yaw);
-    bin.position.set(startSpot.x + alongX * 1.35, sample(startSpot.x + alongX * 1.35, startSpot.z + alongZ * 1.35), startSpot.z + alongZ * 1.35);
+    const startBinX = startSpot.x + alongX * 1.35;
+    const startBinZ = startSpot.z + alongZ * 1.35;
+    bin.position.set(startBinX, surface(startBinX, startBinZ), startBinZ);
+    bin.rotation.y = startRoad.yaw + Math.PI * 0.5;
     root.add(bin);
+    rememberPost(startBinX, startBinZ);
     root.userData.bench = {
       x: startSpot.x,
       z: startSpot.z,
@@ -875,12 +905,13 @@ export function createVillageLife(
     finish(chimneyMesh, root);
   }
 
-  densifyOrtskern(root, samples, sample, tryPlace, nearChurch, nearRoundabout, placedShops);
+  densifyOrtskern(root, samples, sample, tryPlace, nearChurch, nearRoundabout, placedShops, posts, surface);
   addManholes(root, samples, sample);
   dressFacades(root, lod2, samples, sample);
   atlasSignBoards(root);
   combineBoxInstances(root);
   mergeMeshesByMaterial(root);
+  root.userData.posts = posts;
 
   return root;
 }
@@ -1025,6 +1056,8 @@ function densifyOrtskern(
   nearChurch: (x: number, z: number) => boolean,
   nearRoundabout: (x: number, z: number) => boolean,
   shops: { x: number; z: number }[],
+  posts: { x: number; z: number }[],
+  surface: (x: number, z: number) => number,
 ): void {
   const hedges: { x: number; y: number; z: number; yaw: number; s: number }[] = [];
   const walls: { x: number; y: number; z: number; yaw: number }[] = [];
@@ -1033,7 +1066,7 @@ function densifyOrtskern(
   const trees: { x: number; y: number; z: number; s: number }[] = [];
   const drives: { x: number; y: number; z: number; yaw: number }[] = [];
   const gardens: { x: number; y: number; z: number; yaw: number }[] = [];
-  const bins: { x: number; y: number; z: number }[] = [];
+  const bins: { x: number; y: number; z: number; yaw: number }[] = [];
   const boxes: { x: number; y: number; z: number; yaw: number }[] = [];
   const racks: { x: number; y: number; z: number; yaw: number }[] = [];
 
@@ -1100,7 +1133,8 @@ function densifyOrtskern(
       const prop = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 4.72);
       if (nearChurch(prop.x, prop.z) || nearChurch(road.x, road.z)) continue;
       if (gardenOk(prop.x, prop.z) && hashString(`${prop.x}:bin`) > 0.9 && !nearBenchSpot(prop.x, prop.z, 2.4)) {
-        bins.push({ x: prop.x, y: sample(prop.x, prop.z), z: prop.z });
+        bins.push({ x: prop.x, y: surface(prop.x, prop.z), z: prop.z, yaw: road.yaw });
+        posts.push({ x: prop.x, z: prop.z });
       }
       if (gardenOk(prop.x, prop.z) && hashString(`${prop.z}:box`) > 0.94 && !nearBenchSpot(prop.x, prop.z, 2.4)) {
         boxes.push({ x: prop.x, y: sample(prop.x, prop.z), z: prop.z, yaw: road.yaw });
@@ -1148,27 +1182,27 @@ function densifyOrtskern(
   finish(fenceMesh, root);
 
   const shrubMesh = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(0.42, 8, 6),
-    new THREE.MeshStandardMaterial({ color: 0x4d6a38, roughness: 0.9 }),
+    gardenCanopyGeometry(0.42, 0.55),
+    new THREE.MeshStandardMaterial({ color: 0x3f7a34, roughness: 0.9 }),
     Math.max(1, shrubs.length),
   );
-  shrubs.forEach((item, i) => place(shrubMesh, i, item.x, item.y + 0.32, item.z, 0, item.s));
+  shrubs.forEach((item, i) => place(shrubMesh, i, item.x, item.y, item.z, hashString(`${item.x}:yaw`) * Math.PI, item.s));
   shrubMesh.count = shrubs.length;
   finish(shrubMesh, root);
 
   const trunkMesh = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.08, 0.11, 1.5, 6),
+    new THREE.CylinderGeometry(0.08, 0.12, 1.55, 7),
     new THREE.MeshStandardMaterial({ color: 0x5a3c28, roughness: 0.86 }),
     Math.max(1, trees.length),
   );
   const crownMesh = new THREE.InstancedMesh(
-    new THREE.SphereGeometry(0.85, 8, 6),
-    new THREE.MeshStandardMaterial({ color: 0x3d5c30, roughness: 0.88 }),
+    gardenCanopyGeometry(0.78, 1.55),
+    new THREE.MeshStandardMaterial({ color: 0x3a7a32, roughness: 0.86 }),
     Math.max(1, trees.length),
   );
   trees.forEach((item, i) => {
-    place(trunkMesh, i, item.x, item.y + 0.75, item.z, 0, item.s);
-    place(crownMesh, i, item.x, item.y + 1.7 * item.s, item.z, 0, item.s);
+    place(trunkMesh, i, item.x, item.y + 0.78, item.z, 0, item.s);
+    place(crownMesh, i, item.x, item.y, item.z, hashString(`${item.z}:crown`) * Math.PI * 2, item.s);
   });
   trunkMesh.count = trees.length;
   crownMesh.count = trees.length;
@@ -1185,12 +1219,14 @@ function densifyOrtskern(
   finish(driveMesh, root, false);
 
   const binMesh = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.2, 0.18, 0.7, 8),
-    new THREE.MeshStandardMaterial({ color: 0x3a4540, roughness: 0.62 }),
+    litterBinGeometry(),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.18, vertexColors: true }),
     Math.max(1, bins.length),
   );
-  bins.forEach((item, i) => place(binMesh, i, item.x, item.y + 0.36, item.z));
+  bins.forEach((item, i) => place(binMesh, i, item.x, item.y, item.z, item.yaw + Math.PI * 0.5));
   binMesh.count = bins.length;
+  binMesh.userData.keepBatch = true;
+  binMesh.name = "litter-bins";
   finish(binMesh, root);
 
   const boxPostMesh = new THREE.InstancedMesh(

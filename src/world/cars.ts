@@ -140,6 +140,19 @@ function cabinGlass(kind: number): THREE.BufferGeometry {
   return geo;
 }
 
+function paintPart(geo: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
+  const color = new THREE.Color(hex);
+  const count = geo.getAttribute("position").count;
+  const colors = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    colors[i * 3] = color.r;
+    colors[i * 3 + 1] = color.g;
+    colors[i * 3 + 2] = color.b;
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  return geo;
+}
+
 function extras(kind: number): THREE.BufferGeometry {
   const spec = carSpec(kind);
   const parts: THREE.BufferGeometry[] = [];
@@ -149,13 +162,38 @@ function extras(kind: number): THREE.BufferGeometry {
   bumperR.translate(0, 0.36, -spec.length * 0.48);
   const grill = new THREE.BoxGeometry(spec.width * 0.55, 0.16, 0.06);
   grill.translate(0, 0.5, spec.length * 0.5);
+  const archFL = new THREE.BoxGeometry(0.12, 0.28, 0.72);
+  archFL.translate(-spec.width * 0.5, 0.42, spec.axle);
+  const archFR = archFL.clone();
+  archFR.translate(spec.width, 0, 0);
+  const archRL = new THREE.BoxGeometry(0.12, 0.28, 0.72);
+  archRL.translate(-spec.width * 0.5, 0.42, -spec.axle);
+  const archRR = archRL.clone();
+  archRR.translate(spec.width, 0, 0);
+  parts.push(archFL, archFR, archRL, archRR);
   const mirrorL = new THREE.BoxGeometry(0.16, 0.08, 0.1);
   mirrorL.translate(-spec.width * 0.54, spec.height * 0.62, spec.axle * 0.35);
   const mirrorR = mirrorL.clone();
   mirrorR.translate(spec.width * 1.08, 0, 0);
   parts.push(bumperF, bumperR, grill, mirrorL, mirrorR);
-  const merged = mergeGeometries(parts, false);
-  for (const part of parts) part.dispose();
+  const lampL = new THREE.BoxGeometry(0.22, 0.12, 0.07);
+  lampL.translate(-spec.width * 0.32, 0.52, spec.length * 0.5);
+  const lampR = lampL.clone();
+  lampR.translate(spec.width * 0.64, 0, 0);
+  const tailL = new THREE.BoxGeometry(0.22, 0.12, 0.06);
+  tailL.translate(-spec.width * 0.32, 0.54, -spec.length * 0.5);
+  const tailR = tailL.clone();
+  tailR.translate(spec.width * 0.64, 0, 0);
+  const dark = 0x1c1e22;
+  const painted = [
+    ...parts.map((part) => paintPart(part, dark)),
+    paintPart(lampL, 0xf2e6b0),
+    paintPart(lampR, 0xf2e6b0),
+    paintPart(tailL, 0xc42828),
+    paintPart(tailR, 0xc42828),
+  ];
+  const merged = mergeGeometries(painted, false);
+  for (const part of painted) part.dispose();
   if (!merged) throw new Error("Auto-Details fehlen.");
   return merged;
 }
@@ -187,7 +225,12 @@ export function createCarKit(kind: number): CarKit {
       metalness: 0.72,
       envMapIntensity: 1.2,
     }),
-    extraMat: new THREE.MeshStandardMaterial({ color: 0x1c1e22, metalness: 0.4, roughness: 0.38 }),
+    extraMat: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      vertexColors: true,
+      metalness: 0.28,
+      roughness: 0.36,
+    }),
   };
 }
 
@@ -220,7 +263,7 @@ export function createWheelMeshes(count: number): {
 
 export function createPlateMesh(count: number): THREE.InstancedMesh {
   return new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.46, 0.12, 0.02),
+    new THREE.BoxGeometry(0.52, 0.14, 0.025),
     new THREE.MeshStandardMaterial({ map: plateTexture(), roughness: 0.38 }),
     count,
   );

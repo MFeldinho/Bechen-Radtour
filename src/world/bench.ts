@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { mergeMeshesByMaterial } from "./merge";
 
 export const BENCH_LENGTH_M = 1.62;
@@ -30,8 +31,8 @@ export function clearBenchSpots(): void {
 }
 
 const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a32, roughness: 0.74 });
-const metal = new THREE.MeshStandardMaterial({ color: 0x4d555c, metalness: 0.42, roughness: 0.4 });
-const binMat = new THREE.MeshStandardMaterial({ color: 0x3d4a42, roughness: 0.58 });
+const metal = new THREE.MeshStandardMaterial({ color: 0x9aa3aa, metalness: 0.48, roughness: 0.36 });
+const binMat = new THREE.MeshStandardMaterial({ color: 0x2f6a45, roughness: 0.52 });
 
 export function createParkBench(): THREE.Group {
   const bench = new THREE.Group();
@@ -58,17 +59,73 @@ export function createParkBench(): THREE.Group {
   return bench;
 }
 
+export const BIN_POST_H = 0.74;
+export const BIN_CAN_H = 0.34;
+export const BIN_CAN_Y = 0.64;
+export const BIN_RIM_Y = 0.82;
+export const BIN_SIDEWALK_LIFT = 0.36;
+export const BIN_CAN_OFFSET = 0.3;
+
+function paintGeometry(geo: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
+  const color = new THREE.Color(hex);
+  const count = geo.getAttribute("position").count;
+  const colors = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    colors[i * 3] = color.r;
+    colors[i * 3 + 1] = color.g;
+    colors[i * 3 + 2] = color.b;
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  return geo;
+}
+
+export function litterBinParts(): {
+  post: THREE.BufferGeometry;
+  can: THREE.BufferGeometry;
+  rim: THREE.BufferGeometry;
+  bracket: THREE.BufferGeometry;
+} {
+  const post = new THREE.CylinderGeometry(0.058, 0.066, BIN_POST_H, 10);
+  post.translate(0, BIN_POST_H * 0.5, 0);
+  const can = new THREE.CylinderGeometry(0.145, 0.128, BIN_CAN_H, 12);
+  can.translate(BIN_CAN_OFFSET, BIN_CAN_Y, 0);
+  const rim = new THREE.TorusGeometry(0.145, 0.014, 6, 14);
+  rim.rotateX(Math.PI / 2);
+  rim.translate(BIN_CAN_OFFSET, BIN_RIM_Y, 0);
+  const bracket = new THREE.BoxGeometry(0.26, 0.035, 0.05);
+  bracket.translate(BIN_CAN_OFFSET * 0.5, BIN_CAN_Y - 0.02, 0);
+  return { post, can, rim, bracket };
+}
+
+export function litterBinGeometry(): THREE.BufferGeometry {
+  const parts = litterBinParts();
+  const merged = mergeGeometries(
+    [
+      paintGeometry(parts.post, 0xb7c0c6),
+      paintGeometry(parts.bracket, 0xb7c0c6),
+      paintGeometry(parts.can, 0x2f6a45),
+      paintGeometry(parts.rim, 0xe4eaee),
+    ],
+    false,
+  );
+  parts.post.dispose();
+  parts.can.dispose();
+  parts.rim.dispose();
+  parts.bracket.dispose();
+  if (!merged) throw new Error("Mülleimer-Geometrie fehlt.");
+  merged.computeVertexNormals();
+  return merged;
+}
+
 export function createLitterBin(): THREE.Group {
   const bin = new THREE.Group();
   bin.name = "litter-bin";
-  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.92, 8), metal);
-  post.position.y = 0.46;
-  const can = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.42, 12), binMat);
-  can.position.y = 0.62;
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.018, 6, 14), metal);
-  rim.rotation.x = Math.PI / 2;
-  rim.position.y = 0.84;
-  bin.add(post, can, rim);
+  const parts = litterBinParts();
+  const post = new THREE.Mesh(parts.post, metal);
+  const bracket = new THREE.Mesh(parts.bracket, metal);
+  const can = new THREE.Mesh(parts.can, binMat);
+  const rim = new THREE.Mesh(parts.rim, metal);
+  bin.add(post, bracket, can, rim);
   mergeMeshesByMaterial(bin);
   return bin;
 }

@@ -96,10 +96,10 @@ export function createCheckpoints(sample: (x: number, z: number) => number): Che
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  const ground = new THREE.InstancedMesh(new THREE.TorusGeometry(1.85, 0.07, 8, 36), material, Math.max(1, groundIds.length));
-  const aerial = new THREE.InstancedMesh(new THREE.TorusGeometry(2.35, 0.08, 8, 36), material, Math.max(1, aerialIds.length));
-  const groundGlow = new THREE.InstancedMesh(new THREE.RingGeometry(1.15, 1.95, 32), glowMat, Math.max(1, groundIds.length));
-  const aerialGlow = new THREE.InstancedMesh(new THREE.RingGeometry(1.55, 2.45, 32), glowMat, Math.max(1, aerialIds.length));
+  const ground = new THREE.InstancedMesh(new THREE.TorusGeometry(1.85, 0.07, 10, 64), material, Math.max(1, groundIds.length));
+  const aerial = new THREE.InstancedMesh(new THREE.TorusGeometry(2.35, 0.08, 10, 64), material, Math.max(1, aerialIds.length));
+  const groundGlow = new THREE.InstancedMesh(new THREE.RingGeometry(1.15, 1.95, 64), glowMat, Math.max(1, groundIds.length));
+  const aerialGlow = new THREE.InstancedMesh(new THREE.RingGeometry(1.55, 2.45, 64), glowMat, Math.max(1, aerialIds.length));
   const columnMat = new THREE.MeshBasicMaterial({
     color: 0xffd56a,
     transparent: true,
@@ -108,7 +108,7 @@ export function createCheckpoints(sample: (x: number, z: number) => number): Che
     side: THREE.DoubleSide,
   });
   const groundColumn = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.18, 0.62, 2.15, 14, 1, true),
+    new THREE.CylinderGeometry(0.18, 0.62, 2.15, 28, 1, true),
     columnMat,
     Math.max(1, groundIds.length),
   );

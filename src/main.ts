@@ -29,6 +29,7 @@ import { createStartScreen } from "./ui/startScreen";
 import { markCheckpointCollected, pulseCheckpoints, resetCheckpointMarkers } from "./world/props";
 import { collectRoadSamples, nearestRoad } from "./world/roadside";
 import { buildWorld } from "./world/scene";
+import { buildBuildingIndex, insideBuilding } from "./world/spatial";
 
 const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) {
@@ -74,6 +75,13 @@ async function boot(): Promise<void> {
   const minimap = new Minimap(hud.minimapCanvas, data.roads, data.buildings);
   minimap.setCollected(collected);
   const roadSamples = collectRoadSamples(data.roads, 480);
+  const buildingIndex = buildBuildingIndex(data.buildings);
+  const treeSpots =
+    (world.vegetation.group.userData.trees as { x: number; z: number; scale: number }[] | undefined) ?? [];
+  cameraRig.blocked = (x, y, z) => {
+    if (insideBuilding(x, z, buildingIndex.index, buildingIndex.buildings) && y < world.sample(x, z) + 12) return true;
+    return treeSpots.some((tree) => Math.hypot(tree.x - x, tree.z - z) < 1.15 * tree.scale && y < world.sample(tree.x, tree.z) + 5.4 * tree.scale);
+  };
 
   const groundNow = () => world.sample(ride.x, ride.z);
   ride = createRideState(groundNow());
@@ -155,6 +163,7 @@ async function boot(): Promise<void> {
   window.addEventListener("pagehide", releaseWorld);
 
   const renderScene = (now: number) => {
+    bike.root.visible = !cameraRig.inspect;
     bike.update(ride, now / 1000, world.sample);
     world.traffic.update(qaMode && cameraRig.inspect ? 0 : now / 1000, 0.016, ride.x, ride.z);
     cameraRig.update(world.camera, ride, 0.016, world.sample);
@@ -164,6 +173,19 @@ async function boot(): Promise<void> {
     hud.update(ride, collected.size, score, null);
     const near = nearestRoad(roadSamples, ride.x, ride.z);
     hud.setDistrict(districtName(ride.x, ride.z, near?.sample.name ?? ""));
+    const donkey = new THREE.Vector3(19.68, world.sample(19.68, -13.03) + 7.4, -13.03);
+    donkey.project(world.camera);
+    const labelVisible =
+      donkey.z < 1 &&
+      Math.hypot(ride.x - 19.68, ride.z + 13.03) < 42 &&
+      Math.abs(donkey.x) < 0.92 &&
+      Math.abs(donkey.y) < 0.92;
+    hud.setPlaceLabel(
+      "Bechener Esel",
+      (donkey.x * 0.5 + 0.5) * container.clientWidth,
+      (-donkey.y * 0.5 + 0.5) * container.clientHeight - 18,
+      labelVisible,
+    );
     minimap.draw(ride);
     world.renderer.render(world.scene, world.camera);
   };
@@ -251,6 +273,49 @@ async function boot(): Promise<void> {
         lookY: ground + 1.55,
         lookZ,
       };
+    } else if (mode === "esel-oben") {
+      ride.x = 19.68;
+      ride.z = -13.03;
+      ride.headingDeg = 18;
+      ride.mode = "ground";
+      ride.flyBlend = 0;
+      ride.height = world.sample(ride.x, ride.z) + 1.05;
+      const ground = world.sample(19.68, -13.03);
+      cameraRig.inspect = {
+        x: 19.68,
+        y: ground + 11,
+        z: -13.03,
+        lookX: 19.68,
+        lookY: ground + 2.4,
+        lookZ: -13.03,
+      };
+    } else if (mode === "ortstafel") {
+      const signs = (world.scene.getObjectByName("landmarks")?.userData.townSigns ?? []) as { x: number; z: number; yaw: number }[];
+      const sign = signs[0] ?? { x: 28, z: 188, yaw: Math.PI };
+      const ground = world.sample(sign.x, sign.z);
+      ride.x = sign.x;
+      ride.z = sign.z;
+      ride.headingDeg = 18;
+      ride.mode = "ground";
+      ride.flyBlend = 0;
+      ride.height = ground + 1.05;
+      cameraRig.inspect = {
+        x: sign.x + Math.sin(sign.yaw) * 6.2,
+        y: ground + 2.4,
+        z: sign.z - Math.cos(sign.yaw) * 6.2,
+        lookX: sign.x,
+        lookY: ground + 1.7,
+        lookZ: sign.z,
+      };
+    } else if (mode === "esel-fahrer") {
+      ride.x = 11.6;
+      ride.z = 5.4;
+      ride.headingDeg = headingBetween(11.6, 5.4, 19.68, -13.03);
+      ride.mode = "ground";
+      ride.flyBlend = 0;
+      ride.height = world.sample(ride.x, ride.z) + 1.05;
+      cameraRig.inspect = null;
+      cameraRig.close = false;
     } else if (mode === "kreisel") {
       ride.x = 5;
       ride.z = 24;
@@ -261,11 +326,51 @@ async function boot(): Promise<void> {
       const ground = world.sample(19.68, -13.03);
       cameraRig.inspect = {
         x: 19.68,
-        y: ground + 22,
+        y: ground + 42,
         z: -13.03,
         lookX: 19.68,
         lookY: ground + 0.2,
         lookZ: -13.02,
+      };
+    } else if (mode === "tonne") {
+      ride.x = 5;
+      ride.z = 24;
+      ride.headingDeg = 18;
+      ride.mode = "ground";
+      ride.flyBlend = 0;
+      ride.height = world.sample(ride.x, ride.z) + 1.05;
+      const village = world.scene.getObjectByName("village");
+      const bench = village?.userData.bench as { x: number; z: number } | undefined;
+      const anchorX = bench?.x ?? 2.4;
+      const anchorZ = bench?.z ?? 19.6;
+      const bin = { x: anchorX, y: world.sample(anchorX, anchorZ), z: anchorZ, yaw: 0, found: false };
+      let best = Infinity;
+      world.scene.traverse((node) => {
+        if (node.name !== "litter-bin") return;
+        const dist = Math.hypot(node.position.x - anchorX, node.position.z - anchorZ);
+        if (dist < best) {
+          best = dist;
+          bin.x = node.position.x;
+          bin.y = node.position.y;
+          bin.z = node.position.z;
+          bin.yaw = node.rotation.y;
+          bin.found = true;
+        }
+      });
+      const bx = bin.x;
+      const bz = bin.z;
+      const by = bin.y;
+      const sideX = Math.cos(bin.yaw);
+      const sideZ = -Math.sin(bin.yaw);
+      const alongX = Math.sin(bin.yaw);
+      const alongZ = Math.cos(bin.yaw);
+      cameraRig.inspect = {
+        x: bx + sideX * 2.35 + alongX * 1.15,
+        y: by + 1.15,
+        z: bz + sideZ * 2.35 + alongZ * 1.15,
+        lookX: bx + sideX * 0.12,
+        lookY: by + 0.42,
+        lookZ: bz + sideZ * 0.12,
       };
     } else if (mode === "passanten") {
       ride.x = 5;
@@ -278,11 +383,11 @@ async function boot(): Promise<void> {
       const raycaster = new THREE.Raycaster();
       const camPos = new THREE.Vector3();
       const lookPos = new THREE.Vector3();
-      const faceDir = (yaw: number) => ({ x: Math.sin(yaw), z: Math.cos(yaw) });
+      const faceDir = (yaw: number) => ({ x: -Math.sin(yaw), z: -Math.cos(yaw) });
       const viewClear = (px: number, py: number, pz: number, yaw: number) => {
         const face = faceDir(yaw);
-        camPos.set(px + face.x * 2.15, py + 1.52, pz + face.z * 2.15);
-        lookPos.set(px, py + 1.5, pz);
+        camPos.set(px + face.x * 3.35, py + 1.42, pz + face.z * 3.35);
+        lookPos.set(px, py + 0.82, pz);
         const delta = lookPos.clone().sub(camPos);
         const dist = delta.length();
         raycaster.set(camPos, delta.normalize());
@@ -303,11 +408,11 @@ async function boot(): Promise<void> {
       const py = ped?.y ?? world.sample(px, pz);
       const face = faceDir(ped?.yaw ?? 0);
       cameraRig.inspect = {
-        x: px + face.x * 2.15,
-        y: py + 1.52,
-        z: pz + face.z * 2.15,
+        x: px + face.x * 3.35,
+        y: py + 1.42,
+        z: pz + face.z * 3.35,
         lookX: px,
-        lookY: py + 1.5,
+        lookY: py + 0.82,
         lookZ: pz,
       };
     } else {
@@ -417,6 +522,7 @@ async function boot(): Promise<void> {
       controls.reset = false;
     }
 
+    bike.root.visible = !cameraRig.inspect;
     bike.update(ride, now / 1000, world.sample);
     world.traffic.update(now / 1000, frameDt || FIXED_DT, ride.x, ride.z);
     if (Math.hypot(ride.x - lastCamX, ride.z - lastCamZ) > 18) {
@@ -435,6 +541,19 @@ async function boot(): Promise<void> {
     hud.update(ride, collected.size, score, arrowDeg);
     const nearRoad = nearestRoad(roadSamples, ride.x, ride.z);
     hud.setDistrict(districtName(ride.x, ride.z, nearRoad?.sample.name ?? ""));
+    const donkey = new THREE.Vector3(19.68, world.sample(19.68, -13.03) + 7.4, -13.03);
+    donkey.project(world.camera);
+    const labelVisible =
+      donkey.z < 1 &&
+      Math.hypot(ride.x - 19.68, ride.z + 13.03) < 42 &&
+      Math.abs(donkey.x) < 0.92 &&
+      Math.abs(donkey.y) < 0.92;
+    hud.setPlaceLabel(
+      "Bechener Esel",
+      (donkey.x * 0.5 + 0.5) * container.clientWidth,
+      (-donkey.y * 0.5 + 0.5) * container.clientHeight - 18,
+      labelVisible,
+    );
     minimap.draw(ride);
 
     if (ride.turbo && !lastTurbo) audio.playBoost();

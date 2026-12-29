@@ -130,6 +130,7 @@ function setMatrix(
 export function createTraffic(
   roads: RoadFeature[],
   sample: (x: number, z: number) => number,
+  posts: readonly { x: number; z: number }[] = [],
 ): TrafficRig {
   const group = new THREE.Group();
   const paths = villagePaths(roads);
@@ -498,12 +499,13 @@ export function createTraffic(
         x = base.x + right.x * walk * ped.side;
         z = base.z + right.z * walk * ped.side;
       }
-      for (let n = 0; n < 8 && nearBenchSpot(x, z, BENCH_BODY_CLEAR_M); n++) {
+      const nearPost = (px: number, pz: number) => posts.some((post) => Math.hypot(post.x - px, post.z - pz) < 1.15);
+      for (let n = 0; n < 8 && (nearBenchSpot(x, z, BENCH_BODY_CLEAR_M) || nearPost(x, z)); n++) {
         walk += 0.28;
         x = base.x + right.x * walk * ped.side;
         z = base.z + right.z * walk * ped.side;
       }
-      if (onCarriagewayIndexed(roadIndex, x, z, 0.45) || nearBenchSpot(x, z, BENCH_BODY_CLEAR_M)) {
+      if (onCarriagewayIndexed(roadIndex, x, z, 0.45) || nearBenchSpot(x, z, BENCH_BODY_CLEAR_M) || nearPost(x, z)) {
         x = base.x + right.x * (walk + 0.55) * ped.side;
         z = base.z + right.z * (walk + 0.55) * ped.side;
       }
@@ -526,7 +528,7 @@ export function createTraffic(
           }
           pushed = true;
         }
-        if (onCarriagewayIndexed(roadIndex, x, z, 0.35) || nearBenchSpot(x, z, BENCH_BODY_CLEAR_M)) {
+        if (onCarriagewayIndexed(roadIndex, x, z, 0.35) || nearBenchSpot(x, z, BENCH_BODY_CLEAR_M) || nearPost(x, z)) {
           x += forward.x * 0.7;
           z += forward.z * 0.7;
           pushed = true;

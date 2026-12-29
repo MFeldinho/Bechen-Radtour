@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   BENCH_DEPTH_M,
   BENCH_WALK_CLEAR_M,
+  BIN_POST_H,
+  BIN_RIM_Y,
   benchOffsetFromRoad,
   benchYawAlongRoad,
   furnitureOuterEdge,
@@ -38,6 +40,12 @@ describe("Parkbänke und Straßenschilder", () => {
   it("setzt die Unterkante von Straßennamen auf etwa 2,2 m", () => {
     expect(STREET_SIGN_BOTTOM_M).toBeCloseTo(2.2, 5);
     expect(streetSignPoleHeight(0.36)).toBeCloseTo(2.2 + 0.36, 5);
+  });
+
+  it("führt den Mülleimerpfosten bis zum Gehweg und nicht über den Rand hinaus", () => {
+    expect(BIN_POST_H).toBeGreaterThan(0.6);
+    expect(BIN_POST_H).toBeLessThanOrEqual(BIN_RIM_Y);
+    expect(BIN_POST_H).toBeLessThan(BIN_RIM_Y + 0.001);
   });
 
   it("stellt Briefkästen auf einen Pfosten statt frei in die Luft", () => {

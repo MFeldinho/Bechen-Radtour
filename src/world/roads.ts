@@ -279,6 +279,26 @@ function addRoundaboutRing(
       1,
       1,
     );
+    const curbOuterA = ringPoint(ROUNDABOUT_OUTER_R + 0.16, i);
+    const curbOuterB = ringPoint(ROUNDABOUT_OUTER_R + 0.16, i + 1);
+    const lipA = ringPoint(ROUNDABOUT_OUTER_R + 0.42, i);
+    const lipB = ringPoint(ROUNDABOUT_OUTER_R + 0.42, i + 1);
+    curbs.addQuad(
+      curbOuterA[0],
+      curbOuterA[1] + 0.08,
+      curbOuterA[2],
+      curbOuterB[0],
+      curbOuterB[1] + 0.08,
+      curbOuterB[2],
+      lipB[0],
+      lipB[1],
+      lipB[2],
+      lipA[0],
+      lipA[1],
+      lipA[2],
+      1,
+      1,
+    );
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));

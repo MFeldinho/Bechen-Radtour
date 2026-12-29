@@ -110,13 +110,13 @@ export async function buildWorld(container: HTMLElement): Promise<GameWorld> {
   );
   container.dataset.treeCount = String(leafCount);
   container.dataset.treeTotal = String(vegetation.group.userData.treeTotal ?? 0);
-  const village = createVillageLife(data.roads, terrain.sample, lod2Meta.buildings);
+  const village = createVillageLife(data.roads, terrain.sample, lod2Meta.buildings, surface);
   village.name = "village";
   scene.add(village);
-  const landmarks = createLandmarks(terrain.sample);
+  const landmarks = createLandmarks(terrain.sample, data.roads, surface);
   landmarks.name = "landmarks";
   scene.add(landmarks);
-  const traffic = createTraffic(data.roads, surface);
+  const traffic = createTraffic(data.roads, surface, (village.userData.posts as { x: number; z: number }[] | undefined) ?? []);
   traffic.group.name = "traffic";
   scene.add(traffic.group);
   const ramps = createRamps(terrain.sample);

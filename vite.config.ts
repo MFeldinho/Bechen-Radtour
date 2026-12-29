@@ -1,7 +1,7 @@
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  base: "./",
+  base: process.env.PREVIEW_BASE || "./",
   build: {
     chunkSizeWarningLimit: 1500,
   },

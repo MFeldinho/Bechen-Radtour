@@ -37,7 +37,10 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - name: Build preview with CDN asset base
+        env:
+          PREVIEW_BASE: https://cdn.jsdelivr.net/gh/MFeldinho/Bechen-Radtour@preview/pr-${{ github.event.pull_request.number || github.event.inputs.pr || '5' }}/
+        run: npm run build
       - name: Publish preview branch
         env:
           PR_NUMBER: ${{ steps.meta.outputs.pr }}
@@ -58,6 +61,19 @@ jobs:
           rm -rf "pr-${PR_NUMBER}"
           mkdir -p "pr-${PR_NUMBER}"
           cp -R /tmp/preview-dist/. "pr-${PR_NUMBER}/"
+          cat > index.html <<EOF
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="refresh" content="0; url=./pr-${PR_NUMBER}/index.html" />
+    <title>GTA: Bechen Preview</title>
+  </head>
+  <body>
+    <p><a href="./pr-${PR_NUMBER}/index.html">GTA: Bechen Preview PR ${PR_NUMBER}</a></p>
+  </body>
+</html>
+EOF
           touch .nojekyll
           git add -A
           if git diff --cached --quiet; then
@@ -66,14 +82,29 @@ jobs:
             git commit -m "Publish PR ${PR_NUMBER} preview"
             git push origin preview
           fi
-          echo "Branch preview: https://raw.githack.com/MFeldinho/Bechen-Radtour/preview/pr-${PR_NUMBER}/index.html"
+          PREVIEW_SHA="$(git rev-parse HEAD)"
+          echo "preview_sha=${PREVIEW_SHA}" >> "$GITHUB_OUTPUT"
+          # jsDelivr caches @preview for hours; purge the playable files after each publish.
+          while IFS= read -r file; do
+            rel="${file#/tmp/preview-dist/}"
+            curl -fsS "https://purge.jsdelivr.net/gh/MFeldinho/Bechen-Radtour@preview/pr-${PR_NUMBER}/${rel}" >/dev/null || true
+          done < <(find /tmp/preview-dist -type f | head -80)
+          curl -fsS "https://purge.jsdelivr.net/gh/MFeldinho/Bechen-Radtour@preview/pr-${PR_NUMBER}/index.html" >/dev/null || true
+          echo "Playable preview: https://htmlpreview.github.io/?https://github.com/MFeldinho/Bechen-Radtour/blob/preview/pr-${PR_NUMBER}/index.html"
+          echo "Pinned assets: https://cdn.jsdelivr.net/gh/MFeldinho/Bechen-Radtour@${PREVIEW_SHA}/pr-${PR_NUMBER}/"
+        id: publish
 
   pages:
     needs: publish
+    # github-pages only allows the main branch. pull_request runs as refs/pull/N/merge
+    # and are rejected before any step starts. Playable PR builds stay on the preview
+    # branch; HTML is opened through htmlpreview so the browser gets a real page.
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     steps:
       - uses: actions/checkout@v4
         with:

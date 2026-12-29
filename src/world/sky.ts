@@ -107,14 +107,14 @@ export function createSky(
   scene.environment = env;
   scene.environmentIntensity = 0.22;
   scene.background = new THREE.Color(0xc46a2e);
-  scene.fog = new THREE.FogExp2(0xd08a4e, 0.00078);
+  scene.fog = new THREE.FogExp2(0xc49262, 0.00052);
   const skyDome = createAfternoonSky(textures.hdri);
   scene.add(skyDome);
   pmrem.dispose();
 
-  const hemi = new THREE.HemisphereLight(0xffb56a, 0x2c2016, 0.26);
+  const hemi = new THREE.HemisphereLight(0xffe2b8, 0x4ea03a, 0.78);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xff9438, 3.85);
+  const sun = new THREE.DirectionalLight(0xffb25a, 3.15);
   sun.position.set(260, 52, 68);
   sun.castShadow = true;
   const mobileShadow = window.matchMedia("(pointer: coarse)").matches || Math.min(window.innerWidth, window.innerHeight) < 768;

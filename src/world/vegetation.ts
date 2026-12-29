@@ -29,7 +29,7 @@ export interface VegetationRig {
   update: (time: number) => void;
 }
 
-const LEAF_COLORS = [0x3f5130, 0x354628, 0x4a5836, 0x2f4026];
+const LEAF_COLORS = [0x3f7a34, 0x2f6a2c, 0x4d8a3a, 0x356830];
 const ISLAND_X = 19.68;
 const ISLAND_Z = -13.03;
 
@@ -269,17 +269,22 @@ function mergeParts(parts: THREE.BufferGeometry[], label: string): THREE.BufferG
 
 function makeLeafCanopy(): THREE.BufferGeometry {
   const clusters: Array<[number, number, number, number, number]> = [
-    [0, 4.15, 0, 1.55, 0.2],
-    [0.95, 3.55, 0.35, 1.22, 1.1],
-    [-0.88, 3.62, -0.28, 1.18, 2.0],
-    [0.28, 3.35, -0.92, 1.12, 2.8],
-    [-0.22, 4.85, 0.42, 1.05, 3.6],
-    [0.55, 4.55, -0.48, 0.92, 4.4],
-    [-0.62, 2.95, 0.7, 0.86, 5.2],
-    [0.78, 3.05, -0.62, 0.8, 6.1],
+    [0.08, 4.42, 0.04, 0.92, 0.2],
+    [1.38, 3.52, 0.52, 0.78, 1.1],
+    [-1.32, 3.6, -0.44, 0.74, 2.0],
+    [0.48, 3.12, -1.34, 0.7, 2.8],
+    [-0.28, 5.22, 0.62, 0.66, 3.6],
+    [0.86, 4.88, -0.74, 0.58, 4.4],
+    [-0.96, 2.72, 1.08, 0.54, 5.2],
+    [1.18, 2.86, -0.96, 0.5, 6.1],
+    [-0.22, 3.82, 1.22, 0.46, 6.8],
+    [0.62, 4.12, 1.02, 0.42, 7.4],
+    [-0.7, 4.62, -0.96, 0.44, 8.1],
+    [0.18, 3.48, -0.18, 0.38, 8.8],
+    [-1.05, 4.15, 0.72, 0.4, 9.5],
   ];
   const parts = clusters.map(([x, y, z, radius, seed]) => {
-    const blob = organicBlob(radius, 1, seed, 0.86);
+    const blob = organicBlob(radius, 2, seed, 0.72);
     blob.translate(x, y, z);
     return blob;
   });
@@ -390,6 +395,7 @@ export function createVegetation(
   const group = new THREE.Group();
   group.userData.treeTotal = trees.length;
   group.userData.firstTree = trees[0] ?? null;
+  group.userData.trees = trees.map((tree) => ({ x: tree.x, z: tree.z, scale: tree.scale }));
   const swayUniforms: { uTime: { value: number } }[] = [];
 
   const bark = new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 0.9, metalness: 0.02 });
@@ -413,7 +419,7 @@ export function createVegetation(
     return mesh;
   });
 
-  const needle = foliageMaterial(0x2c4a38, 0.028);
+  const needle = foliageMaterial(0x2a5a34, 0.028);
   swayUniforms.push(needle.uniforms);
   const pineTops = new THREE.InstancedMesh(makePineCrown(), needle.material, Math.max(1, pines.length));
 

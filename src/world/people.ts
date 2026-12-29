@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { clothTexture, faceTexture, shoeTexture, skinTexture } from "./look";
 
 export interface PedLook {
@@ -34,27 +35,46 @@ export const PED_SHIN_RADIUS = 0.068;
 export const PED_HIP_X = 0.07;
 export const PED_COAT_HEM_Y = 0.66;
 
-function latheCoat(): THREE.BufferGeometry {
+function latheCoat(kind: 0 | 1 | 2 | 3): THREE.BufferGeometry {
+  const hem = kind === 0 ? 0.0 : kind === 1 ? 0.08 : kind === 2 ? 0.16 : 0.22;
+  const shoulder = kind === 2 ? 0.2 : 0.214;
+  const waist = kind === 3 ? 0.15 : 0.162;
   const profile = [
-    new THREE.Vector2(0.0, 0.0),
-    new THREE.Vector2(0.198, 0.0),
-    new THREE.Vector2(0.206, 0.012),
-    new THREE.Vector2(0.2, 0.028),
-    new THREE.Vector2(0.196, 0.046),
-    new THREE.Vector2(0.188, 0.1),
-    new THREE.Vector2(0.18, 0.24),
-    new THREE.Vector2(0.176, 0.4),
-    new THREE.Vector2(0.178, 0.52),
-    new THREE.Vector2(0.156, 0.6),
-    new THREE.Vector2(0.116, 0.66),
-    new THREE.Vector2(0.072, 0.7),
+    new THREE.Vector2(0.0, hem),
+    new THREE.Vector2(kind === 0 ? 0.2 : 0.176, hem),
+    new THREE.Vector2(kind === 0 ? 0.206 : 0.182, hem + 0.04),
+    new THREE.Vector2(waist, 0.28),
+    new THREE.Vector2(0.17, 0.42),
+    new THREE.Vector2(shoulder, 0.56),
+    new THREE.Vector2(0.15, 0.64),
+    new THREE.Vector2(0.078, 0.7),
     new THREE.Vector2(0.0, 0.716),
   ];
-  const geo = new THREE.LatheGeometry(profile, 56);
-  geo.scale(1.0, 1, 0.92);
+  const geo = new THREE.LatheGeometry(profile, 28);
+  geo.scale(1.0, 1, 0.9);
   geo.translate(0, PED_COAT_HEM_Y, 0);
   geo.computeVertexNormals();
   return geo;
+}
+
+function handGeometry(): THREE.BufferGeometry {
+  const palm = new THREE.CapsuleGeometry(0.046, 0.058, 4, 8);
+  palm.scale(1.2, 1, 0.58);
+  const thumb = new THREE.CapsuleGeometry(0.016, 0.042, 3, 6);
+  thumb.rotateZ(0.95);
+  thumb.translate(0.044, 0.012, 0.012);
+  const fingers = [-0.028, -0.009, 0.01, 0.028].map((offset, index) => {
+    const finger = new THREE.CapsuleGeometry(0.012, 0.046 - index * 0.003, 3, 6);
+    finger.translate(offset, -0.062, 0.006);
+    return finger;
+  });
+  const merged = mergeGeometries([palm, thumb, ...fingers], false);
+  palm.dispose();
+  thumb.dispose();
+  for (const finger of fingers) finger.dispose();
+  if (!merged) throw new Error("Hand-Geometrie fehlt.");
+  merged.computeVertexNormals();
+  return merged;
 }
 
 function faceHeadGeometry(radius: number, widthSeg = 12, heightSeg = 10): THREE.BufferGeometry {
@@ -109,11 +129,12 @@ export function createCrowd(count: number): CrowdRig {
   const looks = Array.from({ length: count }, (_, i) => PED_LOOKS[i % PED_LOOKS.length]!);
   const torsoMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
+    map: clothTexture("jacket", "#f2f0ea", "#d8d2c4"),
     roughness: 0.88,
     metalness: 0.0,
     envMapIntensity: 0.04,
     emissive: 0x241c18,
-    emissiveIntensity: 0.28,
+    emissiveIntensity: 0.22,
     side: THREE.FrontSide,
   });
   const pantsMat = new THREE.MeshStandardMaterial({
@@ -136,7 +157,11 @@ export function createCrowd(count: number): CrowdRig {
     metalness: 0,
     envMapIntensity: 0.02,
   });
-  const torsos = new THREE.InstancedMesh(latheCoat(), torsoMat, count);
+  const torsoMeshes = ([0, 1, 2, 3] as const).map((kind) => {
+    const mesh = new THREE.InstancedMesh(latheCoat(kind), torsoMat, count);
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
+    return mesh;
+  });
   const hips = new THREE.InstancedMesh(lathePants(), pantsMat, count);
   const heads = new THREE.InstancedMesh(faceHeadGeometry(0.118, 18, 14), skinMat, count);
   const necks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.048, 0.056, 0.11, 12), neckMat, count);
@@ -155,17 +180,15 @@ export function createCrowd(count: number): CrowdRig {
     count,
   );
   const caps = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.122, 0.13, 0.07, 14), capMat, count);
-  const shoes = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 0.058, 0.22), shoeMat, count * 2);
+  const shoes = new THREE.InstancedMesh(new THREE.BoxGeometry(0.118, 0.072, 0.25), shoeMat, count * 2);
   const handMat = new THREE.MeshStandardMaterial({
     map: skinTexture("#d7a07c"),
     roughness: 0.62,
     metalness: 0,
     envMapIntensity: 0.02,
   });
-  const handGeo = new THREE.CapsuleGeometry(0.028, 0.046, 4, 8);
-  const hands = new THREE.InstancedMesh(handGeo, handMat, count * 2);
+  const hands = new THREE.InstancedMesh(handGeometry(), handMat, count * 2);
 
-  torsos.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
   hips.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
   hairs.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
   caps.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
@@ -176,7 +199,7 @@ export function createCrowd(count: number): CrowdRig {
   fores.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 6), 3);
   shoulders.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 6), 3);
 
-  for (const mesh of [torsos, hips, heads, necks, thighs, shins, knees, shoulders, arms, fores, hairs, caps, shoes, hands]) {
+  for (const mesh of [...torsoMeshes, hips, heads, necks, thighs, shins, knees, shoulders, arms, fores, hairs, caps, shoes, hands]) {
     mesh.castShadow = mesh === heads;
     mesh.receiveShadow = false;
     mesh.frustumCulled = false;
@@ -185,7 +208,7 @@ export function createCrowd(count: number): CrowdRig {
 
   const color = new THREE.Color();
   looks.forEach((look, i) => {
-    torsos.setColorAt(i, color.setHex(look.jacket));
+    for (const mesh of torsoMeshes) mesh.setColorAt(i, color.setHex(look.jacket));
     hips.setColorAt(i, color.setHex(look.pants));
     hairs.setColorAt(i, color.setHex(look.hair));
     caps.setColorAt(i, color.setHex(look.accent));
@@ -246,14 +269,27 @@ export function createCrowd(count: number): CrowdRig {
     place(index, x, y, z, yaw, gait, bob, visible) {
       const scale = visible ? 1.06 : 0.001;
       parent.position.set(x, y + bob, z);
-      parent.rotation.set(0, yaw, 0);
+      parent.rotation.set(0, yaw + Math.PI, 0);
       parent.scale.setScalar(scale);
       parent.updateMatrix();
 
       dummy.matrix.copy(parent.matrix);
-      torsos.setMatrixAt(index, dummy.matrix);
+      const outfit = index % 4;
+      torsoMeshes.forEach((mesh, kind) => {
+        if (kind === outfit) {
+          mesh.setMatrixAt(index, dummy.matrix);
+          return;
+        }
+        limb.position.set(0, 0, 0);
+        limb.rotation.set(0, 0, 0);
+        limb.scale.setScalar(0.001);
+        limb.updateMatrix();
+        dummy.matrix.multiplyMatrices(parent.matrix, limb.matrix);
+        mesh.setMatrixAt(index, dummy.matrix);
+        dummy.matrix.copy(parent.matrix);
+      });
       hips.setMatrixAt(index, dummy.matrix);
-      limb.position.set(0, 1.455, 0.01);
+      limb.position.set(0, 1.47, 0.01);
       limb.rotation.set(0, 0, 0);
       limb.scale.setScalar(1);
       limb.updateMatrix();
@@ -291,7 +327,7 @@ export function createCrowd(count: number): CrowdRig {
         setBone(thighs, slot, hipX, hipY, 0, hipX * 0.98, kneeJointY - 0.05, kneeZ, 1);
         setBone(shins, slot, hipX * 0.98, kneeJointY + 0.05, kneeZ, hipX * 0.96, ankleY + lift, ankleZ, 1);
         setLimb(knees, slot, hipX * 0.98, kneeJointY, kneeZ, 0, 1);
-        setLimb(shoes, slot, hipX * 0.96, 0.03 + lift, ankleZ + 0.05, 0, 1);
+        setLimb(shoes, slot, hipX * 0.96, 0.036 + lift, ankleZ + 0.05, 0, 1);
       };
       placeLeg(index * 2, -1, swing);
       placeLeg(index * 2 + 1, 1, -swing);
@@ -308,13 +344,13 @@ export function createCrowd(count: number): CrowdRig {
         setLimb(shoulders, slot, shoulderX - side * 0.028, shoulderY, 0.008, 0, 1);
         setBone(arms, slot, shoulderX, shoulderY - 0.02, 0.008, elbowX, elbowY, elbowZ, 1);
         setBone(fores, slot, elbowX, elbowY, elbowZ, wristX, wristY, wristZ, 1);
-        setLimb(hands, slot, wristX, wristY - 0.028, wristZ, 0.15, 1);
+        setLimb(hands, slot, wristX, wristY - 0.04, wristZ + 0.016, 0.12, 1.38);
       };
       placeArm(index * 2, -1, -swing);
       placeArm(index * 2 + 1, 1, swing);
     },
     finish() {
-      for (const mesh of [torsos, hips, heads, necks, thighs, shins, knees, shoulders, arms, fores, hairs, caps, shoes, hands]) {
+      for (const mesh of [...torsoMeshes, hips, heads, necks, thighs, shins, knees, shoulders, arms, fores, hairs, caps, shoes, hands]) {
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       }
