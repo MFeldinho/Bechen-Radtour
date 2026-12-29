@@ -61,19 +61,19 @@ jobs:
           rm -rf "pr-${PR_NUMBER}"
           mkdir -p "pr-${PR_NUMBER}"
           cp -R /tmp/preview-dist/. "pr-${PR_NUMBER}/"
-          cat > index.html <<EOF
-<!doctype html>
-<html lang="de">
-  <head>
-    <meta charset="UTF-8" />
-    <meta http-equiv="refresh" content="0; url=./pr-${PR_NUMBER}/index.html" />
-    <title>GTA: Bechen Preview</title>
-  </head>
-  <body>
-    <p><a href="./pr-${PR_NUMBER}/index.html">GTA: Bechen Preview PR ${PR_NUMBER}</a></p>
-  </body>
-</html>
-EOF
+          {
+            echo '<!doctype html>'
+            echo '<html lang="de">'
+            echo '  <head>'
+            echo '    <meta charset="UTF-8" />'
+            echo "    <meta http-equiv=\"refresh\" content=\"0; url=./pr-${PR_NUMBER}/index.html\" />"
+            echo '    <title>GTA: Bechen Preview</title>'
+            echo '  </head>'
+            echo '  <body>'
+            echo "    <p><a href=\"./pr-${PR_NUMBER}/index.html\">GTA: Bechen Preview PR ${PR_NUMBER}</a></p>"
+            echo '  </body>'
+            echo '</html>'
+          } > index.html
           touch .nojekyll
           git add -A
           if git diff --cached --quiet; then
@@ -84,7 +84,6 @@ EOF
           fi
           PREVIEW_SHA="$(git rev-parse HEAD)"
           echo "preview_sha=${PREVIEW_SHA}" >> "$GITHUB_OUTPUT"
-          # jsDelivr caches @preview for hours; purge the playable files after each publish.
           while IFS= read -r file; do
             rel="${file#/tmp/preview-dist/}"
             curl -fsS "https://purge.jsdelivr.net/gh/MFeldinho/Bechen-Radtour@preview/pr-${PR_NUMBER}/${rel}" >/dev/null || true
@@ -92,7 +91,6 @@ EOF
           curl -fsS "https://purge.jsdelivr.net/gh/MFeldinho/Bechen-Radtour@preview/pr-${PR_NUMBER}/index.html" >/dev/null || true
           echo "Playable preview: https://htmlpreview.github.io/?https://github.com/MFeldinho/Bechen-Radtour/blob/preview/pr-${PR_NUMBER}/index.html"
           echo "Pinned assets: https://cdn.jsdelivr.net/gh/MFeldinho/Bechen-Radtour@${PREVIEW_SHA}/pr-${PR_NUMBER}/"
-        id: publish
 
   pages:
     needs: publish
