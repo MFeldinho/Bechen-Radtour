@@ -15,4 +15,24 @@ describe("Passanten", () => {
   it("lässt die Beine unter dem Mantelsaum verschwinden", () => {
     expect(PED_HIP_X + PED_THIGH_RADIUS).toBeLessThan(PED_COAT_RADIUS - 0.02);
   });
+
+  it("legt das Gesicht auf die Vorderseite des Kopfes", async () => {
+    const { faceHeadGeometry } = await import("../../src/world/people");
+    const geo = faceHeadGeometry(0.118, 18, 14);
+    const pos = geo.attributes.position;
+    const uv = geo.attributes.uv;
+    expect(pos).toBeTruthy();
+    expect(uv).toBeTruthy();
+    let frontU = 0;
+    let bestZ = -Infinity;
+    for (let i = 0; i < pos!.count; i++) {
+      if (pos!.getZ(i) > bestZ && Math.abs(pos!.getY(i)) < 0.04) {
+        bestZ = pos!.getZ(i);
+        frontU = uv!.getX(i);
+      }
+    }
+    expect(bestZ).toBeGreaterThan(0.08);
+    expect(frontU).toBeGreaterThan(0.42);
+    expect(frontU).toBeLessThan(0.58);
+  });
 });

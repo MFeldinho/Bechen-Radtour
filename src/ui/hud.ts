@@ -45,8 +45,9 @@ export function createHud(root: HTMLElement): HudHandles {
       </header>
       <div class="compass" data-testid="compass">N</div>
       <div class="arrow-hud" data-testid="dir-arrow" aria-hidden="true">▲</div>
+      <div class="wanted" data-testid="wanted" aria-hidden="true">☆☆☆☆☆☆</div>
       <div class="turbo-wrap">
-        <span>Turbo</span>
+        <span>Ausdauer</span>
         <div class="turbo-bar" data-testid="turbo-bar"><div class="turbo-fill"></div></div>
       </div>
       <canvas class="minimap" data-testid="minimap" width="256" height="256"></canvas>

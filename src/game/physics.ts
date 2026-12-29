@@ -163,8 +163,8 @@ function stepGroundDrive(state: RideState, throttle: number, steer: number, dt: 
   const speedFactor = standing ? 1 : Math.min(1, Math.abs(state.speedMps) / 3.2);
   const direction = standing ? 1 : Math.sign(state.speedMps || 1);
   state.headingDeg = wrapHeading(state.headingDeg + steer * STEER_RATE * speedFactor * direction * dt);
-  const leanTarget = -steer * (7 + Math.min(24, Math.abs(state.speedMps) * 1.55)) * speedFactor;
-  state.leanDeg += (leanTarget - state.leanDeg) * Math.min(1, 7.2 * dt);
+  const leanTarget = -steer * (8 + Math.min(28, Math.abs(state.speedMps) * 1.85)) * speedFactor;
+  state.leanDeg += (leanTarget - state.leanDeg) * Math.min(1, 6.4 * dt);
 }
 
 export function stepRide(

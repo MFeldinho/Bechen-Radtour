@@ -66,8 +66,8 @@ function faceHeadGeometry(radius: number, widthSeg = 12, heightSeg = 10): THREE.
     const x = pos.getX(i);
     const y = pos.getY(i);
     const z = pos.getZ(i);
-    const u = 0.5 + Math.atan2(x, z) / (Math.PI * 1.35);
-    const v = 0.52 + (y / radius) * 0.42;
+    const u = 0.5 + Math.atan2(x, z) / (Math.PI * 0.92);
+    const v = 0.5 + (y / radius) * 0.46;
     uv.setXY(i, Math.max(0.02, Math.min(0.98, u)), Math.max(0.02, Math.min(0.98, v)));
   }
   uv.needsUpdate = true;
@@ -125,33 +125,50 @@ export function createCrowd(count: number): CrowdRig {
     emissiveIntensity: 0.22,
   });
   const skinMat = new THREE.MeshStandardMaterial({
-    map: faceTexture({ skin: "#d7a07c", hair: "#2a2118", glasses: true }),
-    roughness: 0.58,
+    map: faceTexture({ skin: "#d7a07c", hair: "#2a2118" }),
+    roughness: 0.62,
+    metalness: 0,
+    envMapIntensity: 0.02,
+  });
+  const neckMat = new THREE.MeshStandardMaterial({
+    map: skinTexture("#d7a07c"),
+    roughness: 0.62,
+    metalness: 0,
+    envMapIntensity: 0.02,
   });
   const torsos = new THREE.InstancedMesh(latheCoat(), torsoMat, count);
   const hips = new THREE.InstancedMesh(lathePants(), pantsMat, count);
-  const heads = new THREE.InstancedMesh(faceHeadGeometry(0.115, 16, 12), skinMat, count);
+  const heads = new THREE.InstancedMesh(faceHeadGeometry(0.118, 18, 14), skinMat, count);
+  const necks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.048, 0.056, 0.11, 12), neckMat, count);
   const thighs = new THREE.InstancedMesh(new THREE.CylinderGeometry(PED_THIGH_RADIUS, 0.07, 1, 14), pantsMat, count * 2);
   const shins = new THREE.InstancedMesh(new THREE.CylinderGeometry(PED_SHIN_RADIUS, 0.06, 1, 14), pantsMat, count * 2);
   const knees = new THREE.InstancedMesh(new THREE.SphereGeometry(0.072, 12, 10), pantsMat, count * 2);
   const shoulders = new THREE.InstancedMesh(new THREE.SphereGeometry(0.086, 12, 10), torsoMat, count * 2);
   const arms = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.058, 0.052, 1, 12), torsoMat, count * 2);
   const fores = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.05, 0.044, 1, 12), torsoMat, count * 2);
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.72 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.78, metalness: 0 });
+  const capMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, metalness: 0 });
   const shoeMat = new THREE.MeshStandardMaterial({ map: shoeTexture(), roughness: 0.55 });
-  const hairs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.118, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat, count);
+  const hairs = new THREE.InstancedMesh(
+    new THREE.SphereGeometry(0.126, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
+    hairMat,
+    count,
+  );
+  const caps = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.122, 0.13, 0.07, 14), capMat, count);
   const shoes = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 0.058, 0.22), shoeMat, count * 2);
   const handMat = new THREE.MeshStandardMaterial({
     map: skinTexture("#d7a07c"),
-    roughness: 0.58,
+    roughness: 0.62,
+    metalness: 0,
+    envMapIntensity: 0.02,
   });
-  const hands = new THREE.InstancedMesh(new THREE.SphereGeometry(0.046, 12, 10), handMat, count * 2);
+  const handGeo = new THREE.CapsuleGeometry(0.028, 0.046, 4, 8);
+  const hands = new THREE.InstancedMesh(handGeo, handMat, count * 2);
 
   torsos.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
   hips.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
-  heads.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
   hairs.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
-  hands.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 6), 3);
+  caps.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3);
   thighs.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 6), 3);
   shins.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 6), 3);
   knees.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 6), 3);
@@ -159,7 +176,7 @@ export function createCrowd(count: number): CrowdRig {
   fores.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 6), 3);
   shoulders.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 6), 3);
 
-  for (const mesh of [torsos, hips, heads, thighs, shins, knees, shoulders, arms, fores, hairs, shoes, hands]) {
+  for (const mesh of [torsos, hips, heads, necks, thighs, shins, knees, shoulders, arms, fores, hairs, caps, shoes, hands]) {
     mesh.castShadow = mesh === heads;
     mesh.receiveShadow = false;
     mesh.frustumCulled = false;
@@ -170,10 +187,8 @@ export function createCrowd(count: number): CrowdRig {
   looks.forEach((look, i) => {
     torsos.setColorAt(i, color.setHex(look.jacket));
     hips.setColorAt(i, color.setHex(look.pants));
-    heads.setColorAt(i, color.setHex(look.skin));
     hairs.setColorAt(i, color.setHex(look.hair));
-    hands.setColorAt(i * 2, color.setHex(look.skin));
-    hands.setColorAt(i * 2 + 1, color.setHex(look.skin));
+    caps.setColorAt(i, color.setHex(look.accent));
     thighs.setColorAt(i * 2, color.setHex(look.pants));
     thighs.setColorAt(i * 2 + 1, color.setHex(look.pants));
     shins.setColorAt(i * 2, color.setHex(look.pants));
@@ -238,17 +253,30 @@ export function createCrowd(count: number): CrowdRig {
       dummy.matrix.copy(parent.matrix);
       torsos.setMatrixAt(index, dummy.matrix);
       hips.setMatrixAt(index, dummy.matrix);
-      limb.position.set(0, 1.56, 0);
+      limb.position.set(0, 1.455, 0.01);
       limb.rotation.set(0, 0, 0);
       limb.scale.setScalar(1);
       limb.updateMatrix();
       dummy.matrix.multiplyMatrices(parent.matrix, limb.matrix);
+      necks.setMatrixAt(index, dummy.matrix);
+      limb.position.set(0, 1.575, 0.012);
+      limb.rotation.set(0.04, 0, 0);
+      limb.updateMatrix();
+      dummy.matrix.multiplyMatrices(parent.matrix, limb.matrix);
       heads.setMatrixAt(index, dummy.matrix);
-      limb.position.set(0, 1.64, 0.01);
-      limb.rotation.set(-0.18, 0, 0);
+      const wearsCap = index % 3 === 0;
+      limb.position.set(0, 1.655, -0.028);
+      limb.rotation.set(-0.38, 0, 0);
+      limb.scale.setScalar(wearsCap ? 0.001 : 1);
       limb.updateMatrix();
       dummy.matrix.multiplyMatrices(parent.matrix, limb.matrix);
       hairs.setMatrixAt(index, dummy.matrix);
+      limb.position.set(0, 1.69, 0.01);
+      limb.rotation.set(0.08, 0, 0);
+      limb.scale.setScalar(wearsCap ? 1 : 0.001);
+      limb.updateMatrix();
+      dummy.matrix.multiplyMatrices(parent.matrix, limb.matrix);
+      caps.setMatrixAt(index, dummy.matrix);
 
       const swing = gait;
       const placeLeg = (slot: number, side: number, phase: number) => {
@@ -280,13 +308,13 @@ export function createCrowd(count: number): CrowdRig {
         setLimb(shoulders, slot, shoulderX - side * 0.028, shoulderY, 0.008, 0, 1);
         setBone(arms, slot, shoulderX, shoulderY - 0.02, 0.008, elbowX, elbowY, elbowZ, 1);
         setBone(fores, slot, elbowX, elbowY, elbowZ, wristX, wristY, wristZ, 1);
-        setLimb(hands, slot, wristX, wristY - 0.02, wristZ, 0, 0.9);
+        setLimb(hands, slot, wristX, wristY - 0.028, wristZ, 0.15, 1);
       };
       placeArm(index * 2, -1, -swing);
       placeArm(index * 2 + 1, 1, swing);
     },
     finish() {
-      for (const mesh of [torsos, hips, heads, thighs, shins, knees, shoulders, arms, fores, hairs, shoes, hands]) {
+      for (const mesh of [torsos, hips, heads, necks, thighs, shins, knees, shoulders, arms, fores, hairs, caps, shoes, hands]) {
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       }

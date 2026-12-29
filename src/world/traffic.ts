@@ -439,13 +439,13 @@ export function createTraffic(
         wheels.setMatrixAt(index * 4 + w, dummy.matrix);
         rims.setMatrixAt(index * 4 + w, dummy.matrix);
       }
-      setMatrix(plate, index * 2, car.x + forward.x * (size.length * 0.51), y + 0.42, car.z + forward.z * (size.length * 0.51), car.yaw, 0, scale);
+      setMatrix(plate, index * 2, car.x + forward.x * (size.length * 0.475), y + 0.42, car.z + forward.z * (size.length * 0.475), car.yaw, 0, scale);
       setMatrix(
         plate,
         index * 2 + 1,
-        car.x - forward.x * (size.length * 0.51),
+        car.x - forward.x * (size.length * 0.475),
         y + 0.42,
-        car.z - forward.z * (size.length * 0.51),
+        car.z - forward.z * (size.length * 0.475),
         car.yaw + Math.PI,
         0,
         scale,

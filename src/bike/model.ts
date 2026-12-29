@@ -137,7 +137,7 @@ function createGlider(sail: THREE.Material, frame: THREE.Material, panel: THREE.
   const sparR = tubeBetween(new THREE.Vector3(0, 0.06, -0.72), new THREE.Vector3(1.48, 0.1, -0.02), 0.02, frame, 8);
   const keel = tubeBetween(new THREE.Vector3(0, 0.05, -0.74), new THREE.Vector3(0, 0.04, 0.66), 0.016, frame, 8);
   const hanger = tubeBetween(new THREE.Vector3(0, 0.0, -0.04), new THREE.Vector3(0, -0.78, 0.1), 0.012, frame, 8);
-  const lineMat = new THREE.MeshBasicMaterial({ color: 0xf3ead4 });
+  const lineMat = new THREE.MeshLambertMaterial({ color: 0xe7dcc4, emissive: 0x2a2418 });
   const anchors = [
     new THREE.Vector3(-1.28, -0.08, -0.18),
     new THREE.Vector3(1.28, -0.08, -0.18),
@@ -637,11 +637,13 @@ export function createBike(): BikeRig {
       glider.scale.setScalar(wingScale);
       glider.visible = fly > 0.05;
       const mat = particles.material as THREE.PointsMaterial;
-      mat.opacity = fly * 0.16 + (state.turbo ? 0.12 : 0);
+      const showTrail = state.mode === "ground" && state.turbo && fly < 0.05;
+      mat.opacity = showTrail ? 0.07 : 0;
+      particles.visible = showTrail;
       const attr = particleGeo.getAttribute("position") as THREE.BufferAttribute;
       for (let i = 0; i < particleCount; i++) {
         const drift = (time * 8 + i) % 6;
-        attr.setXYZ(i, Math.sin(i * 1.7) * 0.4, 0.4 + (i % 5) * 0.08, 0.4 + drift);
+        attr.setXYZ(i, Math.sin(i * 1.7) * 0.18, 0.12 + (i % 5) * 0.03, 0.55 + drift * 0.35);
       }
       attr.needsUpdate = true;
     },

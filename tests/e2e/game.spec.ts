@@ -165,22 +165,22 @@ test("nimmt Desktop-Screenshots und misst Draw-Calls", async ({ page }, testInfo
   await waitForQa(page);
   await expect(page.getByTestId("menu-toggle")).toBeVisible();
   await expect(page.getByTestId("menu-panel")).toBeHidden();
-  await qaShot(page, "esel", `${ARTIFACTS}/v13-desktop-esel.png`);
+  await qaShot(page, "esel", `${ARTIFACTS}/v14-desktop-esel.png`);
   const rearGap = await page.evaluate(() => {
     const qa = (window as Window & { __bechenQA?: { handGripGap: () => number } }).__bechenQA;
     if (!qa) throw new Error("QA-Hilfe fehlt");
     return qa.handGripGap();
   });
   expect(rearGap).toBeLessThan(0.04);
-  await qaShot(page, "raeder", `${ARTIFACTS}/v13-desktop-raeder-nah.png`);
+  await qaShot(page, "raeder", `${ARTIFACTS}/v14-desktop-raeder-nah.png`);
   const sideGap = await page.evaluate(() => {
     const qa = (window as Window & { __bechenQA?: { handGripGap: () => number } }).__bechenQA;
     if (!qa) throw new Error("QA-Hilfe fehlt");
     return qa.handGripGap();
   });
   expect(sideGap).toBeLessThan(0.04);
-  await qaShot(page, "kirche", `${ARTIFACTS}/v13-desktop-kirche.png`);
-  await qaShot(page, "flug", `${ARTIFACTS}/v13-desktop-flug.png`);
+  await qaShot(page, "kirche", `${ARTIFACTS}/v14-desktop-kirche.png`);
+  await qaShot(page, "flug", `${ARTIFACTS}/v14-desktop-flug.png`);
   await expect(page.getByTestId("mode")).toHaveText("Flug");
   const flyGap = await page.evaluate(() => {
     const qa = (window as Window & { __bechenQA?: { handGripGap: () => number } }).__bechenQA;
@@ -188,10 +188,10 @@ test("nimmt Desktop-Screenshots und misst Draw-Calls", async ({ page }, testInfo
     return qa.handGripGap();
   });
   expect(flyGap).toBeLessThan(0.04);
-  await qaShot(page, "passanten", `${ARTIFACTS}/v13-passanten-nah.png`);
-  await qaShot(page, "bank", `${ARTIFACTS}/v13-bank-schild-nah.png`);
-  await qaShot(page, "zebra", `${ARTIFACTS}/v13-zebra-nah.png`);
-  await qaShot(page, "kreisel", `${ARTIFACTS}/v13-kreisel-oben.png`);
+  await qaShot(page, "passanten", `${ARTIFACTS}/v14-passanten-nah.png`);
+  await qaShot(page, "bank", `${ARTIFACTS}/v14-bank-schild-nah.png`);
+  await qaShot(page, "zebra", `${ARTIFACTS}/v14-zebra-nah.png`);
+  await qaShot(page, "kreisel", `${ARTIFACTS}/v14-kreisel-oben.png`);
   const perf = await page.evaluate(() => {
     const qa = (
       window as Window & {
@@ -201,9 +201,9 @@ test("nimmt Desktop-Screenshots und misst Draw-Calls", async ({ page }, testInfo
     if (!qa) throw new Error("QA-Hilfe fehlt");
     return qa.measureRide(80);
   });
-  writeFileSync(`${ARTIFACTS}/v13-perf.json`, JSON.stringify(perf, null, 2));
+  writeFileSync(`${ARTIFACTS}/v14-perf.json`, JSON.stringify(perf, null, 2));
   try {
-    copyFileSync(`${ARTIFACTS}/v13-perf.json`, `${STORE}/v13-perf.json`);
+    copyFileSync(`${ARTIFACTS}/v14-perf.json`, `${STORE}/v14-perf.json`);
   } catch {
     // Keep the local perf log even when the agent store is unavailable.
   }
@@ -221,7 +221,7 @@ test("nimmt Handy-Screenshot im Querformat auf", async ({ page }, testInfo) => {
   await waitForQa(page);
   await expect(page.getByTestId("menu-panel")).toBeHidden();
   await expect(page.getByTestId("btn-hop")).toBeVisible();
-  await qaShot(page, "esel", `${ARTIFACTS}/v13-handy-landscape.png`);
+  await qaShot(page, "esel", `${ARTIFACTS}/v14-handy-landscape.png`);
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
@@ -238,7 +238,7 @@ test("zeigt den Dreh-Hinweis im Hochformat", async ({ page }, testInfo) => {
   await expect(page.locator(".rotate-phone svg")).toBeVisible();
   const client = await page.context().newCDPSession(page);
   const shot = await client.send("Page.captureScreenshot", { format: "png", fromSurface: true });
-  saveShot(`${ARTIFACTS}/v13-handy-portrait-hinweis.png`, Buffer.from(shot.data, "base64"));
+  saveShot(`${ARTIFACTS}/v14-handy-portrait-hinweis.png`, Buffer.from(shot.data, "base64"));
   await client.detach();
   expect(errors, errors.join("\n")).toEqual([]);
 });
@@ -263,7 +263,7 @@ test("spielt nach dem Hochkant-Hinweis weiter", async ({ page }, testInfo) => {
   await expect(page.getByTestId("game-canvas")).toBeVisible();
   const client = await page.context().newCDPSession(page);
   const shot = await client.send("Page.captureScreenshot", { format: "png", fromSurface: true });
-  saveShot(`${ARTIFACTS}/v13-handy-portrait-spiel.png`, Buffer.from(shot.data, "base64"));
+  saveShot(`${ARTIFACTS}/v14-handy-portrait-spiel.png`, Buffer.from(shot.data, "base64"));
   await client.detach();
   expect(errors, errors.join("\n")).toEqual([]);
 });

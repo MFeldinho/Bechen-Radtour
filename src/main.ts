@@ -278,9 +278,11 @@ async function boot(): Promise<void> {
       const raycaster = new THREE.Raycaster();
       const camPos = new THREE.Vector3();
       const lookPos = new THREE.Vector3();
-      const viewClear = (px: number, py: number, pz: number) => {
-        camPos.set(px + 1.45, py + 1.02, pz + 2.05);
-        lookPos.set(px, py + 0.92, pz);
+      const faceDir = (yaw: number) => ({ x: Math.sin(yaw), z: Math.cos(yaw) });
+      const viewClear = (px: number, py: number, pz: number, yaw: number) => {
+        const face = faceDir(yaw);
+        camPos.set(px + face.x * 2.15, py + 1.52, pz + face.z * 2.15);
+        lookPos.set(px, py + 1.5, pz);
         const delta = lookPos.clone().sub(camPos);
         const dist = delta.length();
         raycaster.set(camPos, delta.normalize());
@@ -293,18 +295,19 @@ async function boot(): Promise<void> {
         .filter((entry) => entry.dist < 18)
         .sort((a, b) => a.dist - b.dist);
       const ped =
-        ranked.find((entry) => viewClear(entry.pose.x, entry.pose.y, entry.pose.z))?.pose ??
+        ranked.find((entry) => viewClear(entry.pose.x, entry.pose.y, entry.pose.z, entry.pose.yaw))?.pose ??
         world.traffic.nearestPedestrian(ride.x, ride.z, 2.4) ??
         world.traffic.nearestPedestrian(ride.x, ride.z);
       const px = ped?.x ?? 2.2;
       const pz = ped?.z ?? 18.5;
       const py = ped?.y ?? world.sample(px, pz);
+      const face = faceDir(ped?.yaw ?? 0);
       cameraRig.inspect = {
-        x: px + 1.45,
-        y: py + 1.02,
-        z: pz + 2.05,
+        x: px + face.x * 2.15,
+        y: py + 1.52,
+        z: pz + face.z * 2.15,
         lookX: px,
-        lookY: py + 0.46,
+        lookY: py + 1.5,
         lookZ: pz,
       };
     } else {

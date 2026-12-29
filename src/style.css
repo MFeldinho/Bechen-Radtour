@@ -68,13 +68,24 @@ h1 { margin: 0; font-size: 1.28rem; letter-spacing: 0.04em; font-weight: 700; }
   font-weight: 700;
 }
 
-.stats div, .compass, .panel, .credits, .arrow-hud, .turbo-wrap, .minimap {
+.stats div, .compass, .panel, .credits, .arrow-hud, .turbo-wrap, .minimap, .wanted {
   background: var(--panel);
   border: 1px solid rgba(224, 201, 138, 0.28);
   border-radius: 4px;
 }
 
-.stats div { padding: 6px 10px; }
+.stats div { padding: 6px 10px; color: #f4e2a8; }
+
+.wanted {
+  position: absolute;
+  top: 78px;
+  right: 92px;
+  padding: 6px 10px;
+  letter-spacing: 0.12em;
+  color: #f0d36a;
+  font-size: 0.95rem;
+  pointer-events: none;
+}
 
 .compass {
   position: absolute;
@@ -301,6 +312,12 @@ h1 { margin: 0; font-size: 1.28rem; letter-spacing: 0.04em; font-weight: 700; }
     left: 90px;
     width: 92px;
     padding: 4px 6px;
+    font-size: 0.68rem;
+  }
+  .wanted {
+    top: 42px;
+    right: 8px;
+    padding: 3px 6px;
     font-size: 0.68rem;
   }
   .minimap {

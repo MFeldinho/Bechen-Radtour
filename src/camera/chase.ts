@@ -40,7 +40,7 @@ export class ChaseCamera {
     dir.z = -Math.cos(rad);
     const portrait = camera.aspect < 0.85;
     const speed = Math.abs(state.speedMps);
-    const speedZoom = Math.min(1.8, speed * 0.07);
+    const speedZoom = Math.min(2.6, speed * 0.09);
     const back = this.wheels
       ? 3.7
       : this.close
@@ -62,7 +62,7 @@ export class ChaseCamera {
       this.look.copy(lookTarget);
       this.initialized = true;
     } else {
-      const stiffness = this.wheels ? 18 : state.mode === "fly" ? 14 : 10.5;
+      const stiffness = this.wheels ? 18 : state.mode === "fly" ? 11 : 6.4;
       const alpha = 1 - Math.exp(-stiffness * step);
       this.current.lerp(desired, alpha);
       this.look.lerp(lookTarget, 1 - Math.exp(-(stiffness + 2) * step));

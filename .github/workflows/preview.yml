@@ -11,6 +11,8 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 concurrency:
   group: pr-preview
@@ -19,10 +21,17 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    outputs:
+      pr: ${{ steps.meta.outputs.pr }}
+      sha: ${{ steps.meta.outputs.sha }}
     steps:
       - id: meta
-        run: echo "pr=${{ github.event.pull_request.number || github.event.inputs.pr || '5' }}" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "pr=${{ github.event.pull_request.number || github.event.inputs.pr || '5' }}" >> "$GITHUB_OUTPUT"
+          echo "sha=${{ github.event.pull_request.head.sha || github.sha }}" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -43,8 +52,8 @@ jobs:
             git checkout -B preview origin/preview
           else
             git checkout --orphan preview
-            git rm -rf . >/dev/null 2>&1 || true
-            rm -rf -- .[!.]* ..?* * 2>/dev/null || true
+            git rm -rf --ignore-unmatch . >/dev/null 2>&1 || true
+            find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
           fi
           rm -rf "pr-${PR_NUMBER}"
           mkdir -p "pr-${PR_NUMBER}"
@@ -57,6 +66,65 @@ jobs:
             git commit -m "Publish PR ${PR_NUMBER} preview"
             git push origin preview
           fi
-          echo "Live preview: https://cdn.jsdelivr.net/gh/MFeldinho/Bechen-Radtour@preview/pr-${PR_NUMBER}/index.html"
-          echo "Mirror: https://raw.githack.com/MFeldinho/Bechen-Radtour/preview/pr-${PR_NUMBER}/index.html"
-          echo "Pages path after main deploy: https://mfeldinho.github.io/Bechen-Radtour/preview/pr-${PR_NUMBER}/"
+          echo "Branch preview: https://raw.githack.com/MFeldinho/Bechen-Radtour/preview/pr-${PR_NUMBER}/index.html"
+
+  pages:
+    needs: publish
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main-src
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          path: pr-src
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            main-src/package-lock.json
+            pr-src/package-lock.json
+      - name: Build main and pull request
+        run: |
+          set -euo pipefail
+          cd main-src
+          npm ci
+          npm run build
+          cd ../pr-src
+          npm ci
+          npm run build
+      - name: Assemble Pages site with PR preview
+        env:
+          PR_NUMBER: ${{ needs.publish.outputs.pr }}
+        run: |
+          set -euo pipefail
+          rm -rf dist
+          mkdir -p dist/preview
+          cp -R main-src/dist/. dist/
+          mkdir -p "dist/preview/pr-${PR_NUMBER}"
+          cp -R pr-src/dist/. "dist/preview/pr-${PR_NUMBER}/"
+          if git -C pr-src fetch origin preview; then
+            git -C pr-src worktree add /tmp/preview-branch origin/preview
+            for dir in /tmp/preview-branch/pr-*; do
+              if [ -d "$dir" ]; then
+                name="$(basename "$dir")"
+                if [ "$name" != "pr-${PR_NUMBER}" ]; then
+                  cp -R "$dir" "dist/preview/${name}"
+                fi
+              fi
+            done
+          fi
+          touch dist/.nojekyll
+          echo "Playable preview: https://mfeldinho.github.io/Bechen-Radtour/preview/pr-${PR_NUMBER}/"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v4

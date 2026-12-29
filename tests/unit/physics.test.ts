@@ -174,6 +174,18 @@ describe("Fahrphysik", () => {
     expect(rolling.speedMps).toBeLessThan(8);
   });
 
+  it("legt das Rad in der Kurve und dreht die Kurbel beim Treten", () => {
+    let state = createRideState(228);
+    const input = emptyInput();
+    input.throttle = 1;
+    input.steer = 1;
+    for (let i = 0; i < 30; i++) {
+      state = stepRide(state, input, 0.05, 228);
+    }
+    expect(state.leanDeg).toBeLessThan(-6);
+    expect(state.crankAngle).toBeGreaterThan(0.4);
+  });
+
   it("setzt mit R auf den Start am Bechener Esel zurück", () => {
     let state = createRideState(228);
     const input = emptyInput();

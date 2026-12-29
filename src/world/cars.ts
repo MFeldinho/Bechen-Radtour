@@ -220,8 +220,8 @@ export function createWheelMeshes(count: number): {
 
 export function createPlateMesh(count: number): THREE.InstancedMesh {
   return new THREE.InstancedMesh(
-    new THREE.PlaneGeometry(0.5, 0.14),
-    new THREE.MeshStandardMaterial({ map: plateTexture(), roughness: 0.38, side: THREE.DoubleSide }),
+    new THREE.BoxGeometry(0.46, 0.12, 0.02),
+    new THREE.MeshStandardMaterial({ map: plateTexture(), roughness: 0.38 }),
     count,
   );
 }
