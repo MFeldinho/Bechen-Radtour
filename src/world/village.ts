@@ -14,6 +14,7 @@ import {
   SIDEWALK_INNER_M,
   SIDEWALK_WIDTH_M,
   createLitterBin,
+  instanceLitterBins,
   litterBinGeometry,
   createParkBench,
   nearBenchSpot,
@@ -1001,6 +1002,7 @@ export function createVillageLife(
     }
   });
   mergeMeshesByMaterial(root);
+  instanceLitterBins(root);
   root.userData.posts = posts;
   root.userData.litterBins = litterBins;
   root.userData.benches = benchFeet;

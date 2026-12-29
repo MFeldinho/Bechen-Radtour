@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import * as THREE from "three";
 import {
   BENCH_DEPTH_M,
   BENCH_WALK_CLEAR_M,
@@ -17,6 +18,8 @@ import {
   furnitureOuterEdge,
   roadYawFromDelta,
   sidewalkWalkLane,
+  createLitterBin,
+  instanceLitterBins,
 } from "../../src/world/bench";
 import { STREET_SIGN_BOTTOM_M, streetSignPoleHeight } from "../../src/world/signs";
 import { MAILBOX_BOX_H, MAILBOX_BOX_Y, MAILBOX_POST_H } from "../../src/world/village";
@@ -77,6 +80,33 @@ describe("Parkbänke und Straßenschilder", () => {
       expect(offset).toBeGreaterThan(half + SIDEWALK_INNER_M + 0.2);
       expect(offset).toBeLessThan(half + SIDEWALK_INNER_M + SIDEWALK_WIDTH_M - 0.15);
     }
+  });
+
+  it("zeichnet mehrere Tonnen mit einem Instanz-Mesh je Material", () => {
+    const root = new THREE.Group();
+    for (const [x, z] of [
+      [1, 2],
+      [4, -3],
+      [-2, 5],
+    ] as const) {
+      const bin = createLitterBin();
+      bin.position.set(x, 8.2, z);
+      root.add(bin);
+    }
+    instanceLitterBins(root);
+    const meshes: THREE.InstancedMesh[] = [];
+    root.traverse((node) => {
+      if (node instanceof THREE.InstancedMesh) meshes.push(node);
+    });
+    expect(meshes).toHaveLength(2);
+    expect(meshes.every((mesh) => mesh.count === 3)).toBe(true);
+    const matrix = new THREE.Matrix4();
+    const position = new THREE.Vector3();
+    meshes[0]!.getMatrixAt(1, matrix);
+    position.setFromMatrixPosition(matrix);
+    expect(position.x).toBeCloseTo(4);
+    expect(position.y).toBeCloseTo(8.2);
+    expect(position.z).toBeCloseTo(-3);
   });
 
   it("stellt Briefkästen auf einen Pfosten statt frei in die Luft", () => {

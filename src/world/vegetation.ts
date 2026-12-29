@@ -29,7 +29,7 @@ export interface VegetationRig {
   update: (time: number) => void;
 }
 
-const LEAF_COLORS = [0x3f7a34, 0x2f6a2c, 0x4d8a3a, 0x356830];
+const LEAF_COLORS = [0x3f5130, 0x354628, 0x4a5836, 0x2f4026];
 const ISLAND_X = 19.68;
 const ISLAND_Z = -13.03;
 
@@ -247,8 +247,8 @@ function organicBlob(radius: number, detail: number, seed: number, squashY: numb
       const z = pos.getZ(i);
       const wobble =
         1 +
-        0.28 * Math.sin(x * 2.4 + seed) * Math.cos(z * 2.1 + seed * 0.6) +
-        0.16 * Math.sin(y * 3.3 + seed * 1.4);
+        0.12 * Math.sin(x * 2.4 + seed) * Math.cos(z * 2.1 + seed * 0.6) +
+        0.08 * Math.sin(y * 3.3 + seed * 1.4);
       pos.setXYZ(i, x * wobble, y * wobble * squashY, z * wobble);
     }
     pos.needsUpdate = true;
@@ -273,31 +273,17 @@ function mergeParts(parts: THREE.BufferGeometry[], label: string): THREE.BufferG
 
 function makeLeafCanopy(): THREE.BufferGeometry {
   const clusters: Array<[number, number, number, number, number]> = [
-    [0.08, 4.7, 0.04, 0.46, 0.2],
-    [2.35, 3.42, 1.18, 0.4, 1.1],
-    [-2.28, 3.55, -1.05, 0.38, 2.0],
-    [1.22, 2.72, -2.32, 0.36, 2.8],
-    [-0.82, 6.05, 1.42, 0.34, 3.6],
-    [1.82, 5.48, -1.58, 0.32, 4.4],
-    [-1.88, 2.48, 2.08, 0.32, 5.2],
-    [2.15, 2.55, -1.88, 0.3, 6.1],
-    [-0.22, 3.62, 2.42, 0.28, 6.8],
-    [1.48, 4.15, 1.98, 0.28, 7.4],
-    [-1.62, 5.42, -1.92, 0.28, 8.1],
-    [-2.05, 4.28, 1.68, 0.26, 9.5],
-    [0.72, 5.72, -0.68, 0.26, 10.2],
-    [2.52, 3.95, 0.28, 0.24, 11.0],
-    [-2.48, 3.82, -0.22, 0.24, 11.8],
-    [0.22, 6.35, 0.32, 0.22, 12.6],
-    [1.88, 4.62, 1.12, 0.2, 14.2],
-    [-1.68, 4.92, -0.95, 0.2, 15.0],
-    [1.02, 3.08, 2.62, 0.2, 16.1],
-    [-2.62, 4.38, 0.72, 0.2, 17.0],
-    [2.68, 3.05, -1.18, 0.18, 18.2],
-    [-0.42, 6.62, -0.85, 0.18, 19.1],
+    [0, 4.15, 0, 1.55, 0.2],
+    [0.95, 3.55, 0.35, 1.22, 1.1],
+    [-0.88, 3.62, -0.28, 1.18, 2.0],
+    [0.28, 3.35, -0.92, 1.12, 2.8],
+    [-0.22, 4.85, 0.42, 1.05, 3.6],
+    [0.55, 4.55, -0.48, 0.92, 4.4],
+    [-0.62, 2.95, 0.7, 0.86, 5.2],
+    [0.78, 3.05, -0.62, 0.8, 6.1],
   ];
   const parts = clusters.map(([x, y, z, radius, seed]) => {
-    const blob = organicBlob(radius, 0, seed, 0.72);
+    const blob = organicBlob(radius, 1, seed, 0.86);
     blob.translate(x, y, z);
     return blob;
   });
@@ -383,12 +369,10 @@ function branchGeometry(): THREE.BufferGeometry {
     geo.translate(0, y, 0);
     parts.push(geo);
   };
-  add(0.3, 2.15, 1.55, 0.48);
-  add(2.05, 2.4, 1.45, 0.55);
-  add(3.75, 2.62, 1.35, 0.42);
-  add(5.15, 2.25, 1.5, 0.5);
-  add(1.15, 3.05, 1.15, 0.62);
-  add(4.35, 3.15, 1.05, 0.58);
+  add(0.3, 2.15, 1.25, 0.42);
+  add(2.05, 2.4, 1.15, 0.5);
+  add(3.75, 2.62, 1.05, 0.38);
+  add(5.15, 2.25, 1.2, 0.46);
   const merged = mergeGeometries(parts, false);
   for (const part of parts) part.dispose();
   if (!merged) {
@@ -398,8 +382,8 @@ function branchGeometry(): THREE.BufferGeometry {
   return merged;
 }
 
-function finishInstanced(mesh: THREE.InstancedMesh, group: THREE.Group, cast = true): void {
-  mesh.castShadow = cast;
+function finishInstanced(mesh: THREE.InstancedMesh, group: THREE.Group): void {
+  mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.instanceMatrix.needsUpdate = true;
   mesh.computeBoundingSphere();
@@ -437,11 +421,11 @@ export function createVegetation(
     const mesh = new THREE.InstancedMesh(canopyGeo, entry.material, Math.max(1, subset.length));
     subset.forEach((tree, i) => setInstance(mesh, i, tree.x, tree.y, tree.z, tree.scale, tree.yaw));
     mesh.count = subset.length;
-    finishInstanced(mesh, group, false);
+    finishInstanced(mesh, group);
     return mesh;
   });
 
-  const needle = foliageMaterial(0x2a5a34, 0.028);
+  const needle = foliageMaterial(0x2c4a38, 0.028);
   swayUniforms.push(needle.uniforms);
   const pineTops = new THREE.InstancedMesh(makePineCrown(), needle.material, Math.max(1, pines.length));
 
@@ -459,11 +443,9 @@ export function createVegetation(
   });
   bushes.forEach((tree, i) => setInstance(bushMesh, i, tree.x, tree.y, tree.z, tree.scale, tree.yaw));
 
-  finishInstanced(leafTrunks, group, true);
-  finishInstanced(pineTrunks, group, true);
-  finishInstanced(branches, group, false);
-  finishInstanced(pineTops, group, false);
-  finishInstanced(bushMesh, group, false);
+  for (const mesh of [leafTrunks, pineTrunks, branches, pineTops, bushMesh]) {
+    finishInstanced(mesh, group);
+  }
   leafTrunks.count = leaves.length;
   branches.count = leaves.length;
   pineTrunks.count = pines.length;

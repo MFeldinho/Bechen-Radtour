@@ -157,6 +157,47 @@ export function createLitterBin(): THREE.Group {
   return bin;
 }
 
+/** Dieselben Tonnen wie createLitterBin, aber ein Draw pro Material statt zwei pro Tonne. */
+export function instanceLitterBins(root: THREE.Object3D): void {
+  const bins: THREE.Object3D[] = [];
+  root.traverse((node) => {
+    if (node.name === "litter-bin") bins.push(node);
+  });
+  if (bins.length === 0) return;
+
+  root.updateMatrixWorld(true);
+  const inverse = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const buckets = new Map<THREE.Material, { geometry: THREE.BufferGeometry; matrices: THREE.Matrix4[] }>();
+  for (const bin of bins) {
+    bin.updateMatrixWorld(true);
+    const local = new THREE.Matrix4().multiplyMatrices(inverse, bin.matrixWorld);
+    bin.traverse((node) => {
+      if (!(node instanceof THREE.Mesh) || Array.isArray(node.material)) return;
+      const material = node.material;
+      let bucket = buckets.get(material);
+      if (!bucket) {
+        bucket = { geometry: node.geometry, matrices: [] };
+        buckets.set(material, bucket);
+      }
+      bucket.matrices.push(local.clone());
+    });
+  }
+
+  for (const bin of bins) bin.parent?.remove(bin);
+
+  for (const [material, bucket] of buckets) {
+    const mesh = new THREE.InstancedMesh(bucket.geometry, material, bucket.matrices.length);
+    bucket.matrices.forEach((matrix, index) => mesh.setMatrixAt(index, matrix));
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.castShadow = false;
+    mesh.receiveShadow = true;
+    mesh.userData.keepBatch = true;
+    mesh.name = "litter-bins";
+    mesh.computeBoundingSphere();
+    root.add(mesh);
+  }
+}
+
 export function benchOffsetFromRoad(halfWidth: number, hasParking = true): number {
   const walk = sidewalkWalkLane(halfWidth);
   const behindFurniture = furnitureOuterEdge(halfWidth, hasParking) + 0.42 + BENCH_DEPTH_M * 0.5;

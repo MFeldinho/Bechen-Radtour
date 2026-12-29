@@ -1,5 +1,25 @@
-import { expect, test } from "@playwright/test";
+import { expect, test as base } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
+
+// Ein gemeinsamer SwiftShader-Prozess bleibt nach der schweren Baumszene beschäftigt.
+// Jeder Test bekommt deshalb einen eigenen Browser, damit der nächste Start nicht hängt.
+const test = base.extend({
+  context: async ({ playwright, browserName }, use, testInfo) => {
+    const browser = await playwright[browserName].launch();
+    const projectUse = testInfo.project.use;
+    const context = await browser.newContext({
+      viewport: projectUse.viewport,
+      userAgent: projectUse.userAgent,
+      deviceScaleFactor: projectUse.deviceScaleFactor,
+      isMobile: projectUse.isMobile,
+      hasTouch: projectUse.hasTouch,
+      baseURL: projectUse.baseURL,
+    });
+    await use(context);
+    await context.close();
+    await browser.close();
+  },
+});
 
 function attachErrorGuards(page: import("@playwright/test").Page): string[] {
   const errors: string[] = [];
@@ -175,19 +195,43 @@ test("nimmt Desktop-Screenshots und misst Draw-Calls", async ({ page }, testInfo
   await qaShot(page, "ortstafel", `${ARTIFACTS}/v14-ortstafel.png`);
   await qaShot(page, "kreisel-fahrt", `${ARTIFACTS}/v14-kreisel-schlieren-nachher-fahrt.png`);
   await qaShot(page, "kreisel-flug", `${ARTIFACTS}/v14-kreisel-schlieren-nachher-flug.png`);
-  await page.evaluate(() => {
-    const qa = (window as Window & { __bechenQA?: { setMode: (mode: string) => void } }).__bechenQA;
+  const readCalls = async (mode: string) => {
+    await page.evaluate((nextMode) => {
+      const qa = (window as Window & { __bechenQA?: { setMode: (mode: string) => void } }).__bechenQA;
+      if (!qa) throw new Error("QA-Hilfe fehlt");
+      qa.setMode(nextMode);
+    }, mode);
+    await page.waitForFunction(() => document.body.dataset.qaFrame !== "0", null, { timeout: 90_000 });
+    return page.evaluate(() => {
+      const qa = (window as Window & { __bechenQA?: { drawCalls: () => number } }).__bechenQA;
+      if (!qa) throw new Error("QA-Hilfe fehlt");
+      return qa.drawCalls();
+    });
+  };
+  const viewCalls = {
+    esel: await readCalls("esel"),
+    fassade: await readCalls("fassade"),
+    kreisel: await readCalls("kreisel-fahrt"),
+    dorfkern: await readCalls("dorfkern"),
+  };
+  const perf = await page.evaluate(() => {
+    const qa = (
+      window as Window & {
+        __bechenQA?: { measureRide: (frames?: number) => { calls: number; avgMs: number; p95Ms: number; fps: number } };
+      }
+    ).__bechenQA;
     if (!qa) throw new Error("QA-Hilfe fehlt");
-    qa.setMode("esel");
+    return qa.measureRide(80);
   });
-  await page.waitForFunction(() => document.body.dataset.qaFrame !== "0", null, { timeout: 90_000 });
-  const calls = await page.evaluate(() => {
-    const qa = (window as Window & { __bechenQA?: { drawCalls: () => number } }).__bechenQA;
-    if (!qa) throw new Error("QA-Hilfe fehlt");
-    return qa.drawCalls();
-  });
-  writeFileSync(`${ARTIFACTS}/v14-perf.json`, JSON.stringify({ calls }, null, 2));
-  expect(calls).toBeLessThan(150);
+  writeFileSync(`${ARTIFACTS}/v14-perf.json`, JSON.stringify({ ...perf, viewCalls }, null, 2));
+  expect(viewCalls.esel).toBeLessThan(150);
+  expect(viewCalls.fassade).toBeLessThan(150);
+  expect(viewCalls.kreisel).toBeLessThan(150);
+  expect(viewCalls.dorfkern).toBeLessThan(150);
+  expect(perf.calls).toBeLessThan(150);
+  // Software-WebGL in der CI ist langsamer als eine lokale GPU. 7 ms bleibt das lokale Ziel.
+  const p95LimitMs = process.env.CI ? 20 : 7;
+  expect(perf.p95Ms).toBeLessThan(p95LimitMs);
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
@@ -363,7 +407,7 @@ test("vergleicht die festen QA-Ansichten", async ({ page }, testInfo) => {
       animations: "disabled",
       timeout: 20_000,
     });
-    if (mode === "esel-oben" || mode === "fassade") {
+    if (mode === "esel-oben" || mode === "fassade" || mode === "kreisel-fahrt") {
       const calls = await page.evaluate(() => {
         const qa = (window as Window & { __bechenQA?: { drawCalls: () => number } }).__bechenQA;
         if (!qa) throw new Error("QA-Hilfe fehlt");

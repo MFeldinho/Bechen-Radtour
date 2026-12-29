@@ -169,6 +169,7 @@ async function boot(): Promise<void> {
     world.renderer.domElement.remove();
   };
   window.addEventListener("pagehide", releaseWorld);
+  window.addEventListener("beforeunload", releaseWorld);
 
   const renderScene = (now: number) => {
     bike.root.visible = !cameraRig.inspect;
@@ -357,6 +358,9 @@ async function boot(): Promise<void> {
         lookY: ground + 0.2,
         lookZ: -13.02,
       };
+    } else if (mode === "dorfkern") {
+      cameraRig.lookLift = 0;
+      ride = createRideState(world.sample(5, 24));
     } else if (mode === "kreisel-fahrt") {
       ride.x = 8.2;
       ride.z = 6.4;
@@ -539,6 +543,8 @@ async function boot(): Promise<void> {
     ride.speedMps = mode === "flug" || mode === "fly" ? 12 : 0;
     cameraRig.snap();
   };
+
+  (window as Window & { __bechenWorld?: typeof world }).__bechenWorld = world;
 
   if (qaMode) {
     world.renderer.setPixelRatio(1);

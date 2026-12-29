@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { mergeMeshesByMaterial } from "./merge";
-import { createLitterBin, createParkBench, registerBenchSpot } from "./bench";
+import { createLitterBin, createParkBench, instanceLitterBins, registerBenchSpot } from "./bench";
 
 /** OSM-Mittelinsel des Kreisverkehrs an der Kölner Straße. */
 export const ROUNDABOUT_ISLAND = { x: 19.68, z: -13.03, radius: 6.6 };
@@ -518,12 +518,12 @@ function makeTownSign(): THREE.Group {
   );
   pole.position.y = 1.28;
   const canvas = document.createElement("canvas");
-  canvas.width = 768;
+  canvas.width = 776;
   canvas.height = 384;
   const ctx = canvas.getContext("2d");
   if (ctx) {
     ctx.fillStyle = "#f5d000";
-    ctx.fillRect(0, 0, 768, 384);
+    ctx.fillRect(0, 0, 776, 384);
     ctx.strokeStyle = "#111";
     ctx.lineWidth = 18;
     ctx.strokeRect(12, 12, 744, 360);
@@ -536,17 +536,21 @@ function makeTownSign(): THREE.Group {
   }
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
-  const board = new THREE.Mesh(
-    new THREE.BoxGeometry(1.85, 0.92, 0.06),
-    [
-      new THREE.MeshStandardMaterial({ color: 0xf5d000, roughness: 0.45 }),
-      new THREE.MeshStandardMaterial({ color: 0xf5d000, roughness: 0.45 }),
-      new THREE.MeshStandardMaterial({ color: 0xf5d000, roughness: 0.45 }),
-      new THREE.MeshStandardMaterial({ color: 0xf5d000, roughness: 0.45 }),
-      new THREE.MeshStandardMaterial({ map, roughness: 0.42 }),
-      new THREE.MeshStandardMaterial({ map, roughness: 0.42 }),
-    ],
-  );
+  const boardGeo = new THREE.BoxGeometry(1.85, 0.92, 0.06);
+  const boardUv = boardGeo.getAttribute("uv");
+  const artU = 768 / 776;
+  if (boardUv) {
+    for (let face = 0; face < 6; face++) {
+      for (let i = 0; i < 4; i++) {
+        const index = face * 4 + i;
+        if (face < 4) boardUv.setXY(index, 772 / 776, 0.5);
+        else boardUv.setX(index, boardUv.getX(index) * artU);
+      }
+    }
+    boardUv.needsUpdate = true;
+  }
+  boardGeo.clearGroups();
+  const board = new THREE.Mesh(boardGeo, new THREE.MeshStandardMaterial({ map, roughness: 0.42 }));
   board.position.set(0.78, 2.28, 0);
   group.add(pole, board);
   group.traverse((node) => {
@@ -829,8 +833,8 @@ export function createLandmarks(
   root.userData.churchBenches = churchBenches;
 
   const townSigns: { x: number; y: number; z: number; yaw: number }[] = [
-    { x: 11.4, y: sample(11.4, 16.5), z: 16.5, yaw: 0.18 },
-    { x: 34.5, y: sample(34.5, -28.5), z: -28.5, yaw: Math.PI + 0.35 },
+    { x: 11.4, y: surface(11.4, 16.5), z: 16.5, yaw: 0.18 },
+    { x: 34.5, y: surface(34.5, -28.5), z: -28.5, yaw: Math.PI + 0.35 },
   ];
   for (const spot of townSigns) {
     const sign = makeTownSign();
@@ -839,6 +843,7 @@ export function createLandmarks(
     root.add(sign);
   }
   mergeMeshesByMaterial(root);
+  instanceLitterBins(root);
   root.userData.townSigns = townSigns;
   return root;
 }
