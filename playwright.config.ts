@@ -2,7 +2,11 @@ import { defineConfig, devices } from "@playwright/test";
 
 export default defineConfig({
   testDir: "tests/e2e",
-  timeout: 900_000,
+  timeout: 240_000,
+  expect: {
+    timeout: 20_000,
+    toHaveScreenshot: { maxDiffPixelRatio: 0.01, animations: "disabled" },
+  },
   fullyParallel: false,
   workers: 1,
   retries: 0,
@@ -18,6 +22,7 @@ export default defineConfig({
   },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
-    { name: "mobile", use: { ...devices["Pixel 7"] } },
+    { name: "mobile", use: { ...devices["Pixel 7"], viewport: { width: 844, height: 390 } } },
+    { name: "mobile-portrait", use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } } },
   ],
 });

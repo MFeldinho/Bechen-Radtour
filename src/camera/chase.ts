@@ -1,22 +1,26 @@
 import * as THREE from "three";
 import { CAMERA_BACK_M, CAMERA_HEIGHT_M } from "../game/constants";
-import { headingToVector } from "../game/coords";
 import type { RideState } from "../game/physics";
+
+const desired = new THREE.Vector3();
+const lookTarget = new THREE.Vector3();
+const offset = new THREE.Vector3();
+const origin = new THREE.Vector3();
+const dir = { x: 0, z: 0 };
 
 export class ChaseCamera {
   private current = new THREE.Vector3();
   private look = new THREE.Vector3();
-  private velocity = new THREE.Vector3();
-  private lookVel = new THREE.Vector3();
   private initialized = false;
   fov = 56;
   lookLift = 0;
   close = false;
+  wheels = false;
+  inspect: { x: number; y: number; z: number; lookX: number; lookY: number; lookZ: number } | null = null;
+  blocked: ((x: number, y: number, z: number) => boolean) | null = null;
 
   snap(): void {
     this.initialized = false;
-    this.velocity.set(0, 0, 0);
-    this.lookVel.set(0, 0, 0);
   }
 
   update(
@@ -25,56 +29,68 @@ export class ChaseCamera {
     dt: number,
     sample?: (x: number, z: number) => number,
   ): void {
-    const dir = headingToVector(state.headingDeg);
+    if (this.inspect) {
+      camera.position.set(this.inspect.x, this.inspect.y, this.inspect.z);
+      camera.lookAt(this.inspect.lookX, this.inspect.lookY, this.inspect.lookZ);
+      camera.fov = 48;
+      camera.updateProjectionMatrix();
+      return;
+    }
+    const rad = (state.headingDeg * Math.PI) / 180;
+    dir.x = Math.sin(rad);
+    dir.z = -Math.cos(rad);
     const portrait = camera.aspect < 0.85;
     const speed = Math.abs(state.speedMps);
-    const speedZoom = Math.min(1.8, speed * 0.07);
-    const back = this.close ? 2.55 : (state.mode === "fly" ? 8.2 : portrait ? 6.6 : CAMERA_BACK_M) + (state.mode === "fly" ? 0 : speedZoom);
-    const up = this.close ? 1.42 : state.mode === "fly" ? 3.6 : portrait ? 2.35 : CAMERA_HEIGHT_M;
-    const side = this.close ? 1.55 : state.mode === "fly" ? 1.35 : 1.15;
-    const desired = new THREE.Vector3(
+    const speedZoom = Math.min(2.6, speed * 0.09);
+    const back = this.wheels
+      ? 3.7
+      : this.close
+        ? 2.55
+        : (state.mode === "fly" ? 6.8 : portrait ? 6.6 : CAMERA_BACK_M) + (state.mode === "fly" ? 0 : speedZoom);
+    const up = this.wheels ? 1.18 : this.close ? 1.55 : state.mode === "fly" ? 3.5 : portrait ? 2.45 : CAMERA_HEIGHT_M + 0.38;
+    const side = this.wheels ? 2.05 : this.close ? 1.55 : state.mode === "fly" ? 0.55 : 0.62;
+    desired.set(
       state.x - dir.x * back + dir.z * side,
-      state.height + up,
+      state.height - (this.wheels ? 0.22 : 0) + up,
       state.z - dir.z * back - dir.x * side,
     );
-    const lookAhead = this.close ? 2.4 : state.mode === "fly" ? 3.4 : 6.4;
-    const lookY = (state.mode === "fly" ? state.height + 0.35 : state.height + 1.05) + this.lookLift;
-    const lookTarget = new THREE.Vector3(state.x + dir.x * lookAhead, lookY, state.z + dir.z * lookAhead);
+    const lookAhead = this.wheels ? 0.85 : this.close ? 2.1 : state.mode === "fly" ? 2.6 : 4.4;
+    const lookY = (this.wheels ? state.height - 0.55 : state.mode === "fly" ? state.height + 0.05 : state.height + 0.62) + this.lookLift;
+    lookTarget.set(state.x + dir.x * lookAhead, lookY, state.z + dir.z * lookAhead);
     const step = Math.min(0.05, Math.max(0.008, dt));
     if (!this.initialized) {
       this.current.copy(desired);
       this.look.copy(lookTarget);
       this.initialized = true;
     } else {
-      const stiffness = state.mode === "fly" ? 18 : 11.5;
-      const damping = state.mode === "fly" ? 8.5 : 6.4;
-      this.velocity.addScaledVector(desired.clone().sub(this.current), stiffness * step);
-      this.velocity.multiplyScalar(Math.exp(-damping * step));
-      this.current.addScaledVector(this.velocity, step);
-      this.lookVel.addScaledVector(lookTarget.clone().sub(this.look), (stiffness + 2) * step);
-      this.lookVel.multiplyScalar(Math.exp(-(damping + 0.6) * step));
-      this.look.addScaledVector(this.lookVel, step);
-      const offset = this.current.clone().sub(new THREE.Vector3(state.x, state.height, state.z));
+      const stiffness = this.wheels ? 18 : state.mode === "fly" ? 11 : 6.4;
+      const alpha = 1 - Math.exp(-stiffness * step);
+      this.current.lerp(desired, alpha);
+      this.look.lerp(lookTarget, 1 - Math.exp(-(stiffness + 2) * step));
+      origin.set(state.x, state.height, state.z);
+      offset.copy(this.current).sub(origin);
       const maxBack = state.mode === "fly" ? 11.2 : 7.4;
-      if (offset.length() > maxBack + 1.8) {
+      if (!this.wheels && offset.length() > maxBack + 1.8) {
         offset.setLength(maxBack);
-        this.current.copy(new THREE.Vector3(state.x, state.height, state.z).add(offset));
-        this.velocity.set(0, 0, 0);
+        this.current.copy(origin).add(offset);
       }
     }
     if (sample) {
       const ground = sample(this.current.x, this.current.z);
-      const minY = ground + (state.mode === "fly" ? 1.6 : 1.15);
-      if (this.current.y < minY) {
-        this.current.y = minY;
-        this.velocity.y = Math.max(0, this.velocity.y);
+      const minY = ground + (this.wheels ? 0.22 : state.mode === "fly" ? 1.6 : 1.15);
+      if (this.current.y < minY) this.current.y = minY;
+    }
+    if (this.blocked && state.mode !== "fly") {
+      origin.set(state.x, state.height + 0.7, state.z);
+      for (let i = 0; i < 8 && this.blocked(this.current.x, this.current.y, this.current.z); i++) {
+        this.current.lerp(origin, 0.28);
       }
     }
     camera.position.copy(this.current);
     camera.lookAt(this.look);
     const cruise = 56 + Math.min(10, speed * 0.42);
-    const targetFov = state.turbo ? Math.min(66, cruise + 3.5) : state.mode === "fly" ? 62 : cruise;
-    this.fov += (targetFov - this.fov) * Math.min(1, 3.2 * step);
+    const targetFov = this.wheels ? 52 : state.turbo ? Math.min(66, cruise + 3.5) : state.mode === "fly" ? 62 : cruise;
+    this.fov += (targetFov - this.fov) * (1 - Math.exp(-3.2 * step));
     camera.fov = this.fov;
     camera.updateProjectionMatrix();
   }

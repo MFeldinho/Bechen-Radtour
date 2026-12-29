@@ -2,6 +2,16 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { AreaFeature, BuildingFeature, RoadFeature } from "../game/worldData";
 import { hashString, pointInPolygon, polygonCentroid } from "./geom";
+import { mergeMeshesByMaterial } from "./merge";
+import {
+  benchOffsetFromRoad,
+  benchYawAlongRoad,
+  createParkBench,
+  registerBenchSpot,
+  roadHasParkingFurniture,
+  roadYawFromDelta,
+} from "./bench";
+import { collectRoadSamples, onCarriageway, roadHalfWidth } from "./roadside";
 import { buildBuildingIndex, buildRoadIndex, insideBuilding, nearRoad, plantableAreas } from "./spatial";
 
 interface TreeInstance {
@@ -28,6 +38,9 @@ function blocksLandmarkView(x: number, z: number): boolean {
   if (Math.hypot(x + 136.14, z + 16.08) < 24) return true;
   if (Math.hypot(x + 117.98, z + 26.57) < 22) return true;
   if (Math.hypot(x + 80, z + 0.4) < 14) return true;
+  // Krone hinter dem Kirchwegweiser wirkt in der Fassadenansicht wie schwebend.
+  if (Math.hypot(x + 131.5, z - 12.1) < 7.5) return true;
+  if (Math.hypot(x + 155.8, z - 17.3) < 6.5) return true;
   const ax = -80;
   const az = -0.4;
   const bx = -128;
@@ -248,8 +261,12 @@ function organicBlob(radius: number, detail: number, seed: number, squashY: numb
 }
 
 function mergeParts(parts: THREE.BufferGeometry[], label: string): THREE.BufferGeometry {
-  const merged = mergeGeometries(parts, false);
+  const ready = parts.map((part) => (part.index ? part.toNonIndexed() : part));
+  const merged = mergeGeometries(ready, false);
   for (const part of parts) part.dispose();
+  for (const part of ready) {
+    if (!parts.includes(part)) part.dispose();
+  }
   if (!merged) {
     throw new Error(`${label} konnte nicht zusammengeführt werden.`);
   }
@@ -274,6 +291,13 @@ function makeLeafCanopy(): THREE.BufferGeometry {
     return blob;
   });
   return mergeParts(parts, "Laubkrone");
+}
+
+export function leafCanopyFaceCount(): number {
+  const geometry = makeLeafCanopy();
+  const faces = geometry.index ? geometry.index.count / 3 : geometry.getAttribute("position").count / 3;
+  geometry.dispose();
+  return faces;
 }
 
 function makeBushCanopy(): THREE.BufferGeometry {
@@ -319,7 +343,7 @@ function makePineCrown(): THREE.BufferGeometry {
   return mergeParts(parts, "Tannenkrone");
 }
 
-function curvedTrunk(): THREE.BufferGeometry {
+export function leafTrunkGeometry(): THREE.BufferGeometry {
   const geo = new THREE.CylinderGeometry(0.15, 0.3, 3.35, 10, 6);
   geo.translate(0, 1.68, 0);
   const pos = geo.attributes.position;
@@ -332,6 +356,10 @@ function curvedTrunk(): THREE.BufferGeometry {
   }
   geo.computeVertexNormals();
   return geo;
+}
+
+export function pineTrunkGeometry(): THREE.BufferGeometry {
+  return new THREE.CylinderGeometry(0.09, 0.16, 1.35, 8).translate(0, 0.68, 0);
 }
 
 function branchGeometry(): THREE.BufferGeometry {
@@ -380,15 +408,12 @@ export function createVegetation(
   const group = new THREE.Group();
   group.userData.treeTotal = trees.length;
   group.userData.firstTree = trees[0] ?? null;
+  group.userData.trees = trees.map((tree) => ({ x: tree.x, y: tree.y, z: tree.z, scale: tree.scale }));
   const swayUniforms: { uTime: { value: number } }[] = [];
 
   const bark = new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 0.9, metalness: 0.02 });
-  const leafTrunks = new THREE.InstancedMesh(curvedTrunk(), bark, Math.max(1, leaves.length));
-  const pineTrunks = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.09, 0.16, 1.35, 8).translate(0, 0.68, 0),
-    bark,
-    Math.max(1, pines.length),
-  );
+  const leafTrunks = new THREE.InstancedMesh(leafTrunkGeometry(), bark, Math.max(1, leaves.length));
+  const pineTrunks = new THREE.InstancedMesh(pineTrunkGeometry(), bark, Math.max(1, pines.length));
   const branches = new THREE.InstancedMesh(branchGeometry(), bark, Math.max(1, leaves.length));
 
   const leafMats = LEAF_COLORS.map((tint) => foliageMaterial(tint, 0.04));
@@ -445,6 +470,7 @@ export function createStreetFurniture(roads: RoadFeature[], sample: (x: number, 
   const lamps: { x: number; y: number; z: number }[] = [];
   const posts: { x: number; y: number; z: number; yaw: number }[] = [];
   const benches: { x: number; y: number; z: number; yaw: number }[] = [];
+  const walkSamples = collectRoadSamples(roads, 280);
   for (const road of roads) {
     const named = (road.name ?? "").includes("Kölner");
     const village = Math.abs(polygonCentroid(road.pts).x) < 280 && Math.abs(polygonCentroid(road.pts).z) < 280;
@@ -475,11 +501,15 @@ export function createStreetFurniture(roads: RoadFeature[], sample: (x: number, 
         });
       }
       if (village && hashString(`${x}:${z}:bench`) > 0.82) {
+        const offset = benchOffsetFromRoad(roadHalfWidth(road.type), roadHasParkingFurniture(road.type, road.name ?? ""));
+        const bx = b[0] + nx * offset;
+        const bz = b[1] + nz * offset;
+        if (onCarriageway(walkSamples, bx, bz, 0.4)) continue;
         benches.push({
-          x: b[0] + nx * 4.4,
-          y: sample(b[0] + nx * 4.4, b[1] + nz * 4.4),
-          z: b[1] + nz * 4.4,
-          yaw: Math.atan2(dx, dz),
+          x: bx,
+          y: sample(bx, bz),
+          z: bz,
+          yaw: roadYawFromDelta(dx, dz),
         });
       }
     }
@@ -517,7 +547,7 @@ export function createStreetFurniture(roads: RoadFeature[], sample: (x: number, 
   poles.frustumCulled = false;
   arms.frustumCulled = false;
   heads.frustumCulled = false;
-  poles.castShadow = true;
+  poles.castShadow = false;
   root.add(poles, arms, heads);
 
   const postGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.95, 6);
@@ -540,33 +570,17 @@ export function createStreetFurniture(roads: RoadFeature[], sample: (x: number, 
   caps.frustumCulled = false;
   root.add(postMesh, caps);
 
-  const seatGeo = new THREE.BoxGeometry(1.4, 0.08, 0.42);
-  seatGeo.translate(0, 0.46, 0);
-  const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a32, roughness: 0.78 });
-  const seats = new THREE.InstancedMesh(seatGeo, wood, Math.max(1, benches.length));
-  const backGeo = new THREE.BoxGeometry(1.4, 0.38, 0.06);
-  backGeo.translate(0, 0.7, -0.2);
-  const backs = new THREE.InstancedMesh(backGeo, wood, Math.max(1, benches.length));
-  const legGeo = new THREE.BoxGeometry(0.08, 0.42, 0.08);
-  legGeo.translate(0, 0.21, 0);
-  const legs = new THREE.InstancedMesh(legGeo, wood, Math.max(1, benches.length * 2));
-  benches.forEach((bench, i) => {
-    setInstance(seats, i, bench.x, bench.y, bench.z, 1, bench.yaw);
-    setInstance(backs, i, bench.x, bench.y, bench.z, 1, bench.yaw);
-    setInstance(legs, i * 2, bench.x, bench.y, bench.z, 1, bench.yaw);
-    setInstance(legs, i * 2 + 1, bench.x, bench.y, bench.z, 1, bench.yaw);
-  });
-  seats.count = benches.length;
-  backs.count = benches.length;
-  legs.count = benches.length * 2;
-  seats.computeBoundingSphere();
-  backs.computeBoundingSphere();
-  legs.computeBoundingSphere();
-  seats.frustumCulled = false;
-  backs.frustumCulled = false;
-  legs.frustumCulled = false;
-  seats.castShadow = true;
-  backs.castShadow = true;
-  root.add(seats, backs, legs);
+  const benchRoot = new THREE.Group();
+  for (const spot of benches) {
+    const bench = createParkBench();
+    bench.position.set(spot.x, spot.y, spot.z);
+    bench.rotation.y = benchYawAlongRoad(spot.yaw);
+    benchRoot.add(bench);
+    registerBenchSpot(spot.x, spot.z);
+  }
+  mergeMeshesByMaterial(benchRoot);
+  root.add(benchRoot);
+  root.userData.benches = benches.map((spot) => ({ x: spot.x, y: spot.y, z: spot.z }));
+  root.userData.posts = posts.map((post) => ({ x: post.x, y: post.y, z: post.z }));
   return root;
 }

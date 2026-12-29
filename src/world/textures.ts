@@ -53,6 +53,9 @@ export async function loadWorldTextures(): Promise<WorldTextures> {
     hdriLoader.loadAsync(bechenAsset("textures/kloofendal_48d_partly_cloudy_puresky_1k.hdr")),
   ]);
   hdri.mapping = THREE.EquirectangularReflectionMapping;
+  hdri.wrapS = THREE.RepeatWrapping;
+  hdri.wrapT = THREE.ClampToEdgeWrapping;
+  hdri.needsUpdate = true;
   return {
     asphalt,
     cobble,

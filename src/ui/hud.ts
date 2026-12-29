@@ -9,6 +9,7 @@ export interface HudHandles {
   setStatus: (text: string) => void;
   setCollectFlash: (text: string) => void;
   setDistrict: (name: string) => void;
+  setPlaceLabel: (text: string, x: number, y: number, visible: boolean) => void;
   update: (state: RideState, collected: number, score: ScoreState, arrowDeg: number | null) => void;
   bind: (handlers: HudHandlers) => void;
   minimapCanvas: HTMLCanvasElement;
@@ -45,12 +46,14 @@ export function createHud(root: HTMLElement): HudHandles {
       </header>
       <div class="compass" data-testid="compass">N</div>
       <div class="arrow-hud" data-testid="dir-arrow" aria-hidden="true">▲</div>
+      <div class="wanted" data-testid="wanted" aria-hidden="true">☆☆☆☆☆☆</div>
       <div class="turbo-wrap">
-        <span>Turbo</span>
+        <span>Ausdauer</span>
         <div class="turbo-bar" data-testid="turbo-bar"><div class="turbo-fill"></div></div>
       </div>
-      <canvas class="minimap" data-testid="minimap" width="168" height="168"></canvas>
+      <canvas class="minimap" data-testid="minimap" width="256" height="256"></canvas>
       <div class="district" data-testid="district"></div>
+      <div class="place-label" data-testid="place-label"></div>
       <button type="button" class="menu-toggle" data-testid="menu-toggle" aria-expanded="false">Menü</button>
       <aside class="panel" data-testid="menu-panel">
         <button type="button" data-testid="checkpoint-reset">Checkpoints zurücksetzen</button>
@@ -101,6 +104,7 @@ export function createHud(root: HTMLElement): HudHandles {
   const panel = root.querySelector("[data-testid=menu-panel]") as HTMLElement;
   const minimapCanvas = root.querySelector("[data-testid=minimap]") as HTMLCanvasElement;
   const districtEl = root.querySelector("[data-testid=district]") as HTMLElement;
+  const placeEl = root.querySelector("[data-testid=place-label]") as HTMLElement;
   let districtName = "";
   let districtUntil = 0;
   const mobileQuery = window.matchMedia("(max-width: 767px)");
@@ -134,10 +138,21 @@ export function createHud(root: HTMLElement): HudHandles {
     setDistrict(name: string) {
       if (!name || name === districtName) return;
       districtName = name;
+      if (name === "Bechener Esel") {
+        districtEl.classList.remove("show");
+        districtEl.style.opacity = "";
+        return;
+      }
       districtEl.textContent = name;
       districtEl.classList.add("show");
       districtEl.style.opacity = "1";
       districtUntil = performance.now() + 5200;
+    },
+    setPlaceLabel(text: string, x: number, y: number, visible: boolean) {
+      placeEl.textContent = text;
+      placeEl.style.left = `${x}px`;
+      placeEl.style.top = `${y}px`;
+      placeEl.style.opacity = visible ? "1" : "0";
     },
     update(state, collected, score, arrowDeg) {
       speedEl.textContent = `${speedKmh(state).toFixed(0)} km/h`;

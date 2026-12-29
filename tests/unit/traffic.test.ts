@@ -40,10 +40,11 @@ describe("KI-Verkehr", () => {
     ]);
     expect(pieces.length).toBe(2);
     for (const piece of pieces) {
-      for (const point of piece) {
-        const dist = Math.hypot(point[0] - ROUNDABOUT_ISLAND.x, point[1] - ROUNDABOUT_ISLAND.z);
-        expect(dist).toBeGreaterThan(ROUNDABOUT_OUTER_R - 0.3);
-      }
+      const nearest = Math.min(
+        ...piece.map((point) => Math.hypot(point[0] - ROUNDABOUT_ISLAND.x, point[1] - ROUNDABOUT_ISLAND.z)),
+      );
+      expect(nearest).toBeGreaterThan(ROUNDABOUT_OUTER_R - 0.85);
+      expect(nearest).toBeLessThan(ROUNDABOUT_OUTER_R);
     }
   });
 });

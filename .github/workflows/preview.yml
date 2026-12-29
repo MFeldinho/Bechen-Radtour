@@ -1,0 +1,97 @@
+name: PR Preview
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: false
+        default: "5"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pr-preview
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    outputs:
+      pr: ${{ steps.meta.outputs.pr }}
+      sha: ${{ steps.meta.outputs.sha }}
+    steps:
+      - id: meta
+        run: |
+          echo "pr=${{ github.event.pull_request.number || github.event.inputs.pr || '5' }}" >> "$GITHUB_OUTPUT"
+          echo "sha=${{ github.event.pull_request.head.sha || github.sha }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.meta.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build preview with relative asset base
+        run: npm run build
+      - name: Rebuild preview branch without node_modules history
+        env:
+          PR_NUMBER: ${{ steps.meta.outputs.pr }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -rf /tmp/preview-dist /tmp/preview-keep /tmp/preview-old
+          mv dist /tmp/preview-dist
+          mkdir -p /tmp/preview-keep
+          if git fetch origin preview; then
+            git worktree add /tmp/preview-old origin/preview
+            for dir in /tmp/preview-old/pr-*; do
+              if [ -d "$dir" ]; then
+                name="$(basename "$dir")"
+                if [ "$name" != "pr-${PR_NUMBER}" ]; then
+                  cp -R "$dir" "/tmp/preview-keep/${name}"
+                fi
+              fi
+            done
+            git worktree remove --force /tmp/preview-old
+          fi
+          git checkout --orphan preview-rebuild
+          git rm -rf --ignore-unmatch . >/dev/null 2>&1 || true
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          if [ -d /tmp/preview-keep ]; then
+            cp -R /tmp/preview-keep/. . || true
+          fi
+          mkdir -p "pr-${PR_NUMBER}"
+          cp -R /tmp/preview-dist/. "pr-${PR_NUMBER}/"
+          {
+            echo '<!doctype html>'
+            echo '<html lang="de">'
+            echo '  <head>'
+            echo '    <meta charset="UTF-8" />'
+            echo "    <meta http-equiv=\"refresh\" content=\"0; url=./pr-${PR_NUMBER}/index.html\" />"
+            echo '    <title>GTA: Bechen Preview</title>'
+            echo '  </head>'
+            echo '  <body>'
+            echo "    <p><a href=\"./pr-${PR_NUMBER}/index.html\">GTA: Bechen Preview PR ${PR_NUMBER}</a></p>"
+            echo '  </body>'
+            echo '</html>'
+          } > index.html
+          printf '%s\n' 'node_modules/' '.git/' 'dist/' > .gitignore
+          touch .nojekyll
+          git add .gitignore .nojekyll index.html
+          for dir in pr-*; do
+            if [ -d "$dir" ]; then
+              git add "$dir"
+            fi
+          done
+          if git ls-files | grep -E '^(node_modules/|dist/)'; then
+            echo "Preview-Branch enthält verbotene Dateien."
+            exit 1
+          fi
+          git commit -m "Publish PR ${PR_NUMBER} preview"
+          git push --force origin HEAD:preview
+          echo "Playable preview: https://mfeldinho.github.io/Bechen-Radtour/preview/pr-${PR_NUMBER}/"

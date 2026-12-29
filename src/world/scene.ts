@@ -7,19 +7,23 @@ import { createAreas } from "./areas";
 import { loadLod2Buildings } from "./buildings";
 import { createLandmarks } from "./landmarks";
 import { createCheckpoints, createRamps, type CheckpointView } from "./props";
-import { createRoads } from "./roads";
+import { createRoads, liftZebraAboveAsphalt } from "./roads";
 import { createSky, type SkyRig } from "./sky";
 import { createTerrain } from "./terrain";
 import { loadWorldTextures } from "./textures";
+import { createSurfaceSampler } from "./surface";
 import { createTraffic, type TrafficRig } from "./traffic";
 import { createVegetation, type VegetationRig } from "./vegetation";
 import { createVillageLife } from "./village";
+import { batchStaticRoot } from "./batch";
+import { clearBenchSpots } from "./bench";
 
 export interface GameWorld {
   scene: THREE.Scene;
   renderer: THREE.WebGLRenderer;
   camera: THREE.PerspectiveCamera;
   sample: (x: number, z: number) => number;
+  terrainSample: (x: number, z: number) => number;
   checkpoints: CheckpointView;
   sky: SkyRig;
   vegetation: VegetationRig;
@@ -32,11 +36,16 @@ function mobileLike(): boolean {
 }
 
 export function createRenderer(container: HTMLElement): THREE.WebGLRenderer {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance", preserveDrawingBuffer: true });
+  const renderer = new THREE.WebGLRenderer({
+    antialias: true,
+    powerPreference: "high-performance",
+    preserveDrawingBuffer: new URLSearchParams(window.location.search).get("qa") === "1",
+  });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobileLike() ? 1.5 : 2));
   renderer.setSize(container.clientWidth, container.clientHeight);
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = true;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.04;
@@ -80,12 +89,20 @@ export async function buildWorld(container: HTMLElement): Promise<GameWorld> {
   const renderer = createRenderer(container);
   const camera = new THREE.PerspectiveCamera(62, container.clientWidth / Math.max(1, container.clientHeight), 0.1, 5000);
   const terrain = createTerrain(dgm, textures, data.areas, hill.sample);
+  const surface = createSurfaceSampler(data.roads, terrain.sample);
+  terrain.mesh.name = "terrain";
   scene.add(terrain.mesh);
-  scene.add(createAreas(data.areas, terrain.sample));
-  scene.add(createRoads(data.roads, terrain.sample, textures));
+  const areas = createAreas(data.areas, terrain.sample);
+  areas.name = "areas";
+  scene.add(areas);
+  const roads = createRoads(data.roads, terrain.sample, textures);
+  roads.name = "roads";
+  scene.add(roads);
   const buildings = await loadLod2Buildings(hill.liftAt);
   scene.add(buildings);
+  clearBenchSpots();
   const vegetation = createVegetation(data.areas, data.roads, data.buildings, terrain.sample);
+  vegetation.group.name = "vegetation";
   scene.add(vegetation.group);
   const leafCount = vegetation.group.children.reduce(
     (sum, child) => sum + (child instanceof THREE.InstancedMesh ? child.count : 0),
@@ -93,14 +110,43 @@ export async function buildWorld(container: HTMLElement): Promise<GameWorld> {
   );
   container.dataset.treeCount = String(leafCount);
   container.dataset.treeTotal = String(vegetation.group.userData.treeTotal ?? 0);
-  scene.add(createVillageLife(data.roads, terrain.sample, lod2Meta.buildings));
-  scene.add(createLandmarks(terrain.sample));
-  const traffic = createTraffic(data.roads, terrain.sample);
+  const village = createVillageLife(data.roads, terrain.sample, lod2Meta.buildings, surface);
+  village.name = "village";
+  scene.add(village);
+  const zebra = village.getObjectByName("zebra");
+  if (zebra instanceof THREE.Mesh) liftZebraAboveAsphalt(zebra, roads);
+  const landmarks = createLandmarks(terrain.sample, surface);
+  landmarks.name = "landmarks";
+  scene.add(landmarks);
+  const furniture = [
+    ...((village.userData.posts as { x: number; z: number }[] | undefined) ?? []),
+    ...(((village.userData.litterBins as { x: number; z: number }[] | undefined) ?? []).map((bin) => ({ x: bin.x, z: bin.z }))),
+  ];
+  const traffic = createTraffic(data.roads, surface, furniture);
+  traffic.group.name = "traffic";
   scene.add(traffic.group);
-  scene.add(createRamps(terrain.sample));
-  const checkpoints = createCheckpoints(terrain.sample);
+  const ramps = createRamps(terrain.sample);
+  ramps.name = "ramps";
+  scene.add(ramps);
+  const checkpoints = createCheckpoints(surface);
+  checkpoints.group.name = "checkpoints";
   scene.add(checkpoints.group);
   const sky = createSky(scene, renderer, textures);
+  scene.traverse((node) => {
+    if (!(node instanceof THREE.Mesh) && !(node instanceof THREE.InstancedMesh)) return;
+    if (!node.castShadow) return;
+    let root: THREE.Object3D = node;
+    while (root.parent && root.parent !== scene) root = root.parent;
+    const keep =
+      root.name === "bike" ||
+      root.name === "traffic" ||
+      root.name === "lod2" ||
+      (root.name === "vegetation" && node instanceof THREE.InstancedMesh);
+    if (!keep) node.castShadow = false;
+  });
+  batchStaticRoot(village);
+  batchStaticRoot(landmarks);
+  batchStaticRoot(ramps);
 
   const onResize = () => {
     const width = container.clientWidth;
@@ -111,5 +157,16 @@ export async function buildWorld(container: HTMLElement): Promise<GameWorld> {
   };
   window.addEventListener("resize", onResize);
 
-  return { scene, renderer, camera, sample: terrain.sample, checkpoints, sky, vegetation, traffic, data };
+  return {
+    scene,
+    renderer,
+    camera,
+    sample: surface,
+    terrainSample: terrain.sample,
+    checkpoints,
+    sky,
+    vegetation,
+    traffic,
+    data,
+  };
 }
