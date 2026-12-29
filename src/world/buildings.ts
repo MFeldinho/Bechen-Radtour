@@ -17,18 +17,18 @@ float vM = vMapUv.y;
 float bay = 3.4;
 float fu = fract(uM / bay);
 float fv = fract(vM / 2.55);
-float window = step(1.05, vM) * step(0.22, fu) * step(fu, 0.78) * step(0.18, fv) * step(fv, 0.88);
-float frame = step(1.05, vM) * step(0.16, fu) * step(fu, 0.84) * step(0.12, fv) * step(fv, 0.94);
-float door = (1.0 - step(2.6, vM)) * step(0.34, fu) * step(fu, 0.66) * step(0.04, vM);
-float plinth = 1.0 - step(0.62, vM);
-float eave = step(0.92, fv) * step(1.05, vM);
-float course = step(0.88, fract(vM * 1.55));
-vec3 stone = mix(vec3(0.70, 0.66, 0.58), vec3(0.52, 0.48, 0.42), course);
-diffuseColor.rgb = mix(stone, vec3(0.38, 0.34, 0.30), plinth * 0.85);
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.28, 0.30, 0.32), eave * 0.7);
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.74, 0.66), frame * 0.8);
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.14, 0.18), window * 0.94);
-diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.28, 0.16, 0.10), door);`,
+float window = step(1.15, vM) * step(0.30, fu) * step(fu, 0.70) * step(0.28, fv) * step(fv, 0.76);
+float frame = step(1.15, vM) * step(0.22, fu) * step(fu, 0.78) * step(0.20, fv) * step(fv, 0.84);
+float door = (1.0 - step(2.6, vM)) * step(0.36, fu) * step(fu, 0.64) * step(0.04, vM);
+float plinth = 1.0 - step(0.78, vM);
+float eave = step(0.90, fv) * step(1.15, vM);
+float course = step(0.82, fract(vM * 1.85));
+vec3 stone = mix(vec3(0.36, 0.33, 0.30), vec3(0.22, 0.21, 0.19), course);
+diffuseColor.rgb = mix(stone, vec3(0.16, 0.15, 0.13), plinth * 0.92);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.12, 0.13, 0.15), eave * 0.82);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.74, 0.66), frame * 0.9);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.07, 0.10), window * 0.97);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.24, 0.13, 0.08), door);`,
       );
     };
     material.customProgramCacheKey = () => "bechen-civic-stone";
@@ -39,6 +39,13 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.28, 0.16, 0.10), door);`,
   const storey = 2.82;
   const tint = kind === "cool" ? "vec3(0.82, 0.80, 0.74)" : "vec3(0.94, 0.86, 0.72)";
   material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vFacadePos;")
+      .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvFacadePos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <common>",
+      "#include <common>\nvarying vec3 vFacadePos;",
+    );
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <map_fragment>",
       `#include <map_fragment>
@@ -50,42 +57,45 @@ float fu = fract(uM / bay);
 float fv = fract(vM / storey);
 float storeyIndex = floor(vM / storey);
 float bayIndex = floor(uM / bay);
-float house = fract(sin(floor(uM * 0.11) * 12.9898 + floor(vM * 0.07) * 78.233) * 43758.5453);
-float skip = step(0.9, fract(sin(bayIndex * 12.9898 + storeyIndex * 78.233) * 43758.5453));
-float plinth = 1.0 - step(0.48, vM);
-float inBand = step(0.18, fv) * step(fv, 0.84) * (1.0 - skip);
-float frame = inBand * step(0.18, fu) * step(fu, 0.82);
-float glass = inBand * step(0.26, fu) * step(fu, 0.74) * step(0.24, fv) * step(fv, 0.78);
+float house = fract(sin(floor(vFacadePos.x * 0.048) * 12.9898 + floor(vFacadePos.z * 0.048) * 78.233) * 43758.5453);
+float skip = step(0.94, fract(sin(bayIndex * 12.9898 + storeyIndex * 78.233 + house * 9.1) * 43758.5453));
+float plinth = 1.0 - step(0.58, vM);
+float inBand = step(0.30, fv) * step(fv, 0.76) * (1.0 - skip);
+float frame = inBand * step(0.28, fu) * step(fu, 0.72);
+float glass = inBand * step(0.34, fu) * step(fu, 0.66) * step(0.36, fv) * step(fv, 0.70);
 float mullion = glass * (1.0 - step(0.016, abs(fu - 0.5)));
-float sill = step(0.18, fu) * step(fu, 0.82) * step(0.14, fv) * step(fv, 0.24) * (1.0 - skip);
-float door = (1.0 - step(0.5, storeyIndex)) * step(0.36, fu) * step(fu, 0.64) * step(0.02, fv) * step(fv, 0.8) * step(0.42, fract(bayIndex * 0.41 + house));
-float shutter = inBand * (step(fu, 0.36) * step(0.02, fu) + step(0.64, fu) * step(fu, 0.98));
-float slateHouse = step(0.34, house) * (1.0 - step(0.68, house));
-float fachHouse = step(0.68, house);
-float creamHouse = 1.0 - step(0.34, house);
-float fach = fachHouse * (step(0.86, fu) + step(fu, 0.1) + step(fv, 0.1) + step(0.9, fv) + (1.0 - step(0.05, abs(fv - 0.5))) + (1.0 - step(0.045, abs(fu - 0.5))));
-float eave = step(0.88, fv);
-vec3 plaster = mix(vec3(0.97, 0.95, 0.91), vec3(0.93, 0.88, 0.78), creamHouse);
-vec3 wall = mix(plaster, ${tint}, 0.06);
-vec3 slateWall = mix(vec3(0.22, 0.24, 0.27), vec3(0.05, 0.055, 0.06), step(0.5, house));
+float sill = step(0.28, fu) * step(fu, 0.72) * step(0.24, fv) * step(fv, 0.32) * (1.0 - skip);
+float door = (1.0 - step(0.5, storeyIndex)) * step(0.38, fu) * step(fu, 0.62) * step(0.02, fv) * step(fv, 0.78) * step(0.42, fract(bayIndex * 0.37 + house));
+float shutter = inBand * step(0.32, fv) * step(fv, 0.74) * (step(fu, 0.28) * step(0.14, fu) + step(0.72, fu) * step(fu, 0.86));
+float shutterSlat = shutter * step(0.55, fract(fv * 9.0));
+float slateHouse = step(0.30, house) * (1.0 - step(0.62, house));
+float fachHouse = step(0.62, house);
+float creamHouse = 1.0 - step(0.30, house);
+float fach = fachHouse * (step(0.972, fu) + step(fu, 0.028) + step(fv, 0.028) + step(0.972, fv) + (1.0 - step(0.012, abs(fu - 0.5))));
+float brace = fachHouse * step(0.10, fu) * step(fu, 0.90) * step(0.10, fv) * step(fv, 0.90) * (1.0 - step(0.016, abs(fu - fv)));
+float eave = step(0.965, fv) * step(5.15, vM);
+vec3 plaster = mix(vec3(0.95, 0.93, 0.88), vec3(0.90, 0.84, 0.72), creamHouse);
+vec3 wall = mix(plaster, ${tint}, 0.04);
+vec3 slateWall = mix(vec3(0.18, 0.20, 0.23), vec3(0.05, 0.055, 0.06), step(0.50, house));
 wall = mix(wall, slateWall, slateHouse);
-wall = mix(wall, vec3(0.96, 0.94, 0.90), fachHouse);
-vec3 frameCol = mix(vec3(0.42, 0.38, 0.32), vec3(0.94, 0.92, 0.86), max(slateHouse, fachHouse));
-vec3 glassCol = vec3(0.08, 0.14, 0.20);
-vec3 sillCol = vec3(0.82, 0.78, 0.70);
-vec3 stoneCol = vec3(0.42, 0.39, 0.36);
-vec3 doorCol = vec3(0.34, 0.20, 0.12);
-vec3 shutterCol = vec3(0.03, 0.48, 0.18);
-vec3 timberCol = vec3(0.97, 0.95, 0.91);
-vec3 slateCol = vec3(0.10, 0.12, 0.14);
-diffuseColor.rgb = mix(wall, stoneCol, plinth * 0.82);
+wall = mix(wall, vec3(0.94, 0.92, 0.88), fachHouse);
+vec3 frameCol = mix(vec3(0.38, 0.34, 0.28), vec3(0.96, 0.94, 0.90), max(slateHouse, fachHouse));
+vec3 glassCol = vec3(0.04, 0.07, 0.11);
+vec3 sillCol = vec3(0.80, 0.76, 0.68);
+vec3 stoneCol = vec3(0.28, 0.25, 0.22);
+vec3 doorCol = vec3(0.28, 0.15, 0.09);
+vec3 shutterCol = mix(vec3(0.04, 0.38, 0.14), vec3(0.07, 0.32, 0.12), step(0.5, house));
+vec3 timberCol = vec3(0.16, 0.11, 0.08);
+vec3 slateCol = vec3(0.10, 0.11, 0.13);
+diffuseColor.rgb = mix(wall, stoneCol, plinth * 0.92);
 diffuseColor.rgb = mix(diffuseColor.rgb, slateCol, eave * 0.55);
-diffuseColor.rgb = mix(diffuseColor.rgb, timberCol, fach * 0.94);
-diffuseColor.rgb = mix(diffuseColor.rgb, frameCol, frame * 0.82);
-diffuseColor.rgb = mix(diffuseColor.rgb, glassCol, glass * 0.95);
-diffuseColor.rgb = mix(diffuseColor.rgb, frameCol, mullion * 0.6);
-diffuseColor.rgb = mix(diffuseColor.rgb, sillCol, sill * 0.78);
+diffuseColor.rgb = mix(diffuseColor.rgb, timberCol, max(fach, brace) * 0.96);
+diffuseColor.rgb = mix(diffuseColor.rgb, frameCol, frame * 0.92);
+diffuseColor.rgb = mix(diffuseColor.rgb, glassCol, glass * 0.98);
+diffuseColor.rgb = mix(diffuseColor.rgb, frameCol, mullion * 0.78);
+diffuseColor.rgb = mix(diffuseColor.rgb, sillCol, sill * 0.86);
 diffuseColor.rgb = mix(diffuseColor.rgb, shutterCol, shutter * 0.96);
+diffuseColor.rgb = mix(diffuseColor.rgb, shutterCol * 0.72, shutterSlat * 0.55);
 diffuseColor.rgb = mix(diffuseColor.rgb, doorCol, door);`,
     );
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -145,12 +155,13 @@ function cleanMaterial(color: number, roughness: number, map: THREE.Texture | nu
   return material;
 }
 
-function localizeCivicHeight(mesh: THREE.Mesh): void {
+function localizeFacadeHeight(mesh: THREE.Mesh): void {
   const geo = mesh.geometry;
   const pos = geo.getAttribute("position");
+  const nrm = geo.getAttribute("normal");
   const uv = geo.getAttribute("uv");
   if (!pos || !uv) return;
-  const cell = 7;
+  const cell = 8;
   const buckets = new Map<string, number>();
   const keyOf = (x: number, z: number) => `${Math.floor(x / cell)}:${Math.floor(z / cell)}`;
   for (let i = 0; i < pos.count; i++) {
@@ -160,6 +171,13 @@ function localizeCivicHeight(mesh: THREE.Mesh): void {
     if (prev === undefined || y < prev) buckets.set(key, y);
   }
   for (let i = 0; i < pos.count; i++) {
+    const nx = nrm ? Math.abs(nrm.getX(i)) : 0;
+    const ny = nrm ? Math.abs(nrm.getY(i)) : 0;
+    const nz = nrm ? Math.abs(nrm.getZ(i)) : 0;
+    if (ny > nx && ny > nz) {
+      uv.setY(i, 0.72);
+      continue;
+    }
     const x = pos.getX(i);
     const z = pos.getZ(i);
     const ix = Math.floor(x / cell);
@@ -208,10 +226,11 @@ function paintMesh(root: THREE.Object3D, grain: THREE.Texture): void {
     node.receiveShadow = true;
     if (WALL_GROUPS.has(name) || name.startsWith("walls_")) {
       ensureFacadeUvs(node);
+      localizeFacadeHeight(node);
       const civic = name === "walls_civic";
       const cool = name === "walls_plaster_cool";
       const kind: FacadeKind = civic ? "civic" : cool ? "cool" : "warm";
-      const material = cleanMaterial(civic ? 0xb7b0a4 : cool ? 0xd5d8d6 : 0xf0ebe3, civic ? 0.8 : 0.86, grain);
+      const material = cleanMaterial(civic ? 0x6a655c : cool ? 0xd5d8d6 : 0xf0ebe3, civic ? 0.8 : 0.86, grain);
       applyWindowLayer(material, kind);
       node.material = material;
       return;
@@ -231,11 +250,11 @@ function paintMesh(root: THREE.Object3D, grain: THREE.Texture): void {
           .replace(
             "#include <map_fragment>",
             `#include <map_fragment>
-float roofHash = fract(sin(floor(vRoofPos.x * 0.07) * 12.9898 + floor(vRoofPos.z * 0.07) * 78.233) * 43758.5453);
-vec3 slateA = vec3(0.14, 0.16, 0.18);
-vec3 slateB = vec3(0.42, 0.22, 0.16);
-vec3 slateC = vec3(0.28, 0.18, 0.14);
-vec3 slateD = vec3(0.22, 0.24, 0.20);
+float roofHash = fract(sin(floor(vRoofPos.x * 0.048) * 12.9898 + floor(vRoofPos.z * 0.048) * 78.233) * 43758.5453);
+vec3 slateA = vec3(0.16, 0.18, 0.20);
+vec3 slateB = vec3(0.55, 0.24, 0.16);
+vec3 slateC = vec3(0.38, 0.20, 0.14);
+vec3 slateD = vec3(0.24, 0.26, 0.22);
 float roofPick = step(0.25, roofHash) + step(0.5, roofHash) + step(0.75, roofHash);
 diffuseColor.rgb = roofPick < 0.5 ? slateA : roofPick < 1.5 ? slateB : roofPick < 2.5 ? slateC : slateD;`,
           );
@@ -255,7 +274,7 @@ diffuseColor.rgb = roofPick < 0.5 ? slateA : roofPick < 1.5 ? slateB : roofPick 
           .replace(
             "#include <map_fragment>",
             `#include <map_fragment>
-float flatHash = fract(sin(floor(vFlatPos.x * 0.09) * 12.9898 + floor(vFlatPos.z * 0.09) * 78.233) * 43758.5453);
+float flatHash = fract(sin(floor(vFlatPos.x * 0.048) * 12.9898 + floor(vFlatPos.z * 0.048) * 78.233) * 43758.5453);
 vec3 flatA = vec3(0.42, 0.28, 0.22);
 vec3 flatB = vec3(0.28, 0.30, 0.32);
 vec3 flatC = vec3(0.48, 0.36, 0.24);
@@ -305,9 +324,6 @@ export async function loadLod2Buildings(liftAt?: (x: number, z: number) => numbe
     liftChurchBuildings(lod2.scene, liftAt);
     liftChurchBuildings(foundations.scene, liftAt);
   }
-  lod2.scene.traverse((node) => {
-    if (node instanceof THREE.Mesh && node.name === "walls_civic") localizeCivicHeight(node);
-  });
   enableNearbyShadows(lod2.scene);
   enableNearbyShadows(foundations.scene);
   root.add(lod2.scene, foundations.scene);
