@@ -363,5 +363,13 @@ test("vergleicht die festen QA-Ansichten", async ({ page }, testInfo) => {
       animations: "disabled",
       timeout: 20_000,
     });
+    if (mode === "esel-oben" || mode === "fassade") {
+      const calls = await page.evaluate(() => {
+        const qa = (window as Window & { __bechenQA?: { drawCalls: () => number } }).__bechenQA;
+        if (!qa) throw new Error("QA-Hilfe fehlt");
+        return qa.drawCalls();
+      });
+      expect(calls).toBeLessThan(150);
+    }
   }
 });
