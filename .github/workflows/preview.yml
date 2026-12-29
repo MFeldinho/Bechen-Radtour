@@ -11,8 +11,7 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
+  actions: write
 
 concurrency:
   group: pr-preview
@@ -37,53 +36,36 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Build preview with CDN asset base
-        env:
-          PREVIEW_BASE: https://cdn.jsdelivr.net/gh/MFeldinho/Bechen-Radtour@preview/pr-${{ github.event.pull_request.number || github.event.inputs.pr || '5' }}/
+      - name: Build preview with relative asset base
         run: npm run build
-      - name: Keep the module script loadable through HTML preview hosts
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          path = Path("dist/index.html")
-          html = path.read_text()
-          match = re.search(r'<script type="module" crossorigin src="([^"]+)"></script>', html)
-          if not match:
-              raise SystemExit("Preview-Build enthält kein Modul-Skript.")
-          src = match.group(1)
-          loader = (
-              "<script>"
-              "(() => {"
-              "const script = document.createElement('script');"
-              "script.type = 'module';"
-              "script.crossOrigin = '';"
-              f"script.src = '{src}';"
-              "document.head.appendChild(script);"
-              "})();"
-              "</script>"
-          )
-          path.write_text(html.replace(match.group(0), loader))
-          PY
-      - name: Publish preview branch
+      - name: Rebuild preview branch without node_modules history
         env:
           PR_NUMBER: ${{ steps.meta.outputs.pr }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          rm -rf /tmp/preview-dist
+          rm -rf /tmp/preview-dist /tmp/preview-keep /tmp/preview-old
           mv dist /tmp/preview-dist
-          git fetch origin preview || true
-          if git rev-parse --verify origin/preview >/dev/null 2>&1; then
-            git checkout -B preview origin/preview
-          else
-            git checkout --orphan preview
-            git rm -rf --ignore-unmatch . >/dev/null 2>&1 || true
-            find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          mkdir -p /tmp/preview-keep
+          if git fetch origin preview; then
+            git worktree add /tmp/preview-old origin/preview
+            for dir in /tmp/preview-old/pr-*; do
+              if [ -d "$dir" ]; then
+                name="$(basename "$dir")"
+                if [ "$name" != "pr-${PR_NUMBER}" ]; then
+                  cp -R "$dir" "/tmp/preview-keep/${name}"
+                fi
+              fi
+            done
+            git worktree remove --force /tmp/preview-old
           fi
-          rm -rf node_modules "pr-${PR_NUMBER}"
-          git rm -rf --ignore-unmatch node_modules >/dev/null 2>&1 || true
+          git checkout --orphan preview-rebuild
+          git rm -rf --ignore-unmatch . >/dev/null 2>&1 || true
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          if [ -d /tmp/preview-keep ]; then
+            cp -R /tmp/preview-keep/. . || true
+          fi
           mkdir -p "pr-${PR_NUMBER}"
           cp -R /tmp/preview-dist/. "pr-${PR_NUMBER}/"
           {
@@ -99,86 +81,25 @@ jobs:
             echo '  </body>'
             echo '</html>'
           } > index.html
+          printf '%s\n' 'node_modules/' '.git/' 'dist/' > .gitignore
           touch .nojekyll
-          git add -A -- . ':!node_modules'
-          if git diff --cached --quiet; then
-            echo "Preview branch already up to date"
-          else
-            git commit -m "Publish PR ${PR_NUMBER} preview"
-            git push origin preview
+          git add .gitignore .nojekyll index.html
+          for dir in pr-*; do
+            if [ -d "$dir" ]; then
+              git add "$dir"
+            fi
+          done
+          if git ls-files | grep -E '^(node_modules/|dist/)'; then
+            echo "Preview-Branch enthält verbotene Dateien."
+            exit 1
           fi
-          PREVIEW_SHA="$(git rev-parse HEAD)"
-          echo "preview_sha=${PREVIEW_SHA}" >> "$GITHUB_OUTPUT"
-          while IFS= read -r file; do
-            rel="${file#/tmp/preview-dist/}"
-            curl -fsS "https://purge.jsdelivr.net/gh/MFeldinho/Bechen-Radtour@preview/pr-${PR_NUMBER}/${rel}" >/dev/null || true
-          done < <(find /tmp/preview-dist -type f | head -80)
-          curl -fsS "https://purge.jsdelivr.net/gh/MFeldinho/Bechen-Radtour@preview/pr-${PR_NUMBER}/index.html" >/dev/null || true
-          echo "Playable preview: https://htmlpreview.github.io/?https://github.com/MFeldinho/Bechen-Radtour/blob/preview/pr-${PR_NUMBER}/index.html"
-          echo "Pinned assets: https://cdn.jsdelivr.net/gh/MFeldinho/Bechen-Radtour@${PREVIEW_SHA}/pr-${PR_NUMBER}/"
-
-  pages:
-    needs: publish
-    # github-pages only allows the main branch. pull_request runs as refs/pull/N/merge
-    # and are rejected before any step starts. Playable PR builds stay on the preview
-    # branch; HTML is opened through htmlpreview so the browser gets a real page.
-    if: github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-          path: main-src
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          path: pr-src
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: |
-            main-src/package-lock.json
-            pr-src/package-lock.json
-      - name: Build main and pull request
-        run: |
-          set -euo pipefail
-          cd main-src
-          npm ci
-          npm run build
-          cd ../pr-src
-          npm ci
-          npm run build
-      - name: Assemble Pages site with PR preview
-        env:
-          PR_NUMBER: ${{ needs.publish.outputs.pr }}
-        run: |
-          set -euo pipefail
-          rm -rf dist
-          mkdir -p dist/preview
-          cp -R main-src/dist/. dist/
-          mkdir -p "dist/preview/pr-${PR_NUMBER}"
-          cp -R pr-src/dist/. "dist/preview/pr-${PR_NUMBER}/"
-          if git -C pr-src fetch origin preview; then
-            git -C pr-src worktree add /tmp/preview-branch origin/preview
-            for dir in /tmp/preview-branch/pr-*; do
-              if [ -d "$dir" ]; then
-                name="$(basename "$dir")"
-                if [ "$name" != "pr-${PR_NUMBER}" ]; then
-                  cp -R "$dir" "dist/preview/${name}"
-                fi
-              fi
-            done
-          fi
-          touch dist/.nojekyll
+          git commit -m "Publish PR ${PR_NUMBER} preview"
+          git push --force origin HEAD:preview
           echo "Playable preview: https://mfeldinho.github.io/Bechen-Radtour/preview/pr-${PR_NUMBER}/"
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Deploy GitHub Pages from main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run pages.yml --ref main
+          echo "Pages-Deploy auf main angestoßen."
