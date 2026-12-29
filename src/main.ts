@@ -316,7 +316,7 @@ async function boot(): Promise<void> {
       };
     } else if (mode === "ortstafel") {
       const signs = (world.scene.getObjectByName("landmarks")?.userData.townSigns ?? []) as { x: number; z: number; yaw: number }[];
-      const sign = signs[0] ?? { x: 28, z: 188, yaw: Math.PI };
+      const sign = signs[0] ?? { x: 11.4, z: 16.5, yaw: 0.18 };
       const ground = world.sample(sign.x, sign.z);
       ride.x = sign.x;
       ride.z = sign.z;

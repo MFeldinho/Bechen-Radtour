@@ -1,9 +1,7 @@
 import * as THREE from "three";
-import type { RoadFeature } from "../game/worldData";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { mergeMeshesByMaterial } from "./merge";
-import { createLitterBin, createParkBench, registerBenchSpot, SIDEWALK_INNER_M, SIDEWALK_WIDTH_M } from "./bench";
-import { collectRoadSamples, nearestRoad, onCarriageway, roadsidePoint } from "./roadside";
+import { createLitterBin, createParkBench, registerBenchSpot } from "./bench";
 
 /** OSM-Mittelinsel des Kreisverkehrs an der Kölner Straße. */
 export const ROUNDABOUT_ISLAND = { x: 19.68, z: -13.03, radius: 6.6 };
@@ -812,38 +810,8 @@ function addChurchHill(
   }
 }
 
-function entranceSpot(
-  roads: RoadFeature[],
-  sample: (x: number, z: number) => number,
-  want: (x: number, z: number) => boolean,
-): { x: number; z: number; yaw: number } | null {
-  const samples = collectRoadSamples(roads, 260);
-  let best: { x: number; z: number; yaw: number; score: number } | null = null;
-  for (const road of samples) {
-    if (!road.name.includes("Kölner") && road.type !== "primary") continue;
-    if (!want(road.x, road.z)) continue;
-    const dist = Math.hypot(road.x, road.z);
-    if (dist < 145 || dist > 230) continue;
-    const walk = road.half + SIDEWALK_INNER_M + SIDEWALK_WIDTH_M * 0.52;
-    const score = Math.abs(dist - 185);
-    for (const side of [1, -1]) {
-      const spot = roadsidePoint(samples, road.x, road.z, road.yaw, side, walk);
-      if (onCarriageway(samples, spot.x, spot.z, 0.15)) continue;
-      const near = nearestRoad(samples, spot.x, spot.z);
-      if (!near) continue;
-      const beyond = near.dist - near.sample.half;
-      if (beyond < SIDEWALK_INNER_M + 0.12 || beyond > SIDEWALK_INNER_M + SIDEWALK_WIDTH_M - 0.08) continue;
-      if (!best || score < best.score) best = { x: spot.x, z: spot.z, yaw: road.yaw + Math.PI, score };
-    }
-  }
-  if (!best) return null;
-  void sample;
-  return best;
-}
-
 export function createLandmarks(
   sample: (x: number, z: number) => number,
-  roads: RoadFeature[] = [],
   surface: (x: number, z: number) => number = sample,
 ): THREE.Group {
   const root = new THREE.Group();
@@ -860,16 +828,15 @@ export function createLandmarks(
   }
   root.userData.churchBenches = churchBenches;
 
-  const north = entranceSpot(roads, sample, (_x, z) => z > 80) ?? { x: 28, z: 188, yaw: Math.PI };
-  const south = entranceSpot(roads, sample, (_x, z) => z < -80) ?? { x: 168, z: -214, yaw: 0 };
-  const townSigns: { x: number; y: number; z: number; yaw: number }[] = [];
-  for (const spot of [north, south]) {
+  const townSigns: { x: number; y: number; z: number; yaw: number }[] = [
+    { x: 11.4, y: sample(11.4, 16.5), z: 16.5, yaw: 0.18 },
+    { x: 34.5, y: sample(34.5, -28.5), z: -28.5, yaw: Math.PI + 0.35 },
+  ];
+  for (const spot of townSigns) {
     const sign = makeTownSign();
-    const y = surface(spot.x, spot.z);
-    sign.position.set(spot.x, y, spot.z);
+    sign.position.set(spot.x, spot.y, spot.z);
     sign.rotation.y = spot.yaw;
     root.add(sign);
-    townSigns.push({ x: spot.x, y, z: spot.z, yaw: spot.yaw });
   }
   mergeMeshesByMaterial(root);
   root.userData.townSigns = townSigns;

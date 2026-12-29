@@ -113,7 +113,7 @@ export async function buildWorld(container: HTMLElement): Promise<GameWorld> {
   const village = createVillageLife(data.roads, terrain.sample, lod2Meta.buildings, surface);
   village.name = "village";
   scene.add(village);
-  const landmarks = createLandmarks(terrain.sample, data.roads, surface);
+  const landmarks = createLandmarks(terrain.sample, surface);
   landmarks.name = "landmarks";
   scene.add(landmarks);
   const furniture = [
