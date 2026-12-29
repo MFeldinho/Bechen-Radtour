@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   BENCH_DEPTH_M,
   BENCH_WALK_CLEAR_M,
+  BIN_BRACKET_Y,
+  BIN_CAN_OFFSET,
+  BIN_CAN_Y,
   BIN_POST_H,
   BIN_RIM_Y,
   benchOffsetFromRoad,
@@ -44,8 +47,13 @@ describe("Parkbänke und Straßenschilder", () => {
 
   it("führt den Mülleimerpfosten bis zum Gehweg und nicht über den Rand hinaus", () => {
     expect(BIN_POST_H).toBeGreaterThan(0.6);
-    expect(BIN_POST_H).toBeLessThanOrEqual(BIN_RIM_Y);
-    expect(BIN_POST_H).toBeLessThan(BIN_RIM_Y + 0.001);
+    expect(BIN_POST_H).toBeLessThan(BIN_RIM_Y);
+    expect(BIN_RIM_Y - BIN_POST_H).toBeGreaterThan(0.03);
+    expect(BIN_CAN_Y - 0.18).toBeGreaterThan(0.28);
+    expect(BIN_BRACKET_Y).toBeLessThan(BIN_RIM_Y);
+    expect(BIN_BRACKET_Y).toBeGreaterThan(BIN_CAN_Y);
+    expect(BIN_CAN_OFFSET).toBeGreaterThan(0.28);
+    expect(BIN_CAN_OFFSET).toBeLessThan(0.46);
   });
 
   it("stellt Briefkästen auf einen Pfosten statt frei in die Luft", () => {

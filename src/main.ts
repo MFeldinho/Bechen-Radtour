@@ -173,11 +173,12 @@ async function boot(): Promise<void> {
     hud.update(ride, collected.size, score, null);
     const near = nearestRoad(roadSamples, ride.x, ride.z);
     hud.setDistrict(districtName(ride.x, ride.z, near?.sample.name ?? ""));
-    const donkey = new THREE.Vector3(19.68, world.sample(19.68, -13.03) + 7.4, -13.03);
+    const donkeyDist = Math.hypot(ride.x - 19.68, ride.z + 13.03);
+    const donkey = new THREE.Vector3(19.68, world.sample(19.68, -13.03) + 2.55, -13.03);
     donkey.project(world.camera);
     const labelVisible =
       donkey.z < 1 &&
-      Math.hypot(ride.x - 19.68, ride.z + 13.03) < 42 &&
+      donkeyDist < 22 &&
       Math.abs(donkey.x) < 0.92 &&
       Math.abs(donkey.y) < 0.92;
     hud.setPlaceLabel(
@@ -283,10 +284,10 @@ async function boot(): Promise<void> {
       const ground = world.sample(19.68, -13.03);
       cameraRig.inspect = {
         x: 19.68,
-        y: ground + 11,
-        z: -13.03,
+        y: ground + 12.4,
+        z: -12.15,
         lookX: 19.68,
-        lookY: ground + 2.4,
+        lookY: ground + 2.55,
         lookZ: -13.03,
       };
     } else if (mode === "ortstafel") {
@@ -308,9 +309,9 @@ async function boot(): Promise<void> {
         lookZ: sign.z,
       };
     } else if (mode === "esel-fahrer") {
-      ride.x = 11.6;
-      ride.z = 5.4;
-      ride.headingDeg = headingBetween(11.6, 5.4, 19.68, -13.03);
+      ride.x = 14.4;
+      ride.z = -1.6;
+      ride.headingDeg = headingBetween(14.4, -1.6, 19.68, -13.03);
       ride.mode = "ground";
       ride.flyBlend = 0;
       ride.height = world.sample(ride.x, ride.z) + 1.05;
@@ -332,6 +333,38 @@ async function boot(): Promise<void> {
         lookY: ground + 0.2,
         lookZ: -13.02,
       };
+    } else if (mode === "kreisel-fahrt") {
+      ride.x = 8.2;
+      ride.z = 6.4;
+      ride.headingDeg = headingBetween(8.2, 6.4, 19.68, -13.03);
+      ride.mode = "ground";
+      ride.flyBlend = 0;
+      ride.height = world.sample(ride.x, ride.z) + 1.05;
+      const ground = world.sample(16.4, -6.2);
+      cameraRig.inspect = {
+        x: 11.2,
+        y: ground + 2.15,
+        z: 1.8,
+        lookX: 18.4,
+        lookY: ground + 0.25,
+        lookZ: -9.6,
+      };
+    } else if (mode === "kreisel-flug") {
+      ride.x = 19.68;
+      ride.z = -13.03;
+      ride.headingDeg = 18;
+      ride.mode = "fly";
+      ride.flyBlend = 1;
+      ride.height = world.sample(ride.x, ride.z) + 28;
+      const ground = world.sample(19.68, -13.03);
+      cameraRig.inspect = {
+        x: 8,
+        y: ground + 26,
+        z: 8,
+        lookX: 19.68,
+        lookY: ground + 0.4,
+        lookZ: -13.03,
+      };
     } else if (mode === "tonne") {
       ride.x = 5;
       ride.z = 24;
@@ -341,10 +374,22 @@ async function boot(): Promise<void> {
       ride.height = world.sample(ride.x, ride.z) + 1.05;
       const village = world.scene.getObjectByName("village");
       const bench = village?.userData.bench as { x: number; z: number } | undefined;
+      const storedBins = (village?.userData.litterBins ?? []) as { x: number; y: number; z: number; yaw: number }[];
       const anchorX = bench?.x ?? 2.4;
       const anchorZ = bench?.z ?? 19.6;
       const bin = { x: anchorX, y: world.sample(anchorX, anchorZ), z: anchorZ, yaw: 0, found: false };
       let best = Infinity;
+      for (const item of storedBins) {
+        const dist = Math.hypot(item.x - anchorX, item.z - anchorZ);
+        if (dist < best) {
+          best = dist;
+          bin.x = item.x;
+          bin.y = item.y;
+          bin.z = item.z;
+          bin.yaw = item.yaw;
+          bin.found = true;
+        }
+      }
       world.scene.traverse((node) => {
         if (node.name !== "litter-bin") return;
         const dist = Math.hypot(node.position.x - anchorX, node.position.z - anchorZ);
@@ -364,13 +409,15 @@ async function boot(): Promise<void> {
       const sideZ = -Math.sin(bin.yaw);
       const alongX = Math.sin(bin.yaw);
       const alongZ = Math.cos(bin.yaw);
+      const midX = bx + sideX * 0.25;
+      const midZ = bz + sideZ * 0.25;
       cameraRig.inspect = {
-        x: bx + sideX * 2.35 + alongX * 1.15,
-        y: by + 1.15,
-        z: bz + sideZ * 2.35 + alongZ * 1.15,
-        lookX: bx + sideX * 0.12,
-        lookY: by + 0.42,
-        lookZ: bz + sideZ * 0.12,
+        x: midX + alongX * 2.8 + sideX * 0.55,
+        y: by + 1.28,
+        z: midZ + alongZ * 2.8 + sideZ * 0.55,
+        lookX: midX,
+        lookY: by + 0.36,
+        lookZ: midZ,
       };
     } else if (mode === "passanten") {
       ride.x = 5;
@@ -386,8 +433,8 @@ async function boot(): Promise<void> {
       const faceDir = (yaw: number) => ({ x: -Math.sin(yaw), z: -Math.cos(yaw) });
       const viewClear = (px: number, py: number, pz: number, yaw: number) => {
         const face = faceDir(yaw);
-        camPos.set(px + face.x * 3.35, py + 1.42, pz + face.z * 3.35);
-        lookPos.set(px, py + 0.82, pz);
+        camPos.set(px + face.x * 4.05, py + 1.48, pz + face.z * 4.05);
+        lookPos.set(px, py + 0.92, pz);
         const delta = lookPos.clone().sub(camPos);
         const dist = delta.length();
         raycaster.set(camPos, delta.normalize());
@@ -396,10 +443,12 @@ async function boot(): Promise<void> {
       };
       const ranked = world.traffic
         .listPedestrians()
-        .map((pose) => ({ pose, dist: Math.hypot(pose.x - ride.x, pose.z - ride.z) }))
-        .filter((entry) => entry.dist < 18)
+        .map((pose, index) => ({ pose, index, dist: Math.hypot(pose.x - ride.x, pose.z - ride.z) }))
+        .filter((entry) => entry.dist < 22)
         .sort((a, b) => a.dist - b.dist);
       const ped =
+        ranked.find((entry) => entry.index % 4 !== 0 && viewClear(entry.pose.x, entry.pose.y, entry.pose.z, entry.pose.yaw))
+          ?.pose ??
         ranked.find((entry) => viewClear(entry.pose.x, entry.pose.y, entry.pose.z, entry.pose.yaw))?.pose ??
         world.traffic.nearestPedestrian(ride.x, ride.z, 2.4) ??
         world.traffic.nearestPedestrian(ride.x, ride.z);
@@ -408,12 +457,41 @@ async function boot(): Promise<void> {
       const py = ped?.y ?? world.sample(px, pz);
       const face = faceDir(ped?.yaw ?? 0);
       cameraRig.inspect = {
-        x: px + face.x * 3.35,
-        y: py + 1.42,
-        z: pz + face.z * 3.35,
+        x: px + face.x * 4.05,
+        y: py + 1.28,
+        z: pz + face.z * 4.05,
         lookX: px,
-        lookY: py + 0.82,
+        lookY: py + 0.92,
         lookZ: pz,
+      };
+    } else if (mode === "auto") {
+      ride.x = 5;
+      ride.z = 24;
+      ride.headingDeg = 18;
+      ride.mode = "ground";
+      ride.flyBlend = 0;
+      ride.height = world.sample(ride.x, ride.z) + 1.05;
+      world.traffic.update(0, 0.016, ride.x, ride.z);
+      const rankedCars = world.traffic
+        .listCars()
+        .map((item) => ({ item, dist: Math.hypot(item.x - ride.x, item.z - ride.z) }))
+        .sort((a, b) => a.dist - b.dist);
+      const car = rankedCars.find((entry) => entry.item.kind !== 3)?.item ?? rankedCars[0]?.item;
+      const cx = car?.x ?? 12;
+      const cz = car?.z ?? 8;
+      const cy = car?.y ?? world.sample(cx, cz);
+      const yaw = car?.yaw ?? 0;
+      const forwardX = -Math.sin(yaw);
+      const forwardZ = -Math.cos(yaw);
+      const sideX = Math.cos(yaw);
+      const sideZ = -Math.sin(yaw);
+      cameraRig.inspect = {
+        x: cx - forwardX * 5.6 + sideX * 2.8,
+        y: cy + 1.42,
+        z: cz - forwardZ * 5.6 + sideZ * 2.8,
+        lookX: cx,
+        lookY: cy + 0.58,
+        lookZ: cz,
       };
     } else {
       cameraRig.lookLift = 0;
@@ -541,11 +619,12 @@ async function boot(): Promise<void> {
     hud.update(ride, collected.size, score, arrowDeg);
     const nearRoad = nearestRoad(roadSamples, ride.x, ride.z);
     hud.setDistrict(districtName(ride.x, ride.z, nearRoad?.sample.name ?? ""));
-    const donkey = new THREE.Vector3(19.68, world.sample(19.68, -13.03) + 7.4, -13.03);
+    const donkeyDist = Math.hypot(ride.x - 19.68, ride.z + 13.03);
+    const donkey = new THREE.Vector3(19.68, world.sample(19.68, -13.03) + 2.55, -13.03);
     donkey.project(world.camera);
     const labelVisible =
       donkey.z < 1 &&
-      Math.hypot(ride.x - 19.68, ride.z + 13.03) < 42 &&
+      donkeyDist < 22 &&
       Math.abs(donkey.x) < 0.92 &&
       Math.abs(donkey.y) < 0.92;
     hud.setPlaceLabel(

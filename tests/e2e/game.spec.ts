@@ -194,6 +194,10 @@ test("nimmt Desktop-Screenshots und misst Draw-Calls", async ({ page }, testInfo
   await qaShot(page, "kreisel", `${ARTIFACTS}/v14-kreisel-oben.png`);
   await qaShot(page, "esel-oben", `${ARTIFACTS}/v14-esel-oben.png`);
   await qaShot(page, "esel-fahrer", `${ARTIFACTS}/v14-esel-fahrersicht.png`);
+  await qaShot(page, "tonne", `${ARTIFACTS}/v14-tonne.png`);
+  await qaShot(page, "ortstafel", `${ARTIFACTS}/v14-ortstafel.png`);
+  await qaShot(page, "kreisel-fahrt", `${ARTIFACTS}/v14-kreisel-schlieren-nachher-fahrt.png`);
+  await qaShot(page, "kreisel-flug", `${ARTIFACTS}/v14-kreisel-schlieren-nachher-flug.png`);
   const perf = await page.evaluate(() => {
     const qa = (
       window as Window & {

@@ -22,10 +22,9 @@ export function mergeMeshesByMaterial(root: THREE.Object3D, exclude: THREE.Objec
   root.updateMatrixWorld(true);
   root.traverse((node) => {
     if (!(node instanceof THREE.Mesh) || node instanceof THREE.InstancedMesh || Array.isArray(node.material)) return;
-    if (node.userData.keepBatch) return;
     let current: THREE.Object3D | null = node;
     while (current) {
-      if (skip.has(current)) return;
+      if (skip.has(current) || current.userData.keepBatch) return;
       current = current.parent;
     }
     meshes.push(node);

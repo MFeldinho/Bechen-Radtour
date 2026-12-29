@@ -59,12 +59,13 @@ export function createParkBench(): THREE.Group {
   return bench;
 }
 
-export const BIN_POST_H = 0.74;
-export const BIN_CAN_H = 0.34;
-export const BIN_CAN_Y = 0.64;
-export const BIN_RIM_Y = 0.82;
+export const BIN_POST_H = 0.7;
+export const BIN_CAN_H = 0.36;
+export const BIN_CAN_Y = 0.56;
+export const BIN_RIM_Y = 0.76;
 export const BIN_SIDEWALK_LIFT = 0.36;
-export const BIN_CAN_OFFSET = 0.3;
+export const BIN_CAN_OFFSET = 0.38;
+export const BIN_BRACKET_Y = 0.66;
 
 function paintGeometry(geo: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
   const color = new THREE.Color(hex);
@@ -84,17 +85,23 @@ export function litterBinParts(): {
   can: THREE.BufferGeometry;
   rim: THREE.BufferGeometry;
   bracket: THREE.BufferGeometry;
+  collar: THREE.BufferGeometry;
+  strap: THREE.BufferGeometry;
 } {
-  const post = new THREE.CylinderGeometry(0.058, 0.066, BIN_POST_H, 10);
+  const post = new THREE.CylinderGeometry(0.055, 0.062, BIN_POST_H, 12);
   post.translate(0, BIN_POST_H * 0.5, 0);
-  const can = new THREE.CylinderGeometry(0.145, 0.128, BIN_CAN_H, 12);
+  const can = new THREE.CylinderGeometry(0.155, 0.136, BIN_CAN_H, 16);
   can.translate(BIN_CAN_OFFSET, BIN_CAN_Y, 0);
-  const rim = new THREE.TorusGeometry(0.145, 0.014, 6, 14);
+  const rim = new THREE.TorusGeometry(0.155, 0.014, 6, 18);
   rim.rotateX(Math.PI / 2);
   rim.translate(BIN_CAN_OFFSET, BIN_RIM_Y, 0);
-  const bracket = new THREE.BoxGeometry(0.26, 0.035, 0.05);
-  bracket.translate(BIN_CAN_OFFSET * 0.5, BIN_CAN_Y - 0.02, 0);
-  return { post, can, rim, bracket };
+  const bracket = new THREE.BoxGeometry(BIN_CAN_OFFSET + 0.1, 0.07, 0.09);
+  bracket.translate(BIN_CAN_OFFSET * 0.5, BIN_BRACKET_Y, 0);
+  const collar = new THREE.CylinderGeometry(0.078, 0.078, 0.05, 12);
+  collar.translate(0, BIN_POST_H - 0.025, 0);
+  const strap = new THREE.BoxGeometry(0.05, 0.2, 0.08);
+  strap.translate(BIN_CAN_OFFSET - 0.14, BIN_CAN_Y + 0.04, 0);
+  return { post, can, rim, bracket, collar, strap };
 }
 
 export function litterBinGeometry(): THREE.BufferGeometry {
@@ -103,6 +110,8 @@ export function litterBinGeometry(): THREE.BufferGeometry {
     [
       paintGeometry(parts.post, 0xb7c0c6),
       paintGeometry(parts.bracket, 0xb7c0c6),
+      paintGeometry(parts.collar, 0xb7c0c6),
+      paintGeometry(parts.strap, 0xb7c0c6),
       paintGeometry(parts.can, 0x2f6a45),
       paintGeometry(parts.rim, 0xe4eaee),
     ],
@@ -112,6 +121,8 @@ export function litterBinGeometry(): THREE.BufferGeometry {
   parts.can.dispose();
   parts.rim.dispose();
   parts.bracket.dispose();
+  parts.collar.dispose();
+  parts.strap.dispose();
   if (!merged) throw new Error("Mülleimer-Geometrie fehlt.");
   merged.computeVertexNormals();
   return merged;
@@ -123,10 +134,13 @@ export function createLitterBin(): THREE.Group {
   const parts = litterBinParts();
   const post = new THREE.Mesh(parts.post, metal);
   const bracket = new THREE.Mesh(parts.bracket, metal);
+  const collar = new THREE.Mesh(parts.collar, metal);
+  const strap = new THREE.Mesh(parts.strap, metal);
   const can = new THREE.Mesh(parts.can, binMat);
   const rim = new THREE.Mesh(parts.rim, metal);
-  bin.add(post, bracket, can, rim);
+  bin.add(post, bracket, collar, strap, can, rim);
   mergeMeshesByMaterial(bin);
+  bin.userData.keepBatch = true;
   return bin;
 }
 

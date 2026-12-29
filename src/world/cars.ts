@@ -128,13 +128,13 @@ function cabinGlass(kind: number): THREE.BufferGeometry {
   }
   shape.closePath();
   const geo = new THREE.ExtrudeGeometry(shape, {
-    depth: spec.width * 0.78,
+    depth: spec.width * 1.04,
     bevelEnabled: true,
     bevelThickness: 0.02,
     bevelSize: 0.015,
     bevelSegments: 1,
   });
-  geo.translate(0, 0, -spec.width * 0.39);
+  geo.translate(0, 0, -spec.width * 0.52);
   geo.rotateY(Math.PI / 2);
   geo.computeVertexNormals();
   return geo;
@@ -176,24 +176,31 @@ function extras(kind: number): THREE.BufferGeometry {
   const mirrorR = mirrorL.clone();
   mirrorR.translate(spec.width * 1.08, 0, 0);
   parts.push(bumperF, bumperR, grill, mirrorL, mirrorR);
-  const lampL = new THREE.BoxGeometry(0.22, 0.12, 0.07);
+  const roof = new THREE.BoxGeometry(spec.width * 0.78, 0.06, spec.length * 0.34);
+  roof.translate(0, spec.height * 0.92, -spec.length * 0.04);
+  parts.push(roof);
+  const lampL = new THREE.BoxGeometry(0.28, 0.14, 0.08);
   lampL.translate(-spec.width * 0.32, 0.52, spec.length * 0.5);
   const lampR = lampL.clone();
   lampR.translate(spec.width * 0.64, 0, 0);
-  const tailL = new THREE.BoxGeometry(0.22, 0.12, 0.06);
+  const tailL = new THREE.BoxGeometry(0.28, 0.14, 0.07);
   tailL.translate(-spec.width * 0.32, 0.54, -spec.length * 0.5);
   const tailR = tailL.clone();
   tailR.translate(spec.width * 0.64, 0, 0);
   const dark = 0x1c1e22;
   const painted = [
     ...parts.map((part) => paintPart(part, dark)),
-    paintPart(lampL, 0xf2e6b0),
-    paintPart(lampR, 0xf2e6b0),
-    paintPart(tailL, 0xc42828),
-    paintPart(tailR, 0xc42828),
+    paintPart(lampL, 0xfff4c8),
+    paintPart(lampR, 0xfff4c8),
+    paintPart(tailL, 0xe02828),
+    paintPart(tailR, 0xe02828),
   ];
-  const merged = mergeGeometries(painted, false);
+  const ready = painted.map((part) => (part.index ? part.toNonIndexed() : part));
+  const merged = mergeGeometries(ready, false);
   for (const part of painted) part.dispose();
+  for (const part of ready) {
+    if (!painted.includes(part)) part.dispose();
+  }
   if (!merged) throw new Error("Auto-Details fehlen.");
   return merged;
 }
@@ -220,9 +227,9 @@ export function createCarKit(kind: number): CarKit {
       envMapIntensity: 1.05,
     }),
     glassMat: new THREE.MeshStandardMaterial({
-      color: 0x152028,
+      color: 0x1a3348,
       roughness: 0.08,
-      metalness: 0.72,
+      metalness: 0.55,
       envMapIntensity: 1.2,
     }),
     extraMat: new THREE.MeshStandardMaterial({
@@ -263,7 +270,7 @@ export function createWheelMeshes(count: number): {
 
 export function createPlateMesh(count: number): THREE.InstancedMesh {
   return new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.52, 0.14, 0.025),
+    new THREE.BoxGeometry(0.92, 0.26, 0.03),
     new THREE.MeshStandardMaterial({ map: plateTexture(), roughness: 0.38 }),
     count,
   );

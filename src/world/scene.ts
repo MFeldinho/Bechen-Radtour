@@ -116,7 +116,11 @@ export async function buildWorld(container: HTMLElement): Promise<GameWorld> {
   const landmarks = createLandmarks(terrain.sample, data.roads, surface);
   landmarks.name = "landmarks";
   scene.add(landmarks);
-  const traffic = createTraffic(data.roads, surface, (village.userData.posts as { x: number; z: number }[] | undefined) ?? []);
+  const furniture = [
+    ...((village.userData.posts as { x: number; z: number }[] | undefined) ?? []),
+    ...(((village.userData.litterBins as { x: number; z: number }[] | undefined) ?? []).map((bin) => ({ x: bin.x, z: bin.z }))),
+  ];
+  const traffic = createTraffic(data.roads, surface, furniture);
   traffic.group.name = "traffic";
   scene.add(traffic.group);
   const ramps = createRamps(terrain.sample);

@@ -33,30 +33,45 @@ const dummy = new THREE.Object3D();
 function gardenCanopyGeometry(radius: number, height: number): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const clusters: Array<[number, number, number, number]> = [
-    [0, height * 0.72, 0, radius],
-    [radius * 0.62, height * 0.52, radius * 0.28, radius * 0.72],
-    [-radius * 0.58, height * 0.56, -radius * 0.22, radius * 0.68],
-    [radius * 0.18, height * 0.92, -radius * 0.42, radius * 0.58],
-    [-radius * 0.22, height * 0.4, radius * 0.5, radius * 0.54],
+    [0, height * 0.82, 0, radius * 0.32],
+    [radius * 1.22, height * 0.48, radius * 0.55, radius * 0.28],
+    [-radius * 1.16, height * 0.52, -radius * 0.5, radius * 0.26],
+    [radius * 0.38, height * 1.22, -radius * 0.88, radius * 0.22],
+    [-radius * 0.46, height * 0.32, radius * 1.02, radius * 0.22],
+    [radius * 0.86, height * 0.96, -radius * 0.92, radius * 0.2],
+    [-radius * 0.9, height * 1.02, radius * 0.74, radius * 0.18],
+    [radius * 0.12, height * 0.62, radius * 0.22, radius * 0.14],
   ];
+  for (const yaw of [0.4, 2.2, 4.1]) {
+    const branch = new THREE.CylinderGeometry(0.025, 0.045, radius * 1.35, 5);
+    branch.translate(0, radius * 0.68, 0);
+    branch.rotateZ(0.85);
+    branch.rotateY(yaw);
+    branch.translate(0, height * 0.42, 0);
+    parts.push(branch);
+  }
   for (const [x, y, z, r] of clusters) {
-    const blob = new THREE.IcosahedronGeometry(r, 1);
+    const blob = new THREE.IcosahedronGeometry(r, 3);
     const pos = blob.attributes.position;
     if (pos) {
       for (let i = 0; i < pos.count; i++) {
         const px = pos.getX(i);
         const py = pos.getY(i);
         const pz = pos.getZ(i);
-        const wobble = 1 + 0.14 * Math.sin(px * 3.1 + pz * 2.4);
-        pos.setXYZ(i, px * wobble, py * wobble * 0.78, pz * wobble);
+        const wobble = 1 + 0.28 * Math.sin(px * 3.1 + pz * 2.4) + 0.12 * Math.cos(py * 2.7);
+        pos.setXYZ(i, px * wobble, py * wobble * 0.68, pz * wobble);
       }
       pos.needsUpdate = true;
     }
     blob.translate(x, y, z);
     parts.push(blob);
   }
-  const merged = mergeGeometries(parts, false);
+  const ready = parts.map((part) => (part.index ? part.toNonIndexed() : part));
+  const merged = mergeGeometries(ready, false);
   for (const part of parts) part.dispose();
+  for (const part of ready) {
+    if (!parts.includes(part)) part.dispose();
+  }
   if (!merged) throw new Error("Gartenkrone fehlt.");
   merged.computeVertexNormals();
   return merged;
@@ -731,8 +746,9 @@ export function createVillageLife(
     const bin = createLitterBin();
     const alongX = -Math.sin(near.yaw);
     const alongZ = -Math.cos(near.yaw);
-    const binX = spot.x + alongX * 1.35;
-    const binZ = spot.z + alongZ * 1.35;
+    const walkBin = roadsidePoint(samples, near.x, near.z, near.yaw, 1, near.half + 1.58);
+    const binX = walkBin.x + alongX * 1.35;
+    const binZ = walkBin.z + alongZ * 1.35;
     bin.position.set(binX, surface(binX, binZ), binZ);
     bin.rotation.y = near.yaw + Math.PI * 0.5;
     root.add(bin);
@@ -786,8 +802,9 @@ export function createVillageLife(
     const bin = createLitterBin();
     const alongX = -Math.sin(startRoad.yaw);
     const alongZ = -Math.cos(startRoad.yaw);
-    const startBinX = startSpot.x + alongX * 1.35;
-    const startBinZ = startSpot.z + alongZ * 1.35;
+    const startWalk = roadsidePoint(samples, startRoad.x, startRoad.z, startRoad.yaw, startSide, startRoad.half + 1.58);
+    const startBinX = startWalk.x + alongX * 1.35;
+    const startBinZ = startWalk.z + alongZ * 1.35;
     bin.position.set(startBinX, surface(startBinX, startBinZ), startBinZ);
     bin.rotation.y = startRoad.yaw + Math.PI * 0.5;
     root.add(bin);
@@ -910,8 +927,27 @@ export function createVillageLife(
   dressFacades(root, lod2, samples, sample);
   atlasSignBoards(root);
   combineBoxInstances(root);
+  const litterBins: { x: number; y: number; z: number; yaw: number }[] = [];
+  root.traverse((node) => {
+    if (node.name === "litter-bin") {
+      litterBins.push({ x: node.position.x, y: node.position.y, z: node.position.z, yaw: node.rotation.y });
+    }
+    if (node.name === "litter-bins" && node instanceof THREE.InstancedMesh) {
+      const matrix = new THREE.Matrix4();
+      const position = new THREE.Vector3();
+      const quaternion = new THREE.Quaternion();
+      const scale = new THREE.Vector3();
+      for (let i = 0; i < node.count; i++) {
+        node.getMatrixAt(i, matrix);
+        matrix.decompose(position, quaternion, scale);
+        const euler = new THREE.Euler().setFromQuaternion(quaternion);
+        litterBins.push({ x: position.x, y: position.y, z: position.z, yaw: euler.y });
+      }
+    }
+  });
   mergeMeshesByMaterial(root);
   root.userData.posts = posts;
+  root.userData.litterBins = litterBins;
 
   return root;
 }
@@ -1130,7 +1166,7 @@ function densifyOrtskern(
           drives.push({ x: drive.x, y: sample(drive.x, drive.z), z: drive.z, yaw: road.yaw });
         }
       }
-      const prop = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 4.72);
+      const prop = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 1.62);
       if (nearChurch(prop.x, prop.z) || nearChurch(road.x, road.z)) continue;
       if (gardenOk(prop.x, prop.z) && hashString(`${prop.x}:bin`) > 0.9 && !nearBenchSpot(prop.x, prop.z, 2.4)) {
         bins.push({ x: prop.x, y: surface(prop.x, prop.z), z: prop.z, yaw: road.yaw });
@@ -1200,12 +1236,17 @@ function densifyOrtskern(
     new THREE.MeshStandardMaterial({ color: 0x3a7a32, roughness: 0.86 }),
     Math.max(1, trees.length),
   );
+  const crownTints = [0x3a7a32, 0x2f6a2c, 0x4a8a38, 0x356830];
+  const crownColor = new THREE.Color();
+  crownMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, trees.length) * 3), 3);
   trees.forEach((item, i) => {
     place(trunkMesh, i, item.x, item.y + 0.78, item.z, 0, item.s);
     place(crownMesh, i, item.x, item.y, item.z, hashString(`${item.z}:crown`) * Math.PI * 2, item.s);
+    crownMesh.setColorAt(i, crownColor.setHex(crownTints[Math.floor(hashString(`${item.x}:tint`) * 4)]!));
   });
   trunkMesh.count = trees.length;
   crownMesh.count = trees.length;
+  if (crownMesh.instanceColor) crownMesh.instanceColor.needsUpdate = true;
   finish(trunkMesh, root);
   finish(crownMesh, root);
 

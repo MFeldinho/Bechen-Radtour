@@ -65,11 +65,15 @@ function prepareColored(source: THREE.BufferGeometry, matrix: THREE.Matrix4, col
   if (!geometry.getAttribute("uv")) {
     geometry.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(count * 2), 2));
   }
+  const existing = geometry.getAttribute("color");
   const colors = new Float32Array(count * 3);
   for (let i = 0; i < count; i++) {
-    colors[i * 3] = color.r;
-    colors[i * 3 + 1] = color.g;
-    colors[i * 3 + 2] = color.b;
+    const vr = existing ? existing.getX(i) : 1;
+    const vg = existing ? existing.getY(i) : 1;
+    const vb = existing ? existing.getZ(i) : 1;
+    colors[i * 3] = color.r * vr;
+    colors[i * 3 + 1] = color.g * vg;
+    colors[i * 3 + 2] = color.b * vb;
   }
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   for (const name of Object.keys(geometry.attributes)) {
@@ -99,7 +103,11 @@ export function batchStaticRoot(root: THREE.Object3D): void {
 
   root.traverse((node) => {
     if (!(node instanceof THREE.Mesh) || Array.isArray(node.material)) return;
-    if (node.userData.keepBatch) return;
+    let keep: THREE.Object3D | null = node;
+    while (keep) {
+      if (keep.userData.keepBatch) return;
+      keep = keep.parent;
+    }
     const bucket = bucketOf(node.material);
     if (!bucket) return;
     meshColor(node, tint);

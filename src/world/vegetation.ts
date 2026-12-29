@@ -238,7 +238,7 @@ function foliageMaterial(color: number, sway: number) {
 }
 
 function organicBlob(radius: number, detail: number, seed: number, squashY: number): THREE.BufferGeometry {
-  const geo = new THREE.IcosahedronGeometry(radius, detail);
+  const geo = new THREE.IcosahedronGeometry(radius, Math.max(detail, 2));
   const pos = geo.attributes.position;
   if (pos) {
     for (let i = 0; i < pos.count; i++) {
@@ -247,8 +247,8 @@ function organicBlob(radius: number, detail: number, seed: number, squashY: numb
       const z = pos.getZ(i);
       const wobble =
         1 +
-        0.12 * Math.sin(x * 2.4 + seed) * Math.cos(z * 2.1 + seed * 0.6) +
-        0.08 * Math.sin(y * 3.3 + seed * 1.4);
+        0.28 * Math.sin(x * 2.4 + seed) * Math.cos(z * 2.1 + seed * 0.6) +
+        0.16 * Math.sin(y * 3.3 + seed * 1.4);
       pos.setXYZ(i, x * wobble, y * wobble * squashY, z * wobble);
     }
     pos.needsUpdate = true;
@@ -258,8 +258,12 @@ function organicBlob(radius: number, detail: number, seed: number, squashY: numb
 }
 
 function mergeParts(parts: THREE.BufferGeometry[], label: string): THREE.BufferGeometry {
-  const merged = mergeGeometries(parts, false);
+  const ready = parts.map((part) => (part.index ? part.toNonIndexed() : part));
+  const merged = mergeGeometries(ready, false);
   for (const part of parts) part.dispose();
+  for (const part of ready) {
+    if (!parts.includes(part)) part.dispose();
+  }
   if (!merged) {
     throw new Error(`${label} konnte nicht zusammengeführt werden.`);
   }
@@ -269,22 +273,31 @@ function mergeParts(parts: THREE.BufferGeometry[], label: string): THREE.BufferG
 
 function makeLeafCanopy(): THREE.BufferGeometry {
   const clusters: Array<[number, number, number, number, number]> = [
-    [0.08, 4.42, 0.04, 0.92, 0.2],
-    [1.38, 3.52, 0.52, 0.78, 1.1],
-    [-1.32, 3.6, -0.44, 0.74, 2.0],
-    [0.48, 3.12, -1.34, 0.7, 2.8],
-    [-0.28, 5.22, 0.62, 0.66, 3.6],
-    [0.86, 4.88, -0.74, 0.58, 4.4],
-    [-0.96, 2.72, 1.08, 0.54, 5.2],
-    [1.18, 2.86, -0.96, 0.5, 6.1],
-    [-0.22, 3.82, 1.22, 0.46, 6.8],
-    [0.62, 4.12, 1.02, 0.42, 7.4],
-    [-0.7, 4.62, -0.96, 0.44, 8.1],
-    [0.18, 3.48, -0.18, 0.38, 8.8],
-    [-1.05, 4.15, 0.72, 0.4, 9.5],
+    [0.08, 4.7, 0.04, 0.46, 0.2],
+    [2.35, 3.42, 1.18, 0.4, 1.1],
+    [-2.28, 3.55, -1.05, 0.38, 2.0],
+    [1.22, 2.72, -2.32, 0.36, 2.8],
+    [-0.82, 6.05, 1.42, 0.34, 3.6],
+    [1.82, 5.48, -1.58, 0.32, 4.4],
+    [-1.88, 2.48, 2.08, 0.32, 5.2],
+    [2.15, 2.55, -1.88, 0.3, 6.1],
+    [-0.22, 3.62, 2.42, 0.28, 6.8],
+    [1.48, 4.15, 1.98, 0.28, 7.4],
+    [-1.62, 5.42, -1.92, 0.28, 8.1],
+    [-2.05, 4.28, 1.68, 0.26, 9.5],
+    [0.72, 5.72, -0.68, 0.26, 10.2],
+    [2.52, 3.95, 0.28, 0.24, 11.0],
+    [-2.48, 3.82, -0.22, 0.24, 11.8],
+    [0.22, 6.35, 0.32, 0.22, 12.6],
+    [1.88, 4.62, 1.12, 0.2, 14.2],
+    [-1.68, 4.92, -0.95, 0.2, 15.0],
+    [1.02, 3.08, 2.62, 0.2, 16.1],
+    [-2.62, 4.38, 0.72, 0.2, 17.0],
+    [2.68, 3.05, -1.18, 0.18, 18.2],
+    [-0.42, 6.62, -0.85, 0.18, 19.1],
   ];
   const parts = clusters.map(([x, y, z, radius, seed]) => {
-    const blob = organicBlob(radius, 2, seed, 0.72);
+    const blob = organicBlob(radius, 3, seed, 0.72);
     blob.translate(x, y, z);
     return blob;
   });
@@ -359,10 +372,12 @@ function branchGeometry(): THREE.BufferGeometry {
     geo.translate(0, y, 0);
     parts.push(geo);
   };
-  add(0.3, 2.15, 1.25, 0.42);
-  add(2.05, 2.4, 1.15, 0.5);
-  add(3.75, 2.62, 1.05, 0.38);
-  add(5.15, 2.25, 1.2, 0.46);
+  add(0.3, 2.15, 1.55, 0.48);
+  add(2.05, 2.4, 1.45, 0.55);
+  add(3.75, 2.62, 1.35, 0.42);
+  add(5.15, 2.25, 1.5, 0.5);
+  add(1.15, 3.05, 1.15, 0.62);
+  add(4.35, 3.15, 1.05, 0.58);
   const merged = mergeGeometries(parts, false);
   for (const part of parts) part.dispose();
   if (!merged) {

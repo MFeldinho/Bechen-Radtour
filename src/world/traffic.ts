@@ -22,6 +22,7 @@ export interface TrafficRig {
   bumpPlayer: (ride: RideState) => RideState;
   nearestPedestrian: (x: number, z: number, clearM?: number) => { x: number; y: number; z: number; yaw: number } | null;
   listPedestrians: () => { x: number; y: number; z: number; yaw: number }[];
+  listCars: () => { x: number; y: number; z: number; yaw: number; kind: number }[];
   counts: { cars: number; parked: number; cyclists: number; pedestrians: number };
 }
 
@@ -440,13 +441,13 @@ export function createTraffic(
         wheels.setMatrixAt(index * 4 + w, dummy.matrix);
         rims.setMatrixAt(index * 4 + w, dummy.matrix);
       }
-      setMatrix(plate, index * 2, car.x + forward.x * (size.length * 0.475), y + 0.42, car.z + forward.z * (size.length * 0.475), car.yaw, 0, scale);
+      setMatrix(plate, index * 2, car.x + forward.x * (size.length * 0.512), y + 0.4, car.z + forward.z * (size.length * 0.512), car.yaw, 0, scale);
       setMatrix(
         plate,
         index * 2 + 1,
-        car.x - forward.x * (size.length * 0.475),
-        y + 0.42,
-        car.z - forward.z * (size.length * 0.475),
+        car.x - forward.x * (size.length * 0.512),
+        y + 0.4,
+        car.z - forward.z * (size.length * 0.512),
         car.yaw + Math.PI,
         0,
         scale,
@@ -499,7 +500,7 @@ export function createTraffic(
         x = base.x + right.x * walk * ped.side;
         z = base.z + right.z * walk * ped.side;
       }
-      const nearPost = (px: number, pz: number) => posts.some((post) => Math.hypot(post.x - px, post.z - pz) < 1.15);
+      const nearPost = (px: number, pz: number) => posts.some((post) => Math.hypot(post.x - px, post.z - pz) < 1.35);
       for (let n = 0; n < 8 && (nearBenchSpot(x, z, BENCH_BODY_CLEAR_M) || nearPost(x, z)); n++) {
         walk += 0.28;
         x = base.x + right.x * walk * ped.side;
@@ -624,6 +625,9 @@ export function createTraffic(
     },
     listPedestrians() {
       return pedestrianPose.filter((pose): pose is { x: number; y: number; z: number; yaw: number } => Boolean(pose));
+    },
+    listCars() {
+      return cars.map((car) => ({ x: car.x, y: sample(car.x, car.z), z: car.z, yaw: car.yaw, kind: car.kind }));
     },
     counts: { cars: carCount, parked: parkedCount, cyclists: cyclistCount, pedestrians: pedCount },
   };

@@ -672,6 +672,8 @@ export function createRoads(
     }),
     4,
   );
+  // Schlieren kamen von Z-Fighting: Fahrbahn, unbeleuchtete Linien und Decals lagen auf derselben Höhe.
+  // Der Ring liegt jetzt höher, ohne Zusatz-Decals, mit Polygon-Offset und beleuchtetem Lambert-Material.
   const ringMesh = new THREE.Mesh(
     ringGeometry,
     new THREE.MeshLambertMaterial({

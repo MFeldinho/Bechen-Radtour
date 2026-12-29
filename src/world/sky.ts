@@ -112,9 +112,9 @@ export function createSky(
   scene.add(skyDome);
   pmrem.dispose();
 
-  const hemi = new THREE.HemisphereLight(0xffe2b8, 0x4ea03a, 0.78);
+  const hemi = new THREE.HemisphereLight(0xffe8c4, 0x3d9a38, 1.02);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xffb25a, 3.15);
+  const sun = new THREE.DirectionalLight(0xffd7a8, 2.35);
   sun.position.set(260, 52, 68);
   sun.castShadow = true;
   const mobileShadow = window.matchMedia("(pointer: coarse)").matches || Math.min(window.innerWidth, window.innerHeight) < 768;

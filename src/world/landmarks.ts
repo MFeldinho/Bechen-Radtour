@@ -24,30 +24,123 @@ export const CHURCH_WALL_OFFSET_M = 5.85;
 
 const CHURCH_TOWER = { x: -136.14, z: -16.08, half: 4.05, height: 42.75 };
 
-function flowerClusterGeometry(): THREE.BufferGeometry {
-  const petal = new THREE.SphereGeometry(0.09, 7, 5);
-  petal.scale(1.35, 0.22, 0.62);
+function leafBlade(length: number, width: number, yaw: number, x: number, y: number, z: number): THREE.BufferGeometry {
+  const leaf = new THREE.SphereGeometry(1, 5, 3);
+  leaf.scale(length, 0.012, width);
+  leaf.rotateY(yaw);
+  leaf.rotateZ(0.18);
+  leaf.translate(x, y, z);
+  return leaf;
+}
+
+function groundCoverGeometry(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 5; i++) {
-    const copy = petal.clone();
-    const ang = (i / 5) * Math.PI * 2;
-    copy.rotateY(ang);
-    copy.translate(Math.cos(ang) * 0.09, 0.03, Math.sin(ang) * 0.09);
-    parts.push(copy);
+  const soil = new THREE.CylinderGeometry(0.42, 0.48, 0.035, 10);
+  soil.translate(0, 0.018, 0);
+  parts.push(paintGeometry(soil, 0x3a4a28));
+  for (let i = 0; i < 22; i++) {
+    const ang = (i / 22) * Math.PI * 2 + (i % 3) * 0.17;
+    const radius = 0.06 + (i % 5) * 0.07;
+    parts.push(
+      paintGeometry(
+        leafBlade(0.22 + (i % 4) * 0.035, 0.055, ang, Math.cos(ang) * radius, 0.04 + (i % 3) * 0.012, Math.sin(ang) * radius),
+        i % 3 === 0 ? 0x3d8a34 : i % 3 === 1 ? 0x2f6e2c : 0x245c24,
+      ),
+    );
+  }
+  const ready = parts.map((part) => (part.index ? part.toNonIndexed() : part));
+  const merged = mergeGeometries(ready, false);
+  for (const part of parts) part.dispose();
+  for (const part of ready) {
+    if (!parts.includes(part)) part.dispose();
+  }
+  if (!merged) throw new Error("Bodendecker-Geometrie fehlt.");
+  merged.computeVertexNormals();
+  return merged;
+}
+
+function paintGeometry(geo: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
+  const color = new THREE.Color(hex);
+  const count = geo.getAttribute("position").count;
+  const colors = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    colors[i * 3] = color.r;
+    colors[i * 3 + 1] = color.g;
+    colors[i * 3 + 2] = color.b;
+  }
+  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  return geo;
+}
+
+function flowerClusterGeometry(): THREE.BufferGeometry {
+  const petal = new THREE.SphereGeometry(0.09, 8, 6);
+  petal.scale(1.35, 0.42, 0.86);
+  const parts: THREE.BufferGeometry[] = [];
+  const leafTones = [0x2f6a2c, 0x3a7a32, 0x275828, 0x458a38];
+  const bloomTones = [0xd43348, 0xf0c43a, 0xe06832, 0xc44a8a, 0xf07888, 0xf2efe4];
+  const soil = new THREE.CylinderGeometry(0.42, 0.48, 0.05, 12);
+  soil.translate(0, 0.025, 0);
+  parts.push(paintGeometry(soil, 0x3a4a28));
+  for (let i = 0; i < 34; i++) {
+    const ang = (i / 34) * Math.PI * 2 + 0.18;
+    const radius = 0.07 + (i % 6) * 0.058;
+    parts.push(
+      paintGeometry(
+        leafBlade(0.22 + (i % 4) * 0.032, 0.062, ang, Math.cos(ang) * radius, 0.048 + (i % 3) * 0.012, Math.sin(ang) * radius),
+        leafTones[i % leafTones.length]!,
+      ),
+    );
+  }
+  for (let bloom = 0; bloom < 14; bloom++) {
+    const ox = Math.cos(bloom * 2.05) * (0.06 + (bloom % 4) * 0.062);
+    const oz = Math.sin(bloom * 2.05) * (0.055 + (bloom % 3) * 0.055);
+    const height = 0.34 + (bloom % 3) * 0.05;
+    const stem = new THREE.CylinderGeometry(0.01, 0.014, height, 5);
+    stem.translate(ox, height * 0.5 + 0.03, oz);
+    parts.push(paintGeometry(stem, 0x2f6a2c));
+    for (let i = 0; i < 7; i++) {
+      const copy = petal.clone();
+      const ang = (i / 7) * Math.PI * 2 + bloom * 0.28;
+      copy.rotateY(ang);
+      copy.rotateZ(-0.42);
+      copy.translate(ox + Math.cos(ang) * 0.048, height + 0.05, oz + Math.sin(ang) * 0.048);
+      parts.push(paintGeometry(copy, bloomTones[bloom % bloomTones.length]!));
+    }
+    const heart = new THREE.SphereGeometry(0.028, 6, 5);
+    heart.translate(ox, height + 0.058, oz);
+    parts.push(paintGeometry(heart, 0xf0d060));
   }
   petal.dispose();
-  const heart = new THREE.SphereGeometry(0.04, 6, 5);
-  heart.translate(0, 0.05, 0);
-  parts.push(heart);
-  const leaf = new THREE.SphereGeometry(0.11, 6, 5);
-  leaf.scale(1.55, 0.16, 0.72);
-  leaf.translate(0.04, -0.02, 0.12);
-  parts.push(leaf);
-  const merged = mergeGeometries(parts, false);
+  const ready = parts.map((part) => (part.index ? part.toNonIndexed() : part));
+  const merged = mergeGeometries(ready, false);
   for (const part of parts) part.dispose();
+  for (const part of ready) {
+    if (!parts.includes(part)) part.dispose();
+  }
   if (!merged) throw new Error("Blüten-Geometrie fehlt.");
   merged.computeVertexNormals();
   return merged;
+}
+
+function addBone(
+  group: THREE.Group,
+  material: THREE.Material,
+  ax: number,
+  ay: number,
+  az: number,
+  bx: number,
+  by: number,
+  bz: number,
+  radiusA: number,
+  radiusB: number,
+): void {
+  const dir = new THREE.Vector3(bx - ax, by - ay, bz - az);
+  const len = Math.max(0.02, dir.length());
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radiusB, radiusA, len, 8), material);
+  mesh.position.set((ax + bx) * 0.5, (ay + by) * 0.5, (az + bz) * 0.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+  mesh.castShadow = true;
+  group.add(mesh);
 }
 
 function brickMaterial(): THREE.MeshStandardMaterial {
@@ -105,207 +198,163 @@ function addDonkey(root: THREE.Group, x: number, y: number, z: number, sample: (
   island.add(curb);
 
   const bed = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.35, 2.45, 0.16, 28),
+    new THREE.CylinderGeometry(3.15, 3.28, 0.16, 28),
     new THREE.MeshStandardMaterial({ color: 0x3a5a2c, roughness: 0.9 }),
   );
   bed.position.y = 0.16;
   bed.receiveShadow = true;
   island.add(bed);
 
-  const coverMat = new THREE.MeshStandardMaterial({ color: 0x2f7a32, roughness: 0.94 });
-  const coverGeo = new THREE.IcosahedronGeometry(0.46, 1);
-  const coverPos = coverGeo.attributes.position;
-  if (coverPos) {
-    for (let i = 0; i < coverPos.count; i++) {
-      const x = coverPos.getX(i);
-      const y = coverPos.getY(i);
-      const z = coverPos.getZ(i);
-      const wobble = 1 + 0.16 * Math.sin(x * 3.1 + z * 2.4);
-      coverPos.setXYZ(i, x * wobble, y * 0.42 * wobble, z * wobble);
-    }
-    coverPos.needsUpdate = true;
-    coverGeo.computeVertexNormals();
-  }
-  const cover = new THREE.InstancedMesh(coverGeo, coverMat, 22);
+  const coverMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, vertexColors: true });
+  const cover = new THREE.InstancedMesh(groundCoverGeometry(), coverMat, 22);
   const flowerGeo = flowerClusterGeometry();
   const blooms = new THREE.InstancedMesh(
     flowerGeo,
-    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62 }),
-    22 * 3,
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.62, vertexColors: true }),
+    22,
   );
-  blooms.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(22 * 3 * 3), 3);
+  cover.userData.keepBatch = true;
+  blooms.userData.keepBatch = true;
   const bloomDummy = new THREE.Object3D();
-  const bloomColor = new THREE.Color();
-  const petalColors = [0xc43b48, 0xe0c15a, 0xf4f0e6, 0xd06a38, 0x7a4ea3];
-  let bloomIndex = 0;
   for (let i = 0; i < 22; i++) {
-    const ang = (i / 22) * Math.PI * 2 + 0.18;
-    const radius = 2.35 + (i % 4) * 0.42;
-    bloomDummy.position.set(Math.cos(ang) * radius, 0.2, Math.sin(ang) * radius);
-    bloomDummy.scale.set(1.35 + (i % 3) * 0.12, 0.9, 1.2 + ((i + 1) % 2) * 0.16);
-    bloomDummy.rotation.set(0.08, ang, 0.04);
+    const ang = (i / 22) * Math.PI * 2 + (i % 2) * 0.12;
+    const radius = 2.85 + (i % 4) * 0.28;
+    bloomDummy.position.set(Math.cos(ang) * radius, 0.18, Math.sin(ang) * radius);
+    bloomDummy.scale.set(1.42 + (i % 3) * 0.12, 1.05, 1.32 + ((i + 1) % 2) * 0.1);
+    bloomDummy.rotation.set(0.02, ang * 0.7, 0.01);
     bloomDummy.updateMatrix();
     cover.setMatrixAt(i, bloomDummy.matrix);
-    for (let p = 0; p < 3; p++) {
-      const local = ang + (p - 1) * 0.55;
-      bloomDummy.position.set(
-        Math.cos(ang) * radius + Math.cos(local) * 0.18,
-        0.38 + (p % 2) * 0.04,
-        Math.sin(ang) * radius + Math.sin(local) * 0.16,
-      );
-      bloomDummy.scale.setScalar(1.15 + (p % 2) * 0.16);
-      bloomDummy.rotation.set(-0.35, local, 0.1);
-      bloomDummy.updateMatrix();
-      blooms.setMatrixAt(bloomIndex, bloomDummy.matrix);
-      blooms.setColorAt(bloomIndex, bloomColor.setHex(petalColors[(i + p) % petalColors.length]!));
-      bloomIndex += 1;
-    }
+    bloomDummy.position.set(Math.cos(ang) * radius, 0.2, Math.sin(ang) * radius);
+    bloomDummy.scale.set(1.38 + (i % 3) * 0.1, 1.28, 1.32);
+    bloomDummy.rotation.set(0, ang, 0);
+    bloomDummy.updateMatrix();
+    blooms.setMatrixAt(i, bloomDummy.matrix);
   }
+  cover.count = 22;
   cover.instanceMatrix.needsUpdate = true;
   blooms.instanceMatrix.needsUpdate = true;
-  if (blooms.instanceColor) blooms.instanceColor.needsUpdate = true;
   island.add(cover, blooms);
 
   const brick = brickMaterial();
   const bronze = new THREE.MeshStandardMaterial({
-    color: 0x8d6840,
-    metalness: 0.78,
-    roughness: 0.34,
-    envMapIntensity: 1.05,
+    color: 0x8a6840,
+    metalness: 0.46,
+    roughness: 0.48,
+    envMapIntensity: 0.7,
   });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x3a2a1c, metalness: 0.65, roughness: 0.42 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x2a2118, metalness: 0.28, roughness: 0.55 });
 
-  const pedestal = new THREE.Mesh(new THREE.BoxGeometry(4.35, 0.78, 2.48), brick);
-  pedestal.position.set(0, 0.47, 0);
+  const pedestal = new THREE.Mesh(new THREE.BoxGeometry(4.55, 0.72, 2.15), brick);
+  pedestal.position.set(0, 0.44, 0);
   pedestal.castShadow = true;
   pedestal.receiveShadow = true;
   island.add(pedestal);
   const cap = new THREE.Mesh(
-    new THREE.BoxGeometry(4.52, 0.08, 2.64),
-    new THREE.MeshStandardMaterial({ color: 0xb7aa98, roughness: 0.7 }),
+    new THREE.BoxGeometry(4.72, 0.08, 2.32),
+    new THREE.MeshStandardMaterial({ color: 0x8d8478, roughness: 0.72 }),
   );
-  cap.position.set(0, 0.9, 0);
+  cap.position.set(0, 0.84, 0);
   island.add(cap);
   const plaque = new THREE.Mesh(
     new THREE.BoxGeometry(0.86, 0.26, 0.035),
     new THREE.MeshStandardMaterial({ color: 0xc9b48a, metalness: 0.55, roughness: 0.35 }),
   );
-  plaque.position.set(0, 0.48, 1.26);
+  plaque.position.set(0, 0.46, 1.1);
   island.add(plaque);
 
   const donkey = new THREE.Group();
   const approachX = 5 - x;
   const approachZ = 24 - z;
-  // Three-quarter toward the approach, so rider and flight see head, ears, barrel and legs.
-  donkey.rotation.y = Math.atan2(-approachZ, approachX) + 0.55;
-  donkey.position.y = 0.94;
-  donkey.scale.setScalar(1.95);
+  // Profile toward the approach, so rider, top view and flight all read head, ears, barrel, legs and tail.
+  donkey.rotation.y = Math.atan2(-approachZ, approachX) + Math.PI * 0.5;
+  donkey.position.y = 0.88;
+  donkey.scale.setScalar(2.05);
 
-  const barrel = new THREE.Mesh(new THREE.SphereGeometry(0.3, 16, 12), bronze);
-  barrel.scale.set(1.92, 0.78, 0.92);
-  barrel.position.set(-0.06, 0.8, 0);
-  barrel.castShadow = true;
-  donkey.add(barrel);
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), bronze);
-  belly.scale.set(1.42, 0.58, 0.88);
-  belly.position.set(-0.06, 0.6, 0);
-  donkey.add(belly);
-  const chest = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), bronze);
-  chest.scale.set(0.72, 1.08, 0.98);
-  chest.position.set(0.46, 0.78, 0);
-  donkey.add(chest);
-  const rump = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 10), bronze);
-  rump.scale.set(0.82, 1.04, 1.02);
-  rump.position.set(-0.58, 0.78, 0);
-  donkey.add(rump);
-  const withers = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), bronze);
-  withers.scale.set(1.15, 0.72, 0.92);
-  withers.position.set(0.24, 1.0, 0);
-  donkey.add(withers);
-  const stripe = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 1.12, 4, 8), dark);
-  stripe.rotation.z = Math.PI / 2;
-  stripe.position.set(-0.08, 1.02, 0);
+  const volume = (rx: number, ry: number, rz: number, px: number, py: number, pz: number, material: THREE.Material = bronze) => {
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), material);
+    mesh.scale.set(rx, ry, rz);
+    mesh.position.set(px, py, pz);
+    mesh.castShadow = true;
+    return mesh;
+  };
+  const muzzle = new THREE.MeshStandardMaterial({
+    color: 0xc4a882,
+    metalness: 0.22,
+    roughness: 0.52,
+  });
+
+  // Narrower barrel than the stance, so the four legs stay outside the body from above.
+  donkey.add(
+    volume(0.56, 0.3, 0.22, -0.02, 1.14, 0),
+    volume(0.26, 0.28, 0.2, 0.48, 1.18, 0),
+    volume(0.3, 0.32, 0.22, -0.56, 1.16, 0),
+    volume(0.34, 0.14, 0.16, -0.04, 0.88, 0),
+    volume(0.16, 0.16, 0.13, 0.68, 1.3, 0),
+  );
+
+  addBone(donkey, bronze, 0.6, 1.34, 0, 1.1, 1.82, 0, 0.15, 0.12);
+  donkey.add(
+    volume(0.22, 0.17, 0.14, 1.3, 1.9, 0),
+    volume(0.28, 0.11, 0.1, 1.6, 1.72, 0, muzzle),
+    volume(0.13, 0.08, 0.085, 1.84, 1.66, 0, muzzle),
+  );
+
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.045, 0.1), dark);
+  stripe.position.set(-0.04, 1.44, 0);
   donkey.add(stripe);
-
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.15, 0.5, 12), bronze);
-  neck.position.set(0.64, 1.08, 0);
-  neck.rotation.z = -0.72;
-  neck.castShadow = true;
-  donkey.add(neck);
-  const mane = new THREE.Mesh(new THREE.CapsuleGeometry(0.028, 0.38, 4, 8), dark);
-  mane.position.set(0.58, 1.22, 0);
-  mane.rotation.z = -0.68;
+  const mane = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.52, 0.09), dark);
+  mane.position.set(0.92, 1.66, 0);
+  mane.rotation.z = -0.62;
   donkey.add(mane);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 14, 12), bronze);
-  head.scale.set(1.18, 0.86, 0.78);
-  head.position.set(0.96, 1.26, 0);
-  head.castShadow = true;
-  donkey.add(head);
-  const muzzle = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.46, 6, 10), bronze);
-  muzzle.rotation.z = Math.PI / 2;
-  muzzle.position.set(1.32, 1.12, 0);
-  donkey.add(muzzle);
-  const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), bronze);
-  jaw.scale.set(1.5, 0.58, 0.8);
-  jaw.position.set(1.12, 1.06, 0);
-  donkey.add(jaw);
-  const nostrilL = new THREE.Mesh(new THREE.SphereGeometry(0.02, 6, 6), dark);
-  nostrilL.position.set(1.54, 1.12, 0.04);
+  const nostrilL = new THREE.Mesh(new THREE.SphereGeometry(0.026, 6, 6), dark);
+  nostrilL.position.set(1.92, 1.64, 0.05);
   const nostrilR = nostrilL.clone();
-  nostrilR.position.z = -0.04;
+  nostrilR.position.z = -0.05;
   donkey.add(nostrilL, nostrilR);
 
   for (const side of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), bronze);
-    ear.scale.set(0.42, 3.15, 0.26);
-    ear.position.set(0.86, 1.62, side * 0.34);
-    ear.rotation.z = -0.08;
-    ear.rotation.x = side * 1.12;
+    const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.078, 0.96, 5, 10), bronze);
+    ear.scale.set(1.2, 1, 0.34);
+    ear.position.set(1.16, 2.42, side * 0.28);
+    ear.rotation.z = -0.12;
+    ear.rotation.x = side * 0.52;
     ear.castShadow = true;
     donkey.add(ear);
-    const inner = new THREE.Mesh(new THREE.SphereGeometry(0.078, 8, 6), dark);
-    inner.scale.set(0.28, 2.25, 0.14);
-    inner.position.set(0.87, 1.56, side * 0.32);
-    inner.rotation.z = -0.08;
-    inner.rotation.x = side * 1.12;
+    const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.72, 4, 8), dark);
+    inner.scale.set(1.02, 1, 0.22);
+    inner.position.set(1.18, 2.38, side * 0.28);
+    inner.rotation.z = -0.12;
+    inner.rotation.x = side * 0.52;
     donkey.add(inner);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), dark);
-    eye.position.set(1.04, 1.28, side * 0.1);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), dark);
+    eye.position.set(1.42, 1.94, side * 0.14);
     donkey.add(eye);
   }
 
-  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.02, 0.62, 8), bronze);
-  tail.position.set(-0.98, 0.58, 0);
-  tail.rotation.z = 1.05;
-  donkey.add(tail);
-  const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), dark);
-  tuft.scale.set(0.72, 1.55, 0.72);
-  tuft.position.set(-1.24, 0.28, 0);
+  addBone(donkey, bronze, -0.86, 1.24, 0, -1.58, 1.02, 0.06, 0.055, 0.032);
+  const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), dark);
+  tuft.scale.set(0.85, 1.35, 0.7);
+  tuft.position.set(-1.66, 0.9, 0.08);
   donkey.add(tuft);
 
-  for (const [lx, lz, lean] of [
-    [-0.42, -0.4, -1],
-    [-0.42, 0.4, 1],
-    [0.36, -0.4, -1],
-    [0.36, 0.4, 1],
-  ] as const) {
-    const hip = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), bronze);
-    hip.scale.set(1.05, 0.9, 1.08);
-    hip.position.set(lx, 0.64, lz);
-    donkey.add(hip);
-    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.092, 0.34, 10), bronze);
-    thigh.position.set(lx, 0.46, lz * 1.06);
-    thigh.rotation.z = lean * 0.05;
-    thigh.castShadow = true;
-    donkey.add(thigh);
-    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.064, 0.32, 10), bronze);
-    shin.position.set(lx + lean * 0.015, 0.2, lz * 1.1);
-    shin.castShadow = true;
-    donkey.add(shin);
-    const hoof = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.062, 0.07, 8), dark);
-    hoof.position.set(lx + lean * 0.015, 0.035, lz * 1.1);
-    donkey.add(hoof);
+  for (const side of [-1, 1] as const) {
+    const frontHip: [number, number, number] = [0.4, 0.88, side * 0.16];
+    const frontKnee: [number, number, number] = [0.5, 0.46, side * 0.38];
+    const frontHoof: [number, number, number] = [0.56, 0.05, side * 0.48];
+    const rearHip: [number, number, number] = [-0.5, 0.88, side * 0.17];
+    const rearKnee: [number, number, number] = [-0.62, 0.46, side * 0.4];
+    const rearHoof: [number, number, number] = [-0.7, 0.05, side * 0.5];
+    for (const [hip, knee, hoof] of [
+      [frontHip, frontKnee, frontHoof],
+      [rearHip, rearKnee, rearHoof],
+    ] as const) {
+      addBone(donkey, bronze, hip[0], hip[1], hip[2], knee[0], knee[1], knee[2], 0.11, 0.085);
+      addBone(donkey, bronze, knee[0], knee[1], knee[2], hoof[0], hoof[1] + 0.07, hoof[2], 0.08, 0.06);
+      const hoofMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.15), dark);
+      hoofMesh.position.set(hoof[0], hoof[1], hoof[2]);
+      donkey.add(hoofMesh);
+    }
   }
 
   mergeMeshesByMaterial(donkey);
@@ -374,7 +423,7 @@ function pointedArch(width: number, height: number, depth: number, material: THR
 
 function addChurch(root: THREE.Group, sample: (x: number, z: number) => number): void {
   const ground = sample(CHURCH_TOWER.x, CHURCH_TOWER.z);
-  const stone = new THREE.MeshStandardMaterial({ color: 0xcfc3b0, roughness: 0.82, metalness: 0.02 });
+  const stone = new THREE.MeshStandardMaterial({ color: 0xb7aa96, roughness: 0.84, metalness: 0.02 });
   const recess = new THREE.MeshStandardMaterial({ color: 0x2a3036, roughness: 0.45, metalness: 0.08 });
   const slate = new THREE.MeshStandardMaterial({ color: 0x4a5560, roughness: 0.52, metalness: 0.08 });
   const gold = new THREE.MeshStandardMaterial({

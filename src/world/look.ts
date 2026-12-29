@@ -90,15 +90,15 @@ export function faceTexture(opts: {
   ctx.beginPath();
   ctx.ellipse(128, 168, 28, 36, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "#f4efe8";
+  ctx.fillStyle = "#f7f3ec";
   ctx.beginPath();
-  ctx.ellipse(90, 122, 16, 9, 0, 0, Math.PI * 2);
-  ctx.ellipse(166, 122, 16, 9, 0, 0, Math.PI * 2);
+  ctx.ellipse(86, 120, 26, 16, 0, 0, Math.PI * 2);
+  ctx.ellipse(170, 120, 26, 16, 0, 0, Math.PI * 2);
   ctx.fill();
-  ctx.fillStyle = "#3a2a22";
+  ctx.fillStyle = "#1a120e";
   ctx.beginPath();
-  ctx.arc(92, 123, 5.5, 0, Math.PI * 2);
-  ctx.arc(168, 123, 5.5, 0, Math.PI * 2);
+  ctx.arc(88, 121, 10.4, 0, Math.PI * 2);
+  ctx.arc(172, 121, 10.4, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#f7f1ea";
   ctx.beginPath();
@@ -168,12 +168,12 @@ export function skinTexture(base: string): THREE.CanvasTexture {
 
 export function shoeTexture(): THREE.CanvasTexture {
   const { canvas: c, ctx } = canvas(64, 64);
-  ctx.fillStyle = "#1b1d22";
+  ctx.fillStyle = "#3a2418";
   ctx.fillRect(0, 0, 64, 64);
-  ctx.fillStyle = "#2c3138";
+  ctx.fillStyle = "#2a1a12";
   ctx.fillRect(0, 40, 64, 24);
-  ctx.fillStyle = "#d8d2c4";
-  ctx.fillRect(8, 46, 48, 6);
+  ctx.fillStyle = "#e8e0d0";
+  ctx.fillRect(6, 46, 52, 8);
   ctx.strokeStyle = "#0d0e10";
   ctx.strokeRect(4, 4, 56, 56);
   return toTexture(c);
@@ -235,8 +235,8 @@ export function plateTexture(): THREE.CanvasTexture {
   ctx.font = "bold 14px sans-serif";
   ctx.fillText("D", 11, 40);
   ctx.fillStyle = "#111";
-  ctx.font = "bold 32px sans-serif";
-  ctx.fillText("GL BE 515", 42, 44);
+  ctx.font = "bold 34px sans-serif";
+  ctx.fillText("GL BE 515", 40, 44);
   return toTexture(c);
 }
 

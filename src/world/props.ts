@@ -92,23 +92,23 @@ export function createCheckpoints(sample: (x: number, z: number) => number): Che
   const glowMat = new THREE.MeshBasicMaterial({
     color: 0xffd56a,
     transparent: true,
-    opacity: 0.42,
+    opacity: 0.26,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  const ground = new THREE.InstancedMesh(new THREE.TorusGeometry(1.85, 0.07, 10, 64), material, Math.max(1, groundIds.length));
-  const aerial = new THREE.InstancedMesh(new THREE.TorusGeometry(2.35, 0.08, 10, 64), material, Math.max(1, aerialIds.length));
-  const groundGlow = new THREE.InstancedMesh(new THREE.RingGeometry(1.15, 1.95, 64), glowMat, Math.max(1, groundIds.length));
-  const aerialGlow = new THREE.InstancedMesh(new THREE.RingGeometry(1.55, 2.45, 64), glowMat, Math.max(1, aerialIds.length));
+  const ground = new THREE.InstancedMesh(new THREE.TorusGeometry(1.85, 0.085, 16, 128), material, Math.max(1, groundIds.length));
+  const aerial = new THREE.InstancedMesh(new THREE.TorusGeometry(2.35, 0.09, 16, 128), material, Math.max(1, aerialIds.length));
+  const groundGlow = new THREE.InstancedMesh(new THREE.RingGeometry(1.68, 1.98, 128), glowMat, Math.max(1, groundIds.length));
+  const aerialGlow = new THREE.InstancedMesh(new THREE.RingGeometry(2.16, 2.5, 128), glowMat, Math.max(1, aerialIds.length));
   const columnMat = new THREE.MeshBasicMaterial({
     color: 0xffd56a,
     transparent: true,
-    opacity: 0.14,
+    opacity: 0.04,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
   const groundColumn = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.18, 0.62, 2.15, 28, 1, true),
+    new THREE.CylinderGeometry(0.08, 0.22, 2.15, 28, 1, true),
     columnMat,
     Math.max(1, groundIds.length),
   );

@@ -103,14 +103,15 @@ float forestW = smoothstep(0.35, 0.7, splat.g) * (1.0 - smoothstep(0.35, 0.7, sp
 float farmW = smoothstep(0.45, 0.8, splat.b);
 float cobbleW = step(0.75, splat.r) * step(0.75, splat.g) * (1.0 - step(0.35, splat.b));
 float waterW = (1.0 - step(0.2, splat.r)) * (1.0 - step(0.2, splat.g)) * step(0.15, splat.b);
-vec3 grassNear = texture(uGrassMap, vWorldPos.xz / 2.0).rgb;
-vec3 grassFar = texture(uGrassMap, vWorldPos.xz / 7.4 + vec2(0.17, 0.31)).rgb;
-vec3 grassTex = mix(grassNear, grassFar, 0.42);
+vec3 grassNear = texture(uGrassMap, vWorldPos.xz / 7.2).rgb;
+vec3 grassFar = texture(uGrassMap, vWorldPos.xz / 15.5 + vec2(0.17, 0.31)).rgb;
+vec3 grassTex = mix(grassNear, grassFar, 0.52);
 float grassLuma = dot(grassTex, vec3(0.2126, 0.7152, 0.0722));
-vec3 grassCol = mix(vec3(grassLuma), grassTex, 1.28) * vec3(0.42, 1.34, 0.32);
-grassCol = mix(grassCol, vec3(0.16, 0.62, 0.14), 0.28);
-float macro = 0.86 + 0.14 * sin(vWorldPos.x * 0.031) * cos(vWorldPos.z * 0.027);
-float meadowVar = 0.92 + 0.08 * sin(vWorldPos.x * 0.11 + vWorldPos.z * 0.07);
+vec3 grassDetail = mix(vec3(grassLuma), grassTex, 0.16);
+vec3 grassCol = mix(vec3(0.15, 0.52, 0.14), grassDetail * vec3(0.38, 1.12, 0.34), 0.22);
+grassCol = mix(grassCol, vec3(0.17, 0.55, 0.15), 0.42);
+float macro = 0.94 + 0.06 * sin(vWorldPos.x * 0.031) * cos(vWorldPos.z * 0.027);
+float meadowVar = 0.96 + 0.04 * sin(vWorldPos.x * 0.11 + vWorldPos.z * 0.07);
 grassCol *= macro * meadowVar;
 vec3 forestCol = texture(uForestMap, vWorldPos.xz / 3.15).rgb * vec3(0.36, 0.62, 0.28);
 vec3 cobbleCol = texture(uCobbleMap, vWorldPos.xz / 1.5).rgb;
@@ -132,7 +133,7 @@ vec3 nForest = texture(uForestN, vWorldPos.xz / 3.15).xyz * 2.0 - 1.0;
 vec3 nCobble = texture(uCobbleN, vWorldPos.xz / 1.5).xyz * 2.0 - 1.0;
 vec3 nLand = mix(nGrass, nForest, forestW);
 nLand = mix(nLand, nCobble, cobbleW);
-normal = normalize(normal + vec3(nLand.x, 0.0, nLand.y) * 0.72);`,
+normal = normalize(normal + vec3(nLand.x, 0.0, nLand.y) * 0.28);`,
       );
   };
   material.customProgramCacheKey = () => "bechen-terrain-splat";
