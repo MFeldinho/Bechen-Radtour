@@ -595,5 +595,7 @@ export function createStreetFurniture(roads: RoadFeature[], sample: (x: number, 
   }
   mergeMeshesByMaterial(benchRoot);
   root.add(benchRoot);
+  root.userData.benches = benches.map((spot) => ({ x: spot.x, y: spot.y, z: spot.z }));
+  root.userData.posts = posts.map((post) => ({ x: post.x, y: post.y, z: post.z }));
   return root;
 }

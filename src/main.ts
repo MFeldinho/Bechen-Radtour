@@ -382,6 +382,20 @@ async function boot(): Promise<void> {
         lookY: ground + 0.4,
         lookZ: -13.03,
       };
+    } else if (mode === "gleitschirm") {
+      ride.x = 5;
+      ride.z = 24;
+      ride.headingDeg = 18;
+      ride.mode = "fly";
+      ride.flyBlend = 1;
+      ride.height = world.sample(ride.x, ride.z) + 18;
+      bike.update(ride, 0, world.sample);
+      ride.mode = "ground";
+      ride.flyBlend = 0;
+      ride.height = world.sample(ride.x, ride.z) + 1.05;
+      cameraRig.inspect = null;
+      cameraRig.close = false;
+      cameraRig.lookLift = 0;
     } else if (mode === "tonne") {
       ride.x = 5;
       ride.z = 24;
@@ -551,15 +565,23 @@ async function boot(): Promise<void> {
         return Boolean(bike.root.userData.gliderVisible);
       },
       propFeet() {
+        const village = world.scene.getObjectByName("village");
+        const landmarks = world.scene.getObjectByName("landmarks");
         const trees = (world.vegetation.group.userData.trees ?? []) as { x: number; y: number; z: number }[];
-        const bins = ((world.scene.getObjectByName("village")?.userData.litterBins ?? []) as {
-          x: number;
-          y: number;
-          z: number;
-        }[]);
+        const bins = ((village?.userData.litterBins ?? []) as { x: number; y: number; z: number }[]);
+        const benches = [
+          ...((village?.userData.benches ?? []) as { x: number; y: number; z: number }[]),
+        ];
+        const churchBenches = (landmarks?.userData.churchBenches ?? []) as { x: number; y: number; z: number }[];
+        const signs = [
+          ...((village?.userData.streetSigns ?? []) as { x: number; y: number; z: number }[]),
+          ...((landmarks?.userData.townSigns ?? []) as { x: number; y: number; z: number }[]),
+        ];
         const pedestrians = world.traffic.listPedestrians();
         const cars = world.traffic.listCars();
         const islandY = world.sample(19.68, -13.03);
+        const gapToSurface = (item: { x: number; y: number; z: number }) =>
+          Math.abs(item.y - world.sample(item.x, item.z));
         return {
           trees: trees.map((tree) => ({
             kind: "tree",
@@ -567,7 +589,21 @@ async function boot(): Promise<void> {
           })),
           bins: bins.map((bin) => ({
             kind: "bin",
-            gap: Math.abs(bin.y - world.sample(bin.x, bin.z)),
+            gap: gapToSurface(bin),
+          })),
+          benches: [
+            ...benches.map((bench) => ({
+              kind: "bench",
+              gap: gapToSurface(bench),
+            })),
+            ...churchBenches.map((bench) => ({
+              kind: "church-bench",
+              gap: Math.abs(bench.y - (world.terrainSample(bench.x, bench.z) + 0.05)),
+            })),
+          ],
+          signs: signs.map((sign) => ({
+            kind: "sign",
+            gap: gapToSurface(sign),
           })),
           pedestrians: pedestrians.map((ped) => ({
             kind: "pedestrian",

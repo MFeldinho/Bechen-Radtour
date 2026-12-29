@@ -123,7 +123,7 @@ function addSignBoard(
   bottomM = poleH - height,
 ): void {
   const group = new THREE.Group();
-  group.position.set(x, sample(x, z) + ASPHALT_MAIN_LIFT + 0.13, z);
+  group.position.set(x, sample(x, z), z);
   group.rotation.y = yaw;
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.048, poleH, 8), signPoleMat);
   pole.position.y = poleH * 0.5;
@@ -135,6 +135,7 @@ function addSignBoard(
   board.position.z = 0.055;
   board.name = "sign-board";
   group.add(pole, board);
+  group.name = "street-sign";
   root.add(group);
 }
 
@@ -154,6 +155,8 @@ export function createVillageLife(
 ): THREE.Group {
   const root = new THREE.Group();
   const samples = collectRoadSamples(roads, 280);
+  const benchFeet: { x: number; y: number; z: number }[] = [];
+  const streetSigns: { x: number; y: number; z: number }[] = [];
   const lamps: { x: number; y: number; z: number; yaw: number }[] = [];
   const hedges: { x: number; y: number; z: number; yaw: number }[] = [];
   const fences: { x: number; y: number; z: number; yaw: number }[] = [];
@@ -234,7 +237,7 @@ export function createVillageLife(
     const spot = placeOffRoad(x, z, 0, 2.4);
     if (!spot) return;
     const g = new THREE.Group();
-    g.position.set(spot.x, sample(spot.x, spot.z), spot.z);
+    g.position.set(spot.x, surface(spot.x, spot.z), spot.z);
     const nearStop = samples.reduce(
       (best, item) => (Math.hypot(item.x - spot.x, item.z - spot.z) < Math.hypot(best.x - spot.x, best.z - spot.z) ? item : best),
       samples[0]!,
@@ -252,6 +255,7 @@ export function createVillageLife(
     g.add(back, roof, bench);
     mergeMeshesByMaterial(g);
     root.add(g);
+    benchFeet.push({ x: spot.x, y: g.position.y, z: spot.z });
     registerBenchSpot(spot.x, spot.z);
     const hSign = canvasSign((ctx) => {
       ctx.fillStyle = "#f5d000";
@@ -263,7 +267,7 @@ export function createVillageLife(
       ctx.textAlign = "center";
       ctx.fillText("H", 128, 178);
     });
-    if (tryPlace(spot.x + 1.7, spot.z)) addSignBoard(root, sample, spot.x + 1.7, spot.z, 0.2, hSign, 0.52, 0.52, 2.45);
+    if (tryPlace(spot.x + 1.7, spot.z)) addSignBoard(root, surface, spot.x + 1.7, spot.z, 0.2, hSign, 0.52, 0.52, 2.45);
     const nameMap = canvasSign((ctx, w) => {
       ctx.fillStyle = "#f4f1e8";
       ctx.fillRect(0, 0, w, 120);
@@ -275,7 +279,7 @@ export function createVillageLife(
     if (tryPlace(spot.x - 1.6, spot.z)) {
       addSignBoard(
         root,
-        sample,
+        surface,
         spot.x - 1.6,
         spot.z,
         faceRoadYaw(samples, spot.x - 1.6, spot.z),
@@ -304,7 +308,7 @@ export function createVillageLife(
   const churchStopSpot = churchNorth.z > churchStopRoad.z ? churchNorth : churchWalk;
   {
     const g = new THREE.Group();
-    g.position.set(churchStopSpot.x, sample(churchStopSpot.x, churchStopSpot.z), churchStopSpot.z);
+    g.position.set(churchStopSpot.x, surface(churchStopSpot.x, churchStopSpot.z), churchStopSpot.z);
     g.rotation.y = churchStopRoad.yaw;
     const glass = new THREE.MeshStandardMaterial({ color: 0xb9d4e4, transparent: true, opacity: 0.38, roughness: 0.12 });
     const frame = new THREE.MeshStandardMaterial({ color: 0x4e5962, metalness: 0.4, roughness: 0.4 });
@@ -318,6 +322,7 @@ export function createVillageLife(
     g.add(back, roof, bench);
     mergeMeshesByMaterial(g);
     root.add(g);
+    benchFeet.push({ x: churchStopSpot.x, y: g.position.y, z: churchStopSpot.z });
     registerBenchSpot(churchStopSpot.x, churchStopSpot.z);
     const hSign = canvasSign((ctx) => {
       ctx.fillStyle = "#f5d000";
@@ -329,7 +334,7 @@ export function createVillageLife(
       ctx.textAlign = "center";
       ctx.fillText("H", 128, 178);
     });
-    addSignBoard(root, sample, churchStopSpot.x + 1.7, churchStopSpot.z, 0.2, hSign, 0.52, 0.52, 2.45);
+    addSignBoard(root, surface, churchStopSpot.x + 1.7, churchStopSpot.z, 0.2, hSign, 0.52, 0.52, 2.45);
     const nameMap = canvasSign((ctx, w) => {
       ctx.fillStyle = "#f4f1e8";
       ctx.fillRect(0, 0, w, 120);
@@ -340,7 +345,7 @@ export function createVillageLife(
     }, 320, 120);
     addSignBoard(
       root,
-      sample,
+      surface,
       churchStopSpot.x - 1.6,
       churchStopSpot.z,
       faceRoadYaw(samples, churchStopSpot.x - 1.6, churchStopSpot.z),
@@ -364,7 +369,7 @@ export function createVillageLife(
     ctx.stroke();
   });
   const rb = placeOffRoad(10, 8, 0.2, 2.2);
-  if (rb) addSignBoard(root, sample, rb.x, rb.z, 0.3, roundaboutSign, 0.68, 0.68, 2.35);
+  if (rb) addSignBoard(root, surface, rb.x, rb.z, 0.3, roundaboutSign, 0.68, 0.68, 2.35);
 
   const yieldSign = canvasSign((ctx) => {
     ctx.fillStyle = "#f4f1e8";
@@ -379,7 +384,7 @@ export function createVillageLife(
     ctx.stroke();
   });
   const ys = placeOffRoad(30, -4, 2.2, 2.2);
-  if (ys) addSignBoard(root, sample, ys.x, ys.z, 2.3, yieldSign, 0.7, 0.62, 2.25);
+  if (ys) addSignBoard(root, surface, ys.x, ys.z, 2.3, yieldSign, 0.7, 0.62, 2.25);
 
   const tempo = (label: string) =>
     canvasSign((ctx) => {
@@ -396,9 +401,9 @@ export function createVillageLife(
       ctx.fillText(label, 128, 158);
     });
   const t50 = placeOffRoad(8, 34, 0.1, 2.2);
-  if (t50) addSignBoard(root, sample, t50.x, t50.z, 0.1, tempo("50"), 0.6, 0.6, 2.25);
+  if (t50) addSignBoard(root, surface, t50.x, t50.z, 0.1, tempo("50"), 0.6, 0.6, 2.25);
   const t30 = placeOffRoad(-68, -2, 1.4, 2.2);
-  if (t30) addSignBoard(root, sample, t30.x, t30.z, 1.4, tempo("30"), 0.6, 0.6, 2.25);
+  if (t30) addSignBoard(root, surface, t30.x, t30.z, 1.4, tempo("30"), 0.6, 0.6, 2.25);
 
   const streetName = (label: string) =>
     canvasSign((ctx, w, h) => {
@@ -471,11 +476,11 @@ export function createVillageLife(
     z: zebraRoad.z - zebraRight.z * (zebraRoad.half + 1.58),
   };
   if (farFromPosts(zebraLeft.x, zebraLeft.z, 4.5)) {
-    addSignBoard(root, sample, zebraLeft.x, zebraLeft.z, zebraYaw, zebraSign, 0.62, 0.62, 2.4);
+    addSignBoard(root, surface, zebraLeft.x, zebraLeft.z, zebraYaw, zebraSign, 0.62, 0.62, 2.4);
     rememberPost(zebraLeft.x, zebraLeft.z);
   }
   if (farFromPosts(zebraRightSpot.x, zebraRightSpot.z, 4.5)) {
-    addSignBoard(root, sample, zebraRightSpot.x, zebraRightSpot.z, zebraYaw + Math.PI, zebraSign, 0.62, 0.62, 2.4);
+    addSignBoard(root, surface, zebraRightSpot.x, zebraRightSpot.z, zebraYaw + Math.PI, zebraSign, 0.62, 0.62, 2.4);
     rememberPost(zebraRightSpot.x, zebraRightSpot.z);
   }
 
@@ -694,7 +699,7 @@ export function createVillageLife(
         if (Math.hypot(spot.x - 5, spot.z - 24) < 3.2) continue;
         addSignBoard(
           root,
-          sample,
+          surface,
           spot.x,
           spot.z,
           faceRoadYaw(samples, spot.x, spot.z),
@@ -754,9 +759,10 @@ export function createVillageLife(
     if (onCarriageway(samples, spot.x, spot.z, 0.3) || !farFromPosts(spot.x, spot.z, 4.2)) continue;
     rememberPost(spot.x, spot.z);
     const bench = createParkBench();
-    bench.position.set(spot.x, sample(spot.x, spot.z), spot.z);
+    bench.position.set(spot.x, surface(spot.x, spot.z), spot.z);
     bench.rotation.y = benchYawAlongRoad(near.yaw);
     root.add(bench);
+    benchFeet.push({ x: spot.x, y: bench.position.y, z: spot.z });
     registerBenchSpot(spot.x, spot.z);
     const walkBin = placeOnSidewalk(
       samples,
@@ -818,9 +824,10 @@ export function createVillageLife(
   const startSpot = startSide === 1 ? sidePlus : sideMinus;
   if (!onCarriageway(samples, startSpot.x, startSpot.z, 0.3)) {
     const bench = createParkBench();
-    bench.position.set(startSpot.x, sample(startSpot.x, startSpot.z), startSpot.z);
+    bench.position.set(startSpot.x, surface(startSpot.x, startSpot.z), startSpot.z);
     bench.rotation.y = benchYawAlongRoad(startRoad.yaw);
     root.add(bench);
+    benchFeet.push({ x: startSpot.x, y: bench.position.y, z: startSpot.z });
     registerBenchSpot(startSpot.x, startSpot.z);
     rememberPost(startSpot.x, startSpot.z);
     const startWalk = placeOnSidewalk(
@@ -874,7 +881,7 @@ export function createVillageLife(
   if (sn1) {
     addSignBoard(
       root,
-      sample,
+      surface,
       sn1.x,
       sn1.z,
       faceRoadYaw(samples, sn1.x, sn1.z),
@@ -988,9 +995,16 @@ export function createVillageLife(
       }
     }
   });
+  root.traverse((node) => {
+    if (node.name === "street-sign") {
+      streetSigns.push({ x: node.position.x, y: node.position.y, z: node.position.z });
+    }
+  });
   mergeMeshesByMaterial(root);
   root.userData.posts = posts;
   root.userData.litterBins = litterBins;
+  root.userData.benches = benchFeet;
+  root.userData.streetSigns = streetSigns;
 
   return root;
 }

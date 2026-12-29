@@ -301,6 +301,8 @@ test("hält Kreisel, Gleitschirm und Props am Boden", async ({ page }, testInfo)
           propFeet: () => {
             trees: { gap: number }[];
             bins: { gap: number }[];
+            benches: { gap: number }[];
+            signs: { gap: number }[];
             pedestrians: { gap: number }[];
             cars: { gap: number }[];
             islandGap: number;
@@ -326,7 +328,14 @@ test("hält Kreisel, Gleitschirm und Props am Boden", async ({ page }, testInfo)
   expect(report.gliderVisible).toBe(false);
   expect(report.ringLift).toBeLessThan(0.05);
   expect(report.feet.islandGap).toBeLessThan(0.05);
-  for (const group of [report.feet.trees, report.feet.bins, report.feet.pedestrians, report.feet.cars]) {
+  for (const group of [
+    report.feet.trees,
+    report.feet.bins,
+    report.feet.benches,
+    report.feet.signs,
+    report.feet.pedestrians,
+    report.feet.cars,
+  ]) {
     expect(group.length).toBeGreaterThan(0);
     for (const item of group) expect(item.gap).toBeLessThan(0.05);
   }
@@ -341,7 +350,7 @@ test("vergleicht die festen QA-Ansichten", async ({ page }, testInfo) => {
   await page.addStyleTag({
     content: "[data-testid=hud], [data-testid=minimap], [data-testid=touch-controls], [data-testid=menu-toggle] { visibility: hidden !important; }",
   });
-  for (const mode of ["kreisel-fahrt", "kreisel-flug", "esel-oben", "fassade"] as const) {
+  for (const mode of ["kreisel-fahrt", "kreisel-flug", "esel-oben", "fassade", "gleitschirm", "tonne"] as const) {
     await page.evaluate((nextMode) => {
       const qa = (window as Window & { __bechenQA?: { setMode: (mode: string) => void } }).__bechenQA;
       if (!qa) throw new Error("QA-Hilfe fehlt");

@@ -798,7 +798,7 @@ function addChurchHill(
     [-108, -30, 1.2],
   ] as const) {
     const bench = createParkBench();
-    bench.position.set(bx, sample(bx, bz), bz);
+    bench.position.set(bx, sample(bx, bz) + 0.05, bz);
     bench.rotation.y = yaw;
     root.add(bench);
     registerBenchSpot(bx, bz);
@@ -849,16 +849,26 @@ export function createLandmarks(
   addDonkey(root, ROUNDABOUT_ISLAND.x, sample(ROUNDABOUT_ISLAND.x, ROUNDABOUT_ISLAND.z), ROUNDABOUT_ISLAND.z, sample);
   addChurch(root, sample);
   addChurchHill(root, sample, surface);
+  const churchBenches: { x: number; y: number; z: number }[] = [];
+  for (const [bx, bz] of [
+    [-112, -20],
+    [-128, -28],
+    [-108, -30],
+  ] as const) {
+    churchBenches.push({ x: bx, y: sample(bx, bz) + 0.05, z: bz });
+  }
+  root.userData.churchBenches = churchBenches;
 
   const north = entranceSpot(roads, sample, (_x, z) => z > 80) ?? { x: 28, z: 188, yaw: Math.PI };
   const south = entranceSpot(roads, sample, (_x, z) => z < -80) ?? { x: 168, z: -214, yaw: 0 };
-  const townSigns: { x: number; z: number; yaw: number }[] = [];
+  const townSigns: { x: number; y: number; z: number; yaw: number }[] = [];
   for (const spot of [north, south]) {
     const sign = makeTownSign();
-    sign.position.set(spot.x, surface(spot.x, spot.z), spot.z);
+    const y = surface(spot.x, spot.z);
+    sign.position.set(spot.x, y, spot.z);
     sign.rotation.y = spot.yaw;
     root.add(sign);
-    townSigns.push({ x: spot.x, z: spot.z, yaw: spot.yaw });
+    townSigns.push({ x: spot.x, y, z: spot.z, yaw: spot.yaw });
   }
   mergeMeshesByMaterial(root);
   root.userData.townSigns = townSigns;

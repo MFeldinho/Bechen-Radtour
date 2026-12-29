@@ -15,6 +15,10 @@ export const PARK_LIFT_EXTRA = 0.045;
 export const WALK_LIFT_EXTRA = 0.13;
 export const ROUNDABOUT_LIFT = ASPHALT_MAIN_LIFT + 0.018;
 export const ROUNDABOUT_RING_LIFT = ROUNDABOUT_LIFT;
+/** Stärkerer Polygon-Offset als Fahrbahn und Linien, sonst flimmern die Kreisel-Schlieren. */
+export const ROUNDABOUT_RING_POLY_OFFSET = -8;
+export const ROAD_LINE_POLY_OFFSET = -6;
+export const ASPHALT_MAIN_POLY_OFFSET = -5;
 const CURB_DROP = 0.28;
 
 function classify(road: RoadFeature): RoadClass {
@@ -703,8 +707,8 @@ export function createRoads(
       normalMap: null,
       roughnessMap: null,
       polygonOffset: true,
-      polygonOffsetFactor: -5,
-      polygonOffsetUnits: -5,
+      polygonOffsetFactor: ASPHALT_MAIN_POLY_OFFSET,
+      polygonOffsetUnits: ASPHALT_MAIN_POLY_OFFSET,
     }),
     4,
   );
@@ -718,8 +722,8 @@ export function createRoads(
       envMapIntensity: 0,
       side: THREE.FrontSide,
       polygonOffset: true,
-      polygonOffsetFactor: -8,
-      polygonOffsetUnits: -8,
+      polygonOffsetFactor: ROUNDABOUT_RING_POLY_OFFSET,
+      polygonOffsetUnits: ROUNDABOUT_RING_POLY_OFFSET,
     }),
   );
   ringMesh.name = "roundabout-ring";
@@ -768,8 +772,8 @@ export function createRoads(
       color: 0xe4dfd4,
       roughness: 0.55,
       polygonOffset: true,
-      polygonOffsetFactor: -6,
-      polygonOffsetUnits: -6,
+      polygonOffsetFactor: ROAD_LINE_POLY_OFFSET,
+      polygonOffsetUnits: ROAD_LINE_POLY_OFFSET,
     }),
     5,
   );
