@@ -55,25 +55,35 @@ jobs:
           path: dist
       - id: deployment
         uses: actions/deploy-pages@v4
-      - name: Smoke-test the pull request preview
+      - name: Smoke-test the pull request previews
         if: github.event_name != 'push'
         run: |
           set -euo pipefail
-          url="https://mfeldinho.github.io/Bechen-Radtour/preview/pr-5/"
-          for i in 1 2 3 4 5 6 7 8; do
-            code="$(curl -s -o /tmp/preview-index.html -w '%{http_code}' "$url")"
-            if [ "$code" = "200" ]; then
-              break
-            fi
-            echo "Preview noch nicht erreichbar ($code), Versuch $i"
-            sleep 8
-          done
-          test "$code" = "200"
-          grep -q "GTA: Bechen" /tmp/preview-index.html
+          shopt -s nullglob
+          dirs=(dist/preview/pr-*)
+          if [ ${#dirs[@]} -eq 0 ]; then
+            echo "Keine preview/pr-* Ordner, Smoke-Test übersprungen."
+            exit 0
+          fi
           npx playwright install --with-deps chromium
-          node --input-type=module <<'EOF'
+          for dir in "${dirs[@]}"; do
+            name="$(basename "$dir")"
+            url="https://mfeldinho.github.io/Bechen-Radtour/preview/${name}/"
+            code=""
+            for i in 1 2 3 4 5 6 7 8; do
+              code="$(curl -s -o /tmp/preview-index.html -w '%{http_code}' "$url")"
+              if [ "$code" = "200" ]; then
+                break
+              fi
+              echo "Preview ${name} noch nicht erreichbar ($code), Versuch $i"
+              sleep 8
+            done
+            test "$code" = "200"
+            grep -q "GTA: Bechen" /tmp/preview-index.html
+            PREVIEW_URL="$url" node --input-type=module <<'EOF'
           import { chromium } from "@playwright/test";
-          const url = "https://mfeldinho.github.io/Bechen-Radtour/preview/pr-5/";
+          const url = process.env.PREVIEW_URL;
+          if (!url) throw new Error("PREVIEW_URL fehlt");
           const browser = await chromium.launch({
             headless: true,
             args: ["--use-angle=swiftshader-webgl", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
@@ -95,3 +105,4 @@ jobs:
           }
           await browser.close();
           EOF
+          done
