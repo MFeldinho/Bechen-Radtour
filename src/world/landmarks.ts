@@ -283,75 +283,75 @@ function addDonkey(root: THREE.Group, x: number, y: number, z: number, sample: (
     roughness: 0.52,
   });
 
-  // Schmaler Rumpf, damit Kopf, Hals, vier Beine und Schwanz von oben frei stehen.
+  // Tonnenrumpf mit Schulter und Kruppe. Die Beine stehen seitlich heraus, damit sie von oben sichtbar bleiben.
   donkey.add(
-    volume(0.62, 0.28, 0.2, -0.04, 1.16, 0),
-    volume(0.24, 0.26, 0.18, 0.5, 1.2, 0),
-    volume(0.28, 0.3, 0.2, -0.58, 1.18, 0),
-    volume(0.22, 0.12, 0.14, -0.02, 0.9, 0),
-    volume(0.14, 0.14, 0.12, 0.7, 1.34, 0),
+    volume(0.78, 0.34, 0.36, -0.02, 1.18, 0),
+    volume(0.3, 0.32, 0.32, 0.58, 1.22, 0),
+    volume(0.34, 0.36, 0.34, -0.62, 1.2, 0),
+    volume(0.42, 0.16, 0.28, -0.02, 0.92, 0),
+    volume(0.16, 0.16, 0.14, 0.78, 1.38, 0),
   );
 
-  addBone(donkey, bronze, 0.62, 1.36, 0, 1.18, 1.78, 0, 0.13, 0.11);
+  addBone(donkey, bronze, 0.7, 1.4, 0, 1.22, 1.86, 0, 0.17, 0.13);
   donkey.add(
-    volume(0.24, 0.18, 0.13, 1.38, 1.86, 0),
-    volume(0.3, 0.12, 0.1, 1.7, 1.7, 0, muzzle),
-    volume(0.14, 0.09, 0.08, 1.96, 1.64, 0, muzzle),
+    volume(0.26, 0.2, 0.16, 1.42, 1.92, 0),
+    volume(0.34, 0.13, 0.12, 1.78, 1.74, 0, muzzle),
+    volume(0.16, 0.1, 0.1, 2.08, 1.66, 0, muzzle),
   );
 
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.05, 0.08), dark);
-  stripe.position.set(-0.02, 1.46, 0);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.045, 0.06), dark);
+  stripe.position.set(-0.04, 1.52, 0);
   donkey.add(stripe);
-  const mane = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.46, 0.07), dark);
-  mane.position.set(0.98, 1.64, 0);
-  mane.rotation.z = -0.55;
+  const mane = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.52, 0.08), dark);
+  mane.position.set(1.02, 1.7, 0);
+  mane.rotation.z = -0.62;
   donkey.add(mane);
 
-  const nostrilL = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), dark);
-  nostrilL.position.set(2.04, 1.62, 0.045);
+  const nostrilL = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), dark);
+  nostrilL.position.set(2.18, 1.64, 0.05);
   const nostrilR = nostrilL.clone();
-  nostrilR.position.z = -0.045;
+  nostrilR.position.z = -0.05;
   donkey.add(nostrilL, nostrilR);
 
   for (const side of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 1.15, 5, 10), bronze);
-    ear.scale.set(1.15, 1, 0.42);
-    ear.position.set(1.22, 2.48, side * 0.42);
-    ear.rotation.z = -0.08;
-    ear.rotation.x = side * 0.72;
+    const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.72, 5, 10), bronze);
+    ear.scale.set(1.05, 1, 0.38);
+    ear.position.set(1.28, 2.42, side * 0.22);
+    ear.rotation.z = -0.18;
+    ear.rotation.x = side * 0.42;
     ear.castShadow = true;
     donkey.add(ear);
-    const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.86, 4, 8), dark);
-    inner.scale.set(1.02, 1, 0.24);
-    inner.position.set(1.24, 2.44, side * 0.42);
-    inner.rotation.z = -0.08;
-    inner.rotation.x = side * 0.72;
+    const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.032, 0.52, 4, 8), dark);
+    inner.scale.set(1.0, 1, 0.2);
+    inner.position.set(1.3, 2.4, side * 0.22);
+    inner.rotation.z = -0.18;
+    inner.rotation.x = side * 0.42;
     donkey.add(inner);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), dark);
-    eye.position.set(1.5, 1.9, side * 0.13);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 8), dark);
+    eye.position.set(1.54, 1.96, side * 0.14);
     donkey.add(eye);
   }
 
-  addBone(donkey, bronze, -0.88, 1.22, 0, -1.72, 0.92, 0.02, 0.06, 0.035);
-  const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), dark);
-  tuft.scale.set(0.7, 1.45, 0.62);
-  tuft.position.set(-1.82, 0.78, 0.02);
+  addBone(donkey, bronze, -0.92, 1.28, 0, -1.62, 0.78, 0.04, 0.06, 0.035);
+  const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), dark);
+  tuft.scale.set(0.65, 1.35, 0.55);
+  tuft.position.set(-1.7, 0.66, 0.04);
   donkey.add(tuft);
 
   for (const side of [-1, 1] as const) {
-    const frontHip: [number, number, number] = [0.42, 0.9, side * 0.14];
-    const frontKnee: [number, number, number] = [0.58, 0.48, side * 0.52];
-    const frontHoof: [number, number, number] = [0.7, 0.06, side * 0.7];
-    const rearHip: [number, number, number] = [-0.52, 0.9, side * 0.15];
-    const rearKnee: [number, number, number] = [-0.7, 0.48, side * 0.54];
-    const rearHoof: [number, number, number] = [-0.84, 0.06, side * 0.72];
+    const frontHip: [number, number, number] = [0.46, 0.92, side * 0.28];
+    const frontKnee: [number, number, number] = [0.52, 0.5, side * 0.4];
+    const frontHoof: [number, number, number] = [0.56, 0.07, side * 0.46];
+    const rearHip: [number, number, number] = [-0.52, 0.92, side * 0.28];
+    const rearKnee: [number, number, number] = [-0.6, 0.5, side * 0.42];
+    const rearHoof: [number, number, number] = [-0.66, 0.07, side * 0.48];
     for (const [hip, knee, hoof] of [
       [frontHip, frontKnee, frontHoof],
       [rearHip, rearKnee, rearHoof],
     ] as const) {
       addBone(donkey, bronze, hip[0], hip[1], hip[2], knee[0], knee[1], knee[2], 0.13, 0.1);
       addBone(donkey, bronze, knee[0], knee[1], knee[2], hoof[0], hoof[1] + 0.08, hoof[2], 0.095, 0.07);
-      const hoofMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.11, 0.18), dark);
+      const hoofMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.16), dark);
       hoofMesh.position.set(hoof[0], hoof[1], hoof[2]);
       donkey.add(hoofMesh);
     }
