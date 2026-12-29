@@ -224,11 +224,11 @@ test("nimmt Desktop-Screenshots und misst Draw-Calls", async ({ page }, testInfo
     return qa.measureRide(80);
   });
   writeFileSync(`${ARTIFACTS}/v14-perf.json`, JSON.stringify({ ...perf, viewCalls }, null, 2));
-  expect(viewCalls.esel).toBeLessThan(150);
-  expect(viewCalls.fassade).toBeLessThan(150);
-  expect(viewCalls.kreisel).toBeLessThan(150);
-  expect(viewCalls.dorfkern).toBeLessThan(150);
-  expect(perf.calls).toBeLessThan(150);
+  expect(viewCalls.esel).toBeLessThanOrEqual(140);
+  expect(viewCalls.fassade).toBeLessThanOrEqual(140);
+  expect(viewCalls.kreisel).toBeLessThanOrEqual(140);
+  expect(viewCalls.dorfkern).toBeLessThanOrEqual(140);
+  expect(perf.calls).toBeLessThanOrEqual(140);
   // Software-WebGL in der CI ist langsamer als eine lokale GPU. 7 ms bleibt das lokale Ziel.
   const p95LimitMs = process.env.CI ? 20 : 7;
   expect(perf.p95Ms).toBeLessThan(p95LimitMs);
@@ -413,7 +413,7 @@ test("vergleicht die festen QA-Ansichten", async ({ page }, testInfo) => {
         if (!qa) throw new Error("QA-Hilfe fehlt");
         return qa.drawCalls();
       });
-      expect(calls).toBeLessThan(150);
+      expect(calls).toBeLessThanOrEqual(140);
     }
   }
 });

@@ -46,44 +46,67 @@ function tubeBetween(a: THREE.Vector3, b: THREE.Vector3, radius: number, materia
   return mesh;
 }
 
-function createWheel(rubber: THREE.Material, metal: THREE.Material, chrome: THREE.Material): THREE.Group {
+function createWheelRig(): THREE.Group {
   const wheel = new THREE.Group();
   const spinner = new THREE.Group();
-  const tire = new THREE.Mesh(new THREE.TorusGeometry(0.348, 0.046, 10, 24), rubber);
-  tire.castShadow = true;
-  spinner.add(tire);
-  const knobs: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 24; i++) {
-    const knob = new THREE.BoxGeometry(0.03, 0.02, 0.026);
-    const ang = (i / 24) * Math.PI * 2;
-    knob.rotateZ(ang);
-    knob.translate(Math.cos(ang) * 0.392, Math.sin(ang) * 0.392, (i % 2 === 0 ? 1 : -1) * 0.014);
-    knobs.push(knob);
-  }
-  const knobMesh = new THREE.Mesh(mergeGeometries(knobs, false) ?? knobs[0]!, rubber);
-  spinner.add(knobMesh);
-  for (const geo of knobs) geo.dispose();
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.312, 0.013, 8, 24), metal);
-  spinner.add(rim);
-  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.092, 0.005, 16), chrome);
-  disc.rotation.x = Math.PI / 2;
-  spinner.add(disc);
-  const spokes: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 16; i++) {
-    const spoke = new THREE.CylinderGeometry(0.0016, 0.0016, 0.6, 4);
-    spoke.rotateZ((i / 16) * Math.PI);
-    spokes.push(spoke);
-  }
-  spinner.add(new THREE.Mesh(mergeGeometries(spokes, false) ?? spokes[0]!, chrome));
-  for (const geo of spokes) geo.dispose();
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.1, 10), metal);
-  hub.rotation.x = Math.PI / 2;
-  spinner.add(hub);
   wheel.add(spinner);
   wheel.rotation.y = Math.PI / 2;
   wheel.userData.spinner = spinner;
-  mergeMeshesByMaterial(spinner);
   return wheel;
+}
+
+function wheelGeometry(material: THREE.Material, build: (spinner: THREE.Group) => void): THREE.BufferGeometry {
+  const spinner = new THREE.Group();
+  build(spinner);
+  mergeMeshesByMaterial(spinner);
+  let geometry: THREE.BufferGeometry | null = null;
+  spinner.traverse((node) => {
+    if (node instanceof THREE.Mesh && node.material === material) geometry = node.geometry;
+  });
+  if (!geometry) throw new Error("Radgeometrie fehlt.");
+  return geometry;
+}
+
+function createWheelGeometry(rubber: THREE.Material, metal: THREE.Material, chrome: THREE.Material): {
+  rubber: THREE.BufferGeometry;
+  metal: THREE.BufferGeometry;
+  chrome: THREE.BufferGeometry;
+} {
+  return {
+    rubber: wheelGeometry(rubber, (spinner) => {
+      const tire = new THREE.Mesh(new THREE.TorusGeometry(0.348, 0.046, 10, 24), rubber);
+      spinner.add(tire);
+      const knobs: THREE.BufferGeometry[] = [];
+      for (let i = 0; i < 24; i++) {
+        const knob = new THREE.BoxGeometry(0.03, 0.02, 0.026);
+        const ang = (i / 24) * Math.PI * 2;
+        knob.rotateZ(ang);
+        knob.translate(Math.cos(ang) * 0.392, Math.sin(ang) * 0.392, (i % 2 === 0 ? 1 : -1) * 0.014);
+        knobs.push(knob);
+      }
+      spinner.add(new THREE.Mesh(mergeGeometries(knobs, false) ?? knobs[0]!, rubber));
+      for (const geo of knobs) geo.dispose();
+    }),
+    metal: wheelGeometry(metal, (spinner) => {
+      spinner.add(new THREE.Mesh(new THREE.TorusGeometry(0.312, 0.013, 8, 24), metal));
+      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.1, 10), metal);
+      hub.rotation.x = Math.PI / 2;
+      spinner.add(hub);
+    }),
+    chrome: wheelGeometry(chrome, (spinner) => {
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.092, 0.005, 16), chrome);
+      disc.rotation.x = Math.PI / 2;
+      spinner.add(disc);
+      const spokes: THREE.BufferGeometry[] = [];
+      for (let i = 0; i < 16; i++) {
+        const spoke = new THREE.CylinderGeometry(0.0016, 0.0016, 0.6, 4);
+        spoke.rotateZ((i / 16) * Math.PI);
+        spokes.push(spoke);
+      }
+      spinner.add(new THREE.Mesh(mergeGeometries(spokes, false) ?? spokes[0]!, chrome));
+      for (const geo of spokes) geo.dispose();
+    }),
+  };
 }
 
 function createGlider(sail: THREE.Material, frame: THREE.Material, panel: THREE.Material): THREE.Group {
@@ -290,11 +313,42 @@ export function createBike(): BikeRig {
     side: THREE.DoubleSide,
   });
 
-  const rear = createWheel(rubber, alu, chrome);
+  const rear = createWheelRig();
   rear.position.set(0, BIKE_WHEEL_RADIUS, BIKE_REAR_Z);
-  const front = createWheel(rubber, alu, chrome);
+  const front = createWheelRig();
   front.position.set(0, BIKE_WHEEL_RADIUS, BIKE_FRONT_Z);
   lean.add(rear, front);
+  // Beide Räder teilen sich dieselben Meshes. Sonst kostet jedes Rad drei Draw Calls plus Reifenschatten.
+  const wheelGeo = createWheelGeometry(rubber, alu, chrome);
+  const wheelRubber = new THREE.InstancedMesh(wheelGeo.rubber, rubber, 2);
+  const wheelMetal = new THREE.InstancedMesh(wheelGeo.metal, alu, 2);
+  const wheelChrome = new THREE.InstancedMesh(wheelGeo.chrome, chrome, 2);
+  wheelRubber.castShadow = true;
+  wheelMetal.castShadow = false;
+  wheelChrome.castShadow = false;
+  for (const mesh of [wheelRubber, wheelMetal, wheelChrome]) {
+    mesh.frustumCulled = false;
+    lean.add(mesh);
+  }
+  const wheelMatrix = new THREE.Matrix4();
+  const leanInverse = new THREE.Matrix4();
+  const syncWheels = () => {
+    lean.updateMatrixWorld(true);
+    leanInverse.copy(lean.matrixWorld).invert();
+    const rigs = [rear, front];
+    for (let i = 0; i < rigs.length; i++) {
+      const spinner = rigs[i]!.userData.spinner as THREE.Group;
+      spinner.updateMatrixWorld(true);
+      wheelMatrix.multiplyMatrices(leanInverse, spinner.matrixWorld);
+      wheelRubber.setMatrixAt(i, wheelMatrix);
+      wheelMetal.setMatrixAt(i, wheelMatrix);
+      wheelChrome.setMatrixAt(i, wheelMatrix);
+    }
+    wheelRubber.instanceMatrix.needsUpdate = true;
+    wheelMetal.instanceMatrix.needsUpdate = true;
+    wheelChrome.instanceMatrix.needsUpdate = true;
+  };
+  syncWheels();
 
   const bb = new THREE.Vector3(0, 0.33, 0.02);
   const seatCluster = new THREE.Vector3(0, 0.78, 0.16);
@@ -515,6 +569,15 @@ export function createBike(): BikeRig {
   );
   lean.add(particles);
   mergeMeshesByMaterial(lean, [rear, front, crank, rider, glider, particles]);
+  // Kleinteile wie Speichen, Naben und dunkle Beschläge werfen keinen eigenen Schatten.
+  // Reifen, Rahmen und Fahrer bleiben Schattenwerfer, damit die Silhouette erhalten bleibt.
+  const shadowMaterials = new Set<THREE.Material>([rubber, frameMat, shorts, jersey, skin, helmetMat, riderMats.face]);
+  root.traverse((node) => {
+    if (!(node instanceof THREE.Mesh) || !node.castShadow) return;
+    const material = node.material;
+    const keep = node === wheelRubber || (!Array.isArray(material) && shadowMaterials.has(material));
+    if (!keep) node.castShadow = false;
+  });
 
   const hipL = new THREE.Vector3();
   const hipR = new THREE.Vector3();
@@ -556,6 +619,7 @@ export function createBike(): BikeRig {
       lean.rotation.x = (pitch * Math.PI) / 180;
       (rear.userData.spinner as THREE.Group).rotation.z = state.wheelAngle;
       (front.userData.spinner as THREE.Group).rotation.z = state.wheelAngle;
+      syncWheels();
       crank.rotation.x = state.crankAngle;
 
       const sprint = state.sprintBlend;
