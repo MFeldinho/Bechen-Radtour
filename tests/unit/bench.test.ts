@@ -35,6 +35,14 @@ describe("Parkbänke und Straßenschilder", () => {
     }
   });
 
+  it("hält den Passanten-Laufweg auf dem Gehweg", () => {
+    for (const half of [2.55, 2.8, 3.2, 3.6]) {
+      const walk = sidewalkWalkLane(half);
+      expect(walk).toBeGreaterThan(half + SIDEWALK_INNER_M + 0.2);
+      expect(walk).toBeLessThan(half + SIDEWALK_INNER_M + SIDEWALK_WIDTH_M - 0.2);
+    }
+  });
+
   it("legt die Bank parallel zum Gehwegrand", () => {
     const roadYaw = roadYawFromDelta(0, 1);
     const benchYaw = benchYawAlongRoad(roadYaw);

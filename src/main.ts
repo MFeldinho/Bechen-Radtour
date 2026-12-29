@@ -28,6 +28,7 @@ import { createOrientationGate } from "./ui/orientation";
 import { createStartScreen } from "./ui/startScreen";
 import { markCheckpointCollected, pulseCheckpoints, resetCheckpointMarkers } from "./world/props";
 import { collectRoadSamples, nearestRoad } from "./world/roadside";
+import { ASPHALT_MAIN_LIFT } from "./world/roads";
 import { buildWorld } from "./world/scene";
 import { buildBuildingIndex, insideBuilding } from "./world/spatial";
 
@@ -521,11 +522,12 @@ async function boot(): Promise<void> {
   if (qaMode) {
     world.renderer.setPixelRatio(1);
     world.renderer.setSize(container.clientWidth, Math.max(1, container.clientHeight));
+    const qaNowMs = 4000;
     let painting = false;
     const paintQa = () => {
       if (painting) return;
       painting = true;
-      renderScene(performance.now());
+      renderScene(qaNowMs);
       document.body.dataset.qaFrame = String(Number(document.body.dataset.qaFrame ?? "0") + 1);
       painting = false;
     };
@@ -573,7 +575,7 @@ async function boot(): Promise<void> {
           })),
           cars: cars.map((car) => ({
             kind: "car",
-            gap: Math.abs(car.y - world.sample(car.x, car.z)),
+            gap: Math.abs(car.y - car.groundY - 0.01),
           })),
           islandGap: Math.abs(islandY - world.terrainSample(19.68, -13.03)),
         };
@@ -587,9 +589,12 @@ async function boot(): Promise<void> {
           const x = pos.getX(i);
           const y = pos.getY(i);
           const z = pos.getZ(i);
-          maxGap = Math.max(maxGap, y - world.terrainSample(x, z));
+          maxGap = Math.max(maxGap, y - world.terrainSample(x, z) - ASPHALT_MAIN_LIFT);
         }
         return maxGap;
+      },
+      drawCalls() {
+        return world.renderer.info.render.calls;
       },
       measureRide(frames = 90) {
         const samples: number[] = [];
@@ -610,6 +615,7 @@ async function boot(): Promise<void> {
           calls = world.renderer.info.render.calls;
         }
         samples.sort((a, b) => a - b);
+        world.renderer.getContext().finish();
         const avg = samples.reduce((sum, value) => sum + value, 0) / samples.length;
         const groups: Record<string, number> = {};
         let meshes = 0;

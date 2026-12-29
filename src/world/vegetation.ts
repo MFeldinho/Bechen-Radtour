@@ -238,7 +238,7 @@ function foliageMaterial(color: number, sway: number) {
 }
 
 function organicBlob(radius: number, detail: number, seed: number, squashY: number): THREE.BufferGeometry {
-  const geo = new THREE.IcosahedronGeometry(radius, Math.max(detail, 2));
+  const geo = new THREE.IcosahedronGeometry(radius, detail);
   const pos = geo.attributes.position;
   if (pos) {
     for (let i = 0; i < pos.count; i++) {
@@ -297,11 +297,18 @@ function makeLeafCanopy(): THREE.BufferGeometry {
     [-0.42, 6.62, -0.85, 0.18, 19.1],
   ];
   const parts = clusters.map(([x, y, z, radius, seed]) => {
-    const blob = organicBlob(radius, 3, seed, 0.72);
+    const blob = organicBlob(radius, 0, seed, 0.72);
     blob.translate(x, y, z);
     return blob;
   });
   return mergeParts(parts, "Laubkrone");
+}
+
+export function leafCanopyFaceCount(): number {
+  const geometry = makeLeafCanopy();
+  const faces = geometry.index ? geometry.index.count / 3 : geometry.getAttribute("position").count / 3;
+  geometry.dispose();
+  return faces;
 }
 
 function makeBushCanopy(): THREE.BufferGeometry {

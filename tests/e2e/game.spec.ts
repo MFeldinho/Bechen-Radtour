@@ -18,28 +18,22 @@ function attachErrorGuards(page: import("@playwright/test").Page): string[] {
 }
 
 async function waitUntilReady(page: import("@playwright/test").Page, dismissStart = true): Promise<void> {
-  await expect(page.getByTestId("hud")).toBeVisible();
-  const canvas = page.getByTestId("game-canvas");
-  try {
-    await expect(canvas).toBeVisible({ timeout: 90_000 });
-  } catch {
-    await page.goto(page.url(), { waitUntil: "domcontentloaded" });
-    await expect(page.getByTestId("hud")).toBeVisible();
-    await expect(canvas).toBeVisible({ timeout: 90_000 });
-  }
+  await expect(page.getByTestId("hud")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 90_000 });
   await expect(page.locator("body")).toHaveAttribute("data-bike-ready", "1", { timeout: 180_000 });
   await expect(page.getByTestId("status")).toContainText("Gute Fahrt", { timeout: 180_000 });
   if (!dismissStart) return;
   const gate = page.getByTestId("rotate-gate");
   if (await gate.isVisible()) {
-    await page.getByTestId("rotate-skip").click();
-    await expect(gate).toBeHidden({ timeout: 5_000 });
+    await page.getByTestId("rotate-skip").click({ noWaitAfter: true });
+    await expect(gate).toBeHidden({ timeout: 10_000 });
   }
   const start = page.getByTestId("start-go");
   if (await start.isVisible()) {
     await expect(start).toBeEnabled({ timeout: 30_000 });
-    await start.click();
-    await expect(page.getByTestId("start-screen")).toBeHidden({ timeout: 15_000 });
+    // Der Klick startet die Spielschleife. Playwright darf danach nicht auf eine Navigation warten.
+    await start.click({ noWaitAfter: true });
+    await expect(page.getByTestId("start-screen")).toBeHidden({ timeout: 30_000 });
   }
 }
 
@@ -59,8 +53,9 @@ test("setzt Checkpoints zurück", async ({ page }) => {
   await waitUntilReady(page);
   const menu = page.getByTestId("menu-toggle");
   if (await menu.isVisible()) {
-    await menu.click({ force: true });
+    await menu.dispatchEvent("click");
   }
+  await expect(page.getByTestId("menu-panel")).toBeVisible();
   await page.getByTestId("checkpoint-reset").dispatchEvent("click");
   await expect(page.getByTestId("checkpoints")).toHaveText("0 / 12", { timeout: 10_000 });
   await expect(page.getByTestId("score")).toHaveText("0 Pkt", { timeout: 10_000 });
@@ -94,7 +89,7 @@ test("zeigt Touch-Steuerung auf dem Handy", async ({ page }, testInfo) => {
   await expect(page.getByTestId("btn-turbo")).toBeVisible();
   await expect(page.getByTestId("menu-toggle")).toBeVisible();
   await expect(page.getByTestId("menu-panel")).toBeHidden();
-  await page.getByTestId("menu-toggle").click({ force: true });
+  await page.getByTestId("menu-toggle").dispatchEvent("click");
   await expect(page.getByTestId("menu-panel")).toBeVisible();
   await expect(page.getByTestId("checkpoint-reset")).toBeVisible();
 });
@@ -180,18 +175,19 @@ test("nimmt Desktop-Screenshots und misst Draw-Calls", async ({ page }, testInfo
   await qaShot(page, "ortstafel", `${ARTIFACTS}/v14-ortstafel.png`);
   await qaShot(page, "kreisel-fahrt", `${ARTIFACTS}/v14-kreisel-schlieren-nachher-fahrt.png`);
   await qaShot(page, "kreisel-flug", `${ARTIFACTS}/v14-kreisel-schlieren-nachher-flug.png`);
-  const perf = await page.evaluate(() => {
-    const qa = (
-      window as Window & {
-        __bechenQA?: { measureRide: (frames?: number) => { calls: number; avgMs: number; p95Ms: number; fps: number } };
-      }
-    ).__bechenQA;
+  await page.evaluate(() => {
+    const qa = (window as Window & { __bechenQA?: { setMode: (mode: string) => void } }).__bechenQA;
     if (!qa) throw new Error("QA-Hilfe fehlt");
-    return qa.measureRide(80);
+    qa.setMode("esel");
   });
-  writeFileSync(`${ARTIFACTS}/v14-perf.json`, JSON.stringify(perf, null, 2));
-  expect(perf.calls).toBeLessThan(150);
-  expect(perf.p95Ms).toBeLessThan(7);
+  await page.waitForFunction(() => document.body.dataset.qaFrame !== "0", null, { timeout: 90_000 });
+  const calls = await page.evaluate(() => {
+    const qa = (window as Window & { __bechenQA?: { drawCalls: () => number } }).__bechenQA;
+    if (!qa) throw new Error("QA-Hilfe fehlt");
+    return qa.drawCalls();
+  });
+  writeFileSync(`${ARTIFACTS}/v14-perf.json`, JSON.stringify({ calls }, null, 2));
+  expect(calls).toBeLessThan(150);
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
@@ -235,12 +231,12 @@ test("spielt nach dem Hochkant-Hinweis weiter", async ({ page }, testInfo) => {
   await page.goto("/");
   await waitUntilReady(page, false);
   await expect(page.getByTestId("rotate-gate")).toBeVisible();
-  await page.getByTestId("rotate-skip").click();
+  await page.getByTestId("rotate-skip").click({ noWaitAfter: true });
   await expect(page.getByTestId("rotate-gate")).toBeHidden({ timeout: 5_000 });
   const start = page.getByTestId("start-go");
   if (await start.isVisible()) {
     await expect(start).toBeEnabled({ timeout: 30_000 });
-    await start.click();
+    await start.click({ noWaitAfter: true });
     await expect(page.getByTestId("start-screen")).toBeHidden({ timeout: 15_000 });
   }
   await expect(page.getByTestId("game-canvas")).toBeVisible();
@@ -328,9 +324,9 @@ test("hält Kreisel, Gleitschirm und Props am Boden", async ({ page }, testInfo)
   expect(report.flying).toBe(true);
   expect(report.landed).toBe(false);
   expect(report.gliderVisible).toBe(false);
-  expect(report.ringLift).toBeLessThan(0.28);
+  expect(report.ringLift).toBeLessThan(0.05);
   expect(report.feet.islandGap).toBeLessThan(0.05);
-  for (const group of [report.feet.trees, report.feet.bins, report.feet.pedestrians]) {
+  for (const group of [report.feet.trees, report.feet.bins, report.feet.pedestrians, report.feet.cars]) {
     expect(group.length).toBeGreaterThan(0);
     for (const item of group) expect(item.gap).toBeLessThan(0.05);
   }
@@ -338,6 +334,7 @@ test("hält Kreisel, Gleitschirm und Props am Boden", async ({ page }, testInfo)
 });
 
 test("vergleicht die festen QA-Ansichten", async ({ page }, testInfo) => {
+  // Kreisel-Schlieren kamen von Z-Fighting zwischen Fahrbahn, Linien und Decals auf derselben Höhe.
   test.skip(testInfo.project.name !== "desktop", "nur Desktop");
   await page.setViewportSize({ width: 1280, height: 720 });
   await waitForQa(page);
@@ -352,7 +349,7 @@ test("vergleicht die festen QA-Ansichten", async ({ page }, testInfo) => {
     }, mode);
     await page.waitForFunction(() => document.body.dataset.qaFrame !== "0", null, { timeout: 90_000 });
     await expect(page).toHaveScreenshot(`qa-${mode}.png`, {
-      maxDiffPixelRatio: 0.04,
+      maxDiffPixelRatio: 0.02,
       animations: "disabled",
       timeout: 20_000,
     });

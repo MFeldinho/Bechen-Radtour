@@ -12,7 +12,7 @@ export const BENCH_WALK_CLEAR_M = 1.2;
 export const BENCH_BODY_CLEAR_M = 1.15;
 
 export function sidewalkWalkLane(halfWidth: number): number {
-  return halfWidth + SIDEWALK_INNER_M + SIDEWALK_WIDTH_M * 0.52;
+  return halfWidth + SIDEWALK_INNER_M + SIDEWALK_WIDTH_M * 0.38;
 }
 
 /** Pfostenmitte auf dem Gehweg, klar innerhalb von Bordstein und Gehwegrand. */

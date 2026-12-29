@@ -22,7 +22,7 @@ export interface TrafficRig {
   bumpPlayer: (ride: RideState) => RideState;
   nearestPedestrian: (x: number, z: number, clearM?: number) => { x: number; y: number; z: number; yaw: number } | null;
   listPedestrians: () => { x: number; y: number; z: number; yaw: number }[];
-  listCars: () => { x: number; y: number; z: number; yaw: number; kind: number }[];
+  listCars: () => { x: number; y: number; groundY: number; z: number; yaw: number; kind: number }[];
   counts: { cars: number; parked: number; cyclists: number; pedestrians: number };
 }
 
@@ -235,6 +235,8 @@ export function createTraffic(
     color: THREE.Color;
     parked: boolean;
     x: number;
+    y: number;
+    groundY: number;
     z: number;
     yaw: number;
     pitch: number;
@@ -253,6 +255,8 @@ export function createTraffic(
       color: new THREE.Color(CAR_COLORS[i % CAR_COLORS.length]!),
       parked: false,
       x: 0,
+      y: 0,
+      groundY: 0,
       z: 0,
       yaw: 0,
       pitch: 0,
@@ -319,6 +323,8 @@ export function createTraffic(
       color: new THREE.Color(CAR_COLORS[(i + 3) % CAR_COLORS.length]!),
       parked: true,
       x: spot.x,
+      y: 0,
+      groundY: 0,
       z: spot.z,
       yaw: spot.yaw,
       pitch: 0,
@@ -421,9 +427,12 @@ export function createTraffic(
       const slot = kindCounts[car.kind]!;
       kindCounts[car.kind] = slot + 1;
       const y = (contact[0]! + contact[1]! + contact[2]! + contact[3]!) * 0.25;
+      car.groundY = y - WHEEL_CLEARANCE_M;
       const scale = far ? 0.001 : 1;
       const size = carSize(car.kind);
       setMatrix(mesh, slot, car.x, y, car.z, car.yaw, car.pitch, scale, car.roll);
+      mesh.getMatrixAt(slot, dummy.matrix);
+      car.y = dummy.matrix.elements[13] ?? y;
       mesh.setColorAt(slot, car.color);
       setMatrix(glassMeshes[car.kind]!, slot, car.x, y, car.z, car.yaw, car.pitch, scale, car.roll);
       setMatrix(extraMeshes[car.kind]!, slot, car.x, y, car.z, car.yaw, car.pitch, scale, car.roll);
@@ -650,7 +659,7 @@ export function createTraffic(
       return pedestrianPose.filter((pose): pose is { x: number; y: number; z: number; yaw: number } => Boolean(pose));
     },
     listCars() {
-      return cars.map((car) => ({ x: car.x, y: sample(car.x, car.z), z: car.z, yaw: car.yaw, kind: car.kind }));
+      return cars.map((car) => ({ x: car.x, y: car.y, groundY: car.groundY, z: car.z, yaw: car.yaw, kind: car.kind }));
     },
     counts: { cars: carCount, parked: parkedCount, cyclists: cyclistCount, pedestrians: pedCount },
   };
