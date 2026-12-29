@@ -203,6 +203,22 @@ async function boot(): Promise<void> {
       ride.mode = "ground";
       ride.flyBlend = 0;
       ride.height = world.sample(ride.x, ride.z) + 1.05;
+    } else if (mode === "fassade") {
+      ride.x = -80;
+      ride.z = -0.4;
+      ride.headingDeg = headingBetween(ride.x, ride.z, -92, 6);
+      ride.mode = "ground";
+      ride.flyBlend = 0;
+      ride.height = world.sample(ride.x, ride.z) + 1.05;
+      const ground = world.sample(-88, 5.5);
+      cameraRig.inspect = {
+        x: -80.5,
+        y: ground + 2.6,
+        z: 1.2,
+        lookX: -90.5,
+        lookY: ground + 3.4,
+        lookZ: 6.8,
+      };
     } else if (mode === "flug" || mode === "fly") {
       cameraRig.lookLift = 0;
       ride.x = 5;
@@ -409,15 +425,13 @@ async function boot(): Promise<void> {
       const sideZ = -Math.sin(bin.yaw);
       const alongX = Math.sin(bin.yaw);
       const alongZ = Math.cos(bin.yaw);
-      const midX = bx + sideX * 0.25;
-      const midZ = bz + sideZ * 0.25;
       cameraRig.inspect = {
-        x: midX + alongX * 1.85 + sideX * 1.15,
-        y: by + 0.95,
-        z: midZ + alongZ * 1.85 + sideZ * 1.15,
-        lookX: midX,
-        lookY: by + 0.52,
-        lookZ: midZ,
+        x: bx + alongX * 1.55 + sideX * 1.35,
+        y: by + 1.05,
+        z: bz + alongZ * 1.55 + sideZ * 1.35,
+        lookX: bx + sideX * 0.16,
+        lookY: by + 0.48,
+        lookZ: bz + sideZ * 0.16,
       };
     } else if (mode === "passanten") {
       ride.x = 5;
@@ -523,6 +537,59 @@ async function boot(): Promise<void> {
       },
       handGripGap() {
         return Number(bike.root.userData.handGripGap ?? 1);
+      },
+      gliderVisible() {
+        return Boolean(bike.root.userData.gliderVisible);
+      },
+      setFlight(on: boolean) {
+        ride.mode = on ? "fly" : "ground";
+        ride.flyBlend = on ? 1 : 0;
+        ride.height = world.sample(ride.x, ride.z) + (on ? 18 : 1.05);
+        bike.update(ride, 0, world.sample);
+        return Boolean(bike.root.userData.gliderVisible);
+      },
+      propFeet() {
+        const trees = (world.vegetation.group.userData.trees ?? []) as { x: number; y: number; z: number }[];
+        const bins = ((world.scene.getObjectByName("village")?.userData.litterBins ?? []) as {
+          x: number;
+          y: number;
+          z: number;
+        }[]);
+        const pedestrians = world.traffic.listPedestrians();
+        const cars = world.traffic.listCars();
+        const islandY = world.sample(19.68, -13.03);
+        return {
+          trees: trees.map((tree) => ({
+            kind: "tree",
+            gap: Math.abs(tree.y - world.terrainSample(tree.x, tree.z)),
+          })),
+          bins: bins.map((bin) => ({
+            kind: "bin",
+            gap: Math.abs(bin.y - world.sample(bin.x, bin.z)),
+          })),
+          pedestrians: pedestrians.map((ped) => ({
+            kind: "pedestrian",
+            gap: Math.abs(ped.y - world.sample(ped.x, ped.z)),
+          })),
+          cars: cars.map((car) => ({
+            kind: "car",
+            gap: Math.abs(car.y - world.sample(car.x, car.z)),
+          })),
+          islandGap: Math.abs(islandY - world.terrainSample(19.68, -13.03)),
+        };
+      },
+      roundaboutLift() {
+        const ring = world.scene.getObjectByName("roundabout-ring");
+        const pos = ring instanceof THREE.Mesh ? ring.geometry.getAttribute("position") : null;
+        if (!pos) return Number.POSITIVE_INFINITY;
+        let maxGap = 0;
+        for (let i = 0; i < pos.count; i += 8) {
+          const x = pos.getX(i);
+          const y = pos.getY(i);
+          const z = pos.getZ(i);
+          maxGap = Math.max(maxGap, y - world.terrainSample(x, z));
+        }
+        return maxGap;
       },
       measureRide(frames = 90) {
         const samples: number[] = [];

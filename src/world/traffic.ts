@@ -539,6 +539,28 @@ export function createTraffic(
       const y = sample(x, z);
       pedestrianPose[i] = { x, y, z, yaw: base.yaw };
     });
+    const snapToWalk = (index: number) => {
+      const pose = pedestrianPose[index];
+      const ped = pedestrians[index];
+      if (!pose || !ped) return;
+      if (!onCarriagewayIndexed(roadIndex, pose.x, pose.z, 0.08)) return;
+      const base = samplePath(ped.path, ped.dist);
+      const right = rightOf(base.yaw);
+      for (const sign of [ped.side, -ped.side]) {
+        for (let walk = sidewalkWalkLane(base.half); walk <= base.half + 3.4; walk += 0.22) {
+          const nx = base.x + right.x * walk * sign;
+          const nz = base.z + right.z * walk * sign;
+          if (onCarriagewayIndexed(roadIndex, nx, nz, 0.08)) continue;
+          if (nearBenchSpot(nx, nz, BENCH_BODY_CLEAR_M)) continue;
+          if (posts.some((post) => Math.hypot(post.x - nx, post.z - nz) < 1.35)) continue;
+          pose.x = nx;
+          pose.z = nz;
+          pose.y = sample(nx, nz);
+          return;
+        }
+      }
+    };
+    for (let i = 0; i < pedestrianPose.length; i++) snapToWalk(i);
     for (let pass = 0; pass < 3; pass++) {
       for (let i = 0; i < pedestrianPose.length; i++) {
         const pose = pedestrianPose[i];
@@ -561,6 +583,7 @@ export function createTraffic(
         }
       }
     }
+    for (let i = 0; i < pedestrianPose.length; i++) snapToWalk(i);
     pedestrianPose.forEach((pose, i) => {
       if (!pose) return;
       const ped = pedestrians[i]!;

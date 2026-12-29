@@ -13,7 +13,8 @@ export const ASPHALT_SIDE_LIFT = 0.17;
 export const ASPHALT_MAIN_LIFT = 0.21;
 export const PARK_LIFT_EXTRA = 0.045;
 export const WALK_LIFT_EXTRA = 0.13;
-export const ROUNDABOUT_LIFT = ASPHALT_MAIN_LIFT + 0.028;
+export const ROUNDABOUT_LIFT = ASPHALT_MAIN_LIFT + 0.018;
+export const ROUNDABOUT_RING_LIFT = ROUNDABOUT_LIFT;
 const CURB_DROP = 0.28;
 
 function classify(road: RoadFeature): RoadClass {
@@ -232,8 +233,23 @@ function intersectRing(a: [number, number], b: [number, number], radius: number)
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 }
 
+function approachMouth(roads: RoadFeature[], x: number, z: number): boolean {
+  for (const road of roads) {
+    if (road.pts.length < 2 || isRoundaboutArc(road)) continue;
+    const reach = roadWidth(road) * 0.5 + 1.35;
+    for (let i = 1; i < road.pts.length; i++) {
+      const a = road.pts[i - 1]!;
+      const b = road.pts[i]!;
+      if (distPointToSegment(x, z, a[0], a[1], b[0], b[1]) < reach) return true;
+    }
+  }
+  return false;
+}
+
 function addRoundaboutRing(
   curbs: MeshAccum,
+  walks: MeshAccum,
+  roads: RoadFeature[],
   sample: (x: number, z: number) => number,
   lift: number,
 ): THREE.BufferGeometry {
@@ -281,24 +297,44 @@ function addRoundaboutRing(
     );
     const curbOuterA = ringPoint(ROUNDABOUT_OUTER_R + 0.16, i);
     const curbOuterB = ringPoint(ROUNDABOUT_OUTER_R + 0.16, i + 1);
-    const lipA = ringPoint(ROUNDABOUT_OUTER_R + 0.42, i);
-    const lipB = ringPoint(ROUNDABOUT_OUTER_R + 0.42, i + 1);
-    curbs.addQuad(
-      curbOuterA[0],
-      curbOuterA[1] + 0.08,
-      curbOuterA[2],
-      curbOuterB[0],
-      curbOuterB[1] + 0.08,
-      curbOuterB[2],
-      lipB[0],
-      lipB[1],
-      lipB[2],
-      lipA[0],
-      lipA[1],
-      lipA[2],
-      1,
-      1,
-    );
+    const lipA = ringPoint(ROUNDABOUT_OUTER_R + 0.58, i);
+    const lipB = ringPoint(ROUNDABOUT_OUTER_R + 0.58, i + 1);
+    const mouth =
+      approachMouth(roads, curbOuterA[0], curbOuterA[2]) || approachMouth(roads, curbOuterB[0], curbOuterB[2]);
+    if (!mouth) {
+      walks.addQuad(
+        curbOuterA[0],
+        curbOuterA[1] + 0.05,
+        curbOuterA[2],
+        curbOuterB[0],
+        curbOuterB[1] + 0.05,
+        curbOuterB[2],
+        lipB[0],
+        lipB[1] + 0.05,
+        lipB[2],
+        lipA[0],
+        lipA[1] + 0.05,
+        lipA[2],
+        1,
+        1,
+      );
+      curbs.addQuad(
+        lipA[0],
+        lipA[1] + 0.05,
+        lipA[2],
+        lipB[0],
+        lipB[1] + 0.05,
+        lipB[2],
+        lipB[0],
+        lipB[1] - 0.16,
+        lipB[2],
+        lipA[0],
+        lipA[1] - 0.16,
+        lipA[2],
+        1,
+        1,
+      );
+    }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
@@ -609,7 +645,7 @@ export function createRoads(
     }
   }
 
-  const ringGeometry = addRoundaboutRing(curbs, sample, ROUNDABOUT_LIFT + 0.11);
+  const ringGeometry = addRoundaboutRing(curbs, walks, roads, sample, ROUNDABOUT_RING_LIFT);
 
   const root = new THREE.Group();
   const add = (accum: MeshAccum, material: THREE.Material, renderOrder: number) => {

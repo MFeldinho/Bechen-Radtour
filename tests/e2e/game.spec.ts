@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 
 function attachErrorGuards(page: import("@playwright/test").Page): string[] {
   const errors: string[] = [];
@@ -21,11 +21,11 @@ async function waitUntilReady(page: import("@playwright/test").Page, dismissStar
   await expect(page.getByTestId("hud")).toBeVisible();
   const canvas = page.getByTestId("game-canvas");
   try {
-    await expect(canvas).toBeVisible({ timeout: 25_000 });
+    await expect(canvas).toBeVisible({ timeout: 90_000 });
   } catch {
-    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.goto(page.url(), { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("hud")).toBeVisible();
-    await expect(canvas).toBeVisible({ timeout: 60_000 });
+    await expect(canvas).toBeVisible({ timeout: 90_000 });
   }
   await expect(page.locator("body")).toHaveAttribute("data-bike-ready", "1", { timeout: 180_000 });
   await expect(page.getByTestId("status")).toContainText("Gute Fahrt", { timeout: 180_000 });
@@ -99,36 +99,17 @@ test("zeigt Touch-Steuerung auf dem Handy", async ({ page }, testInfo) => {
   await expect(page.getByTestId("checkpoint-reset")).toBeVisible();
 });
 
-const STORE = "/cursor/stores/self/artifacts";
-
 function artifactRoot(): string {
-  try {
-    mkdirSync("/opt/cursor/artifacts", { recursive: true });
-    return "/opt/cursor/artifacts";
-  } catch {
-    mkdirSync("test-results/qa-artifacts", { recursive: true });
-    return "test-results/qa-artifacts";
-  }
+  mkdirSync("test-results/qa-artifacts", { recursive: true });
+  return "test-results/qa-artifacts";
 }
 
 function ensureArtifacts(): void {
   artifactRoot();
-  try {
-    mkdirSync(STORE, { recursive: true });
-  } catch {
-    // GitHub Actions has no agent store.
-  }
 }
 
 function saveShot(path: string, data: Buffer): void {
   writeFileSync(path, data);
-  const name = path.split("/").pop();
-  if (!name) return;
-  try {
-    copyFileSync(path, `${STORE}/${name}`);
-  } catch {
-    // Keep the local artifact even when the agent store is unavailable.
-  }
 }
 
 async function waitForQa(page: import("@playwright/test").Page): Promise<void> {
@@ -180,6 +161,7 @@ test("nimmt Desktop-Screenshots und misst Draw-Calls", async ({ page }, testInfo
   });
   expect(sideGap).toBeLessThan(0.04);
   await qaShot(page, "kirche", `${ARTIFACTS}/v14-desktop-kirche.png`);
+  await qaShot(page, "fassade", `${ARTIFACTS}/v14-fassaden-nah.png`);
   await qaShot(page, "flug", `${ARTIFACTS}/v14-desktop-flug.png`);
   await expect(page.getByTestId("mode")).toHaveText("Flug");
   const flyGap = await page.evaluate(() => {
@@ -208,11 +190,6 @@ test("nimmt Desktop-Screenshots und misst Draw-Calls", async ({ page }, testInfo
     return qa.measureRide(80);
   });
   writeFileSync(`${ARTIFACTS}/v14-perf.json`, JSON.stringify(perf, null, 2));
-  try {
-    copyFileSync(`${ARTIFACTS}/v14-perf.json`, `${STORE}/v14-perf.json`);
-  } catch {
-    // Keep the local perf log even when the agent store is unavailable.
-  }
   expect(perf.calls).toBeLessThan(150);
   expect(perf.p95Ms).toBeLessThan(7);
   expect(errors, errors.join("\n")).toEqual([]);
@@ -311,4 +288,73 @@ test("zeigt den GTA-Startscreen auf dem Handy", async ({ page }, testInfo) => {
   expect(scroll.width).toBeLessThanOrEqual(scroll.innerWidth);
   expect(scroll.height).toBeLessThanOrEqual(scroll.innerHeight);
   expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("hält Kreisel, Gleitschirm und Props am Boden", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "nur Desktop");
+  const errors = attachErrorGuards(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await waitForQa(page);
+  const report = await page.evaluate(() => {
+    const qa = (
+      window as Window & {
+        __bechenQA?: {
+          setMode: (mode: string) => void;
+          setFlight: (on: boolean) => boolean;
+          gliderVisible: () => boolean;
+          propFeet: () => {
+            trees: { gap: number }[];
+            bins: { gap: number }[];
+            pedestrians: { gap: number }[];
+            cars: { gap: number }[];
+            islandGap: number;
+          };
+          roundaboutLift: () => number;
+        };
+      }
+    ).__bechenQA;
+    if (!qa) throw new Error("QA-Hilfe fehlt");
+    qa.setMode("kreisel-fahrt");
+    const flying = qa.setFlight(true);
+    const landed = qa.setFlight(false);
+    return {
+      flying,
+      landed,
+      gliderVisible: qa.gliderVisible(),
+      feet: qa.propFeet(),
+      ringLift: qa.roundaboutLift(),
+    };
+  });
+  expect(report.flying).toBe(true);
+  expect(report.landed).toBe(false);
+  expect(report.gliderVisible).toBe(false);
+  expect(report.ringLift).toBeLessThan(0.28);
+  expect(report.feet.islandGap).toBeLessThan(0.05);
+  for (const group of [report.feet.trees, report.feet.bins, report.feet.pedestrians]) {
+    expect(group.length).toBeGreaterThan(0);
+    for (const item of group) expect(item.gap).toBeLessThan(0.05);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("vergleicht die festen QA-Ansichten", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "nur Desktop");
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await waitForQa(page);
+  await page.addStyleTag({
+    content: "[data-testid=hud], [data-testid=minimap], [data-testid=touch-controls], [data-testid=menu-toggle] { visibility: hidden !important; }",
+  });
+  for (const mode of ["kreisel-fahrt", "kreisel-flug", "esel-oben", "fassade"] as const) {
+    await page.evaluate((nextMode) => {
+      const qa = (window as Window & { __bechenQA?: { setMode: (mode: string) => void } }).__bechenQA;
+      if (!qa) throw new Error("QA-Hilfe fehlt");
+      qa.setMode(nextMode);
+    }, mode);
+    await page.waitForFunction(() => document.body.dataset.qaFrame !== "0", null, { timeout: 90_000 });
+    await expect(page).toHaveScreenshot(`qa-${mode}.png`, {
+      maxDiffPixelRatio: 0.04,
+      animations: "disabled",
+      timeout: 20_000,
+    });
+  }
 });

@@ -410,7 +410,7 @@ export function createVegetation(
   const group = new THREE.Group();
   group.userData.treeTotal = trees.length;
   group.userData.firstTree = trees[0] ?? null;
-  group.userData.trees = trees.map((tree) => ({ x: tree.x, z: tree.z, scale: tree.scale }));
+  group.userData.trees = trees.map((tree) => ({ x: tree.x, y: tree.y, z: tree.z, scale: tree.scale }));
   const swayUniforms: { uTime: { value: number } }[] = [];
 
   const bark = new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 0.9, metalness: 0.02 });

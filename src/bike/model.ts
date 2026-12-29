@@ -492,6 +492,9 @@ export function createBike(): BikeRig {
   rider.add(thighs.mesh, shins.mesh, knees.mesh, cuffs.mesh, shoes.mesh, uppers.mesh, lowers.mesh, elbows.mesh, hands.mesh);
 
   const glider = createGlider(wingMat, wingFrame, wingPanel);
+  glider.name = "glider";
+  glider.userData.keepBatch = true;
+  glider.visible = false;
   lean.add(glider);
 
   const particleCount = 80;
@@ -636,6 +639,7 @@ export function createBike(): BikeRig {
       const wingScale = Math.max(0.05, fly);
       glider.scale.setScalar(wingScale);
       glider.visible = fly > 0.05;
+      root.userData.gliderVisible = glider.visible;
       const mat = particles.material as THREE.PointsMaterial;
       const showTrail = state.mode === "ground" && state.turbo && fly < 0.05;
       mat.opacity = showTrail ? 0.07 : 0;
