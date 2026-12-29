@@ -45,33 +45,34 @@ const dummy = new THREE.Object3D();
 function gardenCanopyGeometry(radius: number, height: number): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [];
   const clusters: Array<[number, number, number, number]> = [
-    [0, height * 0.82, 0, radius * 0.32],
-    [radius * 1.22, height * 0.48, radius * 0.55, radius * 0.28],
-    [-radius * 1.16, height * 0.52, -radius * 0.5, radius * 0.26],
-    [radius * 0.38, height * 1.22, -radius * 0.88, radius * 0.22],
-    [-radius * 0.46, height * 0.32, radius * 1.02, radius * 0.22],
-    [radius * 0.86, height * 0.96, -radius * 0.92, radius * 0.2],
-    [-radius * 0.9, height * 1.02, radius * 0.74, radius * 0.18],
-    [radius * 0.12, height * 0.62, radius * 0.22, radius * 0.14],
+    [0, height * 1.02, 0, radius * 0.7],
+    [radius * 0.4, height * 0.92, radius * 0.26, radius * 0.46],
+    [-radius * 0.38, height * 0.94, -radius * 0.24, radius * 0.44],
+    [radius * 0.16, height * 1.2, -radius * 0.3, radius * 0.38],
+    [-radius * 0.14, height * 0.86, radius * 0.32, radius * 0.36],
   ];
+  const stemH = height * 0.94;
+  const stem = new THREE.CylinderGeometry(Math.max(0.055, radius * 0.16), Math.max(0.075, radius * 0.2), stemH, 7);
+  stem.translate(0, stemH * 0.5, 0);
+  parts.push(stem);
   for (const yaw of [0.4, 2.2, 4.1]) {
-    const branch = new THREE.CylinderGeometry(0.025, 0.045, radius * 1.35, 5);
-    branch.translate(0, radius * 0.68, 0);
-    branch.rotateZ(0.85);
+    const branch = new THREE.CylinderGeometry(0.03, 0.05, radius * 0.72, 5);
+    branch.translate(0, radius * 0.36, 0);
+    branch.rotateZ(0.72);
     branch.rotateY(yaw);
-    branch.translate(0, height * 0.42, 0);
+    branch.translate(0, height * 0.62, 0);
     parts.push(branch);
   }
   for (const [x, y, z, r] of clusters) {
-    const blob = new THREE.IcosahedronGeometry(r, 3);
+    const blob = new THREE.IcosahedronGeometry(r, 1);
     const pos = blob.attributes.position;
     if (pos) {
       for (let i = 0; i < pos.count; i++) {
         const px = pos.getX(i);
         const py = pos.getY(i);
         const pz = pos.getZ(i);
-        const wobble = 1 + 0.28 * Math.sin(px * 3.1 + pz * 2.4) + 0.12 * Math.cos(py * 2.7);
-        pos.setXYZ(i, px * wobble, py * wobble * 0.68, pz * wobble);
+        const wobble = 1 + 0.12 * Math.sin(px * 3.1 + pz * 2.4) + 0.06 * Math.cos(py * 2.7);
+        pos.setXYZ(i, px * wobble, py * wobble * 0.9, pz * wobble);
       }
       pos.needsUpdate = true;
     }
@@ -1210,7 +1211,7 @@ function densifyOrtskern(
     if (!coreRoad(road)) continue;
     for (const side of [1, -1]) {
       const garden = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 6.9);
-      if (gardenOk(garden.x, garden.z)) {
+      if (gardenOk(garden.x, garden.z) && !hedgeCrossesCorridor(corridors, garden.x, garden.z, road.yaw, 3.6, 4.8)) {
         gardens.push({ x: garden.x, y: sample(garden.x, garden.z), z: garden.z, yaw: road.yaw });
       }
       const hedge = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 6.55);
@@ -1225,24 +1226,26 @@ function densifyOrtskern(
         fences.push({ x: wall.x, y: sample(wall.x, wall.z), z: wall.z, yaw: road.yaw });
       }
       const shrub = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 6.35);
-      if (gardenOk(shrub.x, shrub.z) && hashString(`${shrub.x}:bush`) > 0.18) {
-        shrubs.push({ x: shrub.x, y: sample(shrub.x, shrub.z), z: shrub.z, s: 0.78 + hashString(`${shrub.z}:s`) * 0.55 });
+      const shrubScale = 0.78 + hashString(`${shrub.z}:s`) * 0.55;
+      if (gardenOk(shrub.x, shrub.z) && hashString(`${shrub.x}:bush`) > 0.18 && !hedgeCrossesCorridor(corridors, shrub.x, shrub.z, road.yaw, 1.15 * shrubScale, 1.15 * shrubScale)) {
+        shrubs.push({ x: shrub.x, y: sample(shrub.x, shrub.z), z: shrub.z, s: shrubScale });
       }
       const backShrub = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 7.6);
-      if (gardenOk(backShrub.x, backShrub.z) && hashString(`${backShrub.x}:back`) > 0.34) {
-        shrubs.push({ x: backShrub.x, y: sample(backShrub.x, backShrub.z), z: backShrub.z, s: 0.9 + hashString(`${backShrub.z}:b`) * 0.5 });
+      const backScale = 0.9 + hashString(`${backShrub.z}:b`) * 0.5;
+      if (gardenOk(backShrub.x, backShrub.z) && hashString(`${backShrub.x}:back`) > 0.34 && !hedgeCrossesCorridor(corridors, backShrub.x, backShrub.z, road.yaw, 1.15 * backScale, 1.15 * backScale)) {
+        shrubs.push({ x: backShrub.x, y: sample(backShrub.x, backShrub.z), z: backShrub.z, s: backScale });
       }
       const tree = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 6.95);
-      if (gardenOk(tree.x, tree.z) && hashString(`${tree.x}:tree`) > 0.58) {
+      if (gardenOk(tree.x, tree.z) && hashString(`${tree.x}:tree`) > 0.58 && !hedgeCrossesCorridor(corridors, tree.x, tree.z, road.yaw, 1.6, 1.6)) {
         trees.push({ x: tree.x, y: sample(tree.x, tree.z), z: tree.z, s: 0.9 + hashString(`${tree.z}:t`) * 0.45 });
       }
       const farTree = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 8.1);
-      if (gardenOk(farTree.x, farTree.z) && hashString(`${farTree.x}:far`) > 0.7) {
+      if (gardenOk(farTree.x, farTree.z) && hashString(`${farTree.x}:far`) > 0.7 && !hedgeCrossesCorridor(corridors, farTree.x, farTree.z, road.yaw, 1.8, 1.8)) {
         trees.push({ x: farTree.x, y: sample(farTree.x, farTree.z), z: farTree.z, s: 1.05 + hashString(`${farTree.z}:f`) * 0.4 });
       }
       if (hashString(`${road.x}:${road.z}:${side}:drive`) > 0.7) {
         const drive = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 4.95);
-        if (gardenOk(drive.x, drive.z) && !nearBenchSpot(drive.x, drive.z, 3.2)) {
+        if (gardenOk(drive.x, drive.z) && !nearBenchSpot(drive.x, drive.z, 3.2) && !hedgeCrossesCorridor(corridors, drive.x, drive.z, road.yaw, 3.2, 2.6)) {
           drives.push({ x: drive.x, y: sample(drive.x, drive.z), z: drive.z, yaw: road.yaw });
         }
       }
@@ -1285,6 +1288,20 @@ function densifyOrtskern(
     width: 0.55 * item.s,
     length: 2.7 * item.s,
   }));
+  root.userData.gardens = gardens.map((item) => ({
+    x: item.x,
+    z: item.z,
+    yaw: item.yaw,
+    width: 3.6,
+    length: 4.8,
+  }));
+  root.userData.drives = drives.map((item) => ({
+    x: item.x,
+    z: item.z,
+    yaw: item.yaw,
+    width: 3.2,
+    length: 2.6,
+  }));
 
   const wallMesh = new THREE.InstancedMesh(
     new THREE.BoxGeometry(0.28, 0.42, 4.4),
@@ -1314,7 +1331,7 @@ function densifyOrtskern(
   finish(shrubMesh, root);
 
   const trunkMesh = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.08, 0.12, 1.55, 7),
+    new THREE.CylinderGeometry(0.16, 0.22, 1.7, 8),
     new THREE.MeshStandardMaterial({ color: 0x5a3c28, roughness: 0.86 }),
     Math.max(1, trees.length),
   );
@@ -1327,7 +1344,7 @@ function densifyOrtskern(
   const crownColor = new THREE.Color();
   crownMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, trees.length) * 3), 3);
   trees.forEach((item, i) => {
-    place(trunkMesh, i, item.x, item.y + 0.78, item.z, 0, item.s);
+    place(trunkMesh, i, item.x, item.y + 0.85, item.z, 0, item.s);
     place(crownMesh, i, item.x, item.y, item.z, hashString(`${item.z}:crown`) * Math.PI * 2, item.s);
     crownMesh.setColorAt(i, crownColor.setHex(crownTints[Math.floor(hashString(`${item.x}:tint`) * 4)]!));
   });
@@ -1336,6 +1353,7 @@ function densifyOrtskern(
   if (crownMesh.instanceColor) crownMesh.instanceColor.needsUpdate = true;
   finish(trunkMesh, root);
   finish(crownMesh, root);
+  root.userData.coreTrees = trees.map((item) => ({ x: item.x, y: item.y, z: item.z, s: item.s }));
 
   const driveMesh = new THREE.InstancedMesh(
     new THREE.BoxGeometry(3.2, 0.05, 2.6),

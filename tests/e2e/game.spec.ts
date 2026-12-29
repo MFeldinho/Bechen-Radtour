@@ -601,12 +601,115 @@ test("hält jede Baumkrone über einem Stamm und nah am Gelände", async ({ page
         if (item.y - ground < -0.6 || item.y - ground > 1.2) missing += 1;
       }
     }
-    return { checked, missing, worstGap };
+    const village = world.scene.getObjectByName("village");
+    const coreTrees = (village?.userData.coreTrees ?? []) as { x: number; y: number; z: number; s: number }[];
+    const batch = village?.getObjectByName("batch-matte") as
+      | { geometry?: { attributes?: { position?: { count: number; getX: (i: number) => number; getY: (i: number) => number; getZ: (i: number) => number }; color?: { getX: (i: number) => number; getY: (i: number) => number; getZ: (i: number) => number } } } }
+      | undefined;
+    const pos = batch?.geometry?.attributes?.position;
+    const col = batch?.geometry?.attributes?.color;
+    if (!pos || !col) throw new Error("Dorf-Batch fehlt");
+    for (const tree of coreTrees) {
+      checked += 1;
+      const ground = world.terrainSample(tree.x, tree.z);
+      if (Math.abs(tree.y - ground) > 0.35) missing += 1;
+      let trunkTop = -Infinity;
+      let crownBottom = Infinity;
+      let trunkVerts = 0;
+      let crownVerts = 0;
+      const reach = 1.7 * tree.s;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        if (Math.hypot(x - tree.x, z - tree.z) > reach) continue;
+        const r = col.getX(i);
+        const g = col.getY(i);
+        const b = col.getZ(i);
+        if (y < tree.y - 0.15 || y > tree.y + 3.4 * tree.s) continue;
+        if (r > g * 1.12 && r > b && y <= tree.y + 1.95 * tree.s) {
+          trunkVerts += 1;
+          trunkTop = Math.max(trunkTop, y);
+        } else if (g > r && g > b && y >= tree.y + 0.95 * tree.s) {
+          crownVerts += 1;
+          crownBottom = Math.min(crownBottom, y);
+        }
+      }
+      if (trunkVerts < 8 || crownVerts < 12) missing += 1;
+      const gap = crownBottom - trunkTop;
+      worstGap = Math.max(worstGap, gap);
+      if (gap > 0.28) missing += 1;
+    }
+    return { checked, missing, worstGap, coreTrees: coreTrees.length };
   });
   expect(report.checked).toBeGreaterThan(20);
+  expect(report.coreTrees).toBeGreaterThan(4);
   expect(report.missing).toBe(0);
   expect(report.worstGap).toBeGreaterThan(0.4);
   expect(report.worstGap).toBeLessThan(8);
+});
+
+test("hält Schotterwege von Gehwegen und Fahrbahnen fern", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "nur Desktop");
+  await waitForQa(page);
+  const hits = await page.evaluate(async () => {
+    const world = (window as Window & { __bechenWorld?: any }).__bechenWorld;
+    const gravel = world?.scene.getObjectByName("roads")?.children?.[0];
+    const pos = gravel?.geometry?.attributes?.position;
+    if (!world || !pos) throw new Error("Schotter fehlt");
+    const data = await fetch("/assets/bechen/bechen-osm-utm.json").then((response) => response.json());
+    const walks: { x: number; z: number; half: number }[] = [];
+    for (const road of data.roads as { type: string; name?: string; pts: [number, number][]; surface?: string }[]) {
+      const asphalt = ["primary", "primary_link", "secondary", "tertiary", "residential", "unclassified", "living_street"].includes(road.type);
+      if (!asphalt) continue;
+      const namedMain = (road.name ?? "").includes("Kölner") || (road.name ?? "").includes("Kreis");
+      const villageWalk =
+        road.pts.some((p) => Math.abs(p[0]) < 240 && Math.abs(p[1]) < 240) &&
+        (namedMain || road.type === "primary" || road.type === "secondary" || road.type === "tertiary");
+      const half = road.type === "primary" || road.type === "primary_link" ? 3.6 : road.type === "secondary" ? 3.2 : road.type === "tertiary" ? 2.8 : 2.55;
+      const limit = villageWalk ? half + 1.45 : half + 0.15;
+      for (let i = 1; i < road.pts.length; i++) {
+        const a = road.pts[i - 1]!;
+        const b = road.pts[i]!;
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const steps = Math.max(1, Math.ceil(len / 2.2));
+        for (let s = 0; s <= steps; s++) {
+          const t = s / steps;
+          walks.push({ x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, half: limit });
+        }
+      }
+    }
+    const cobbles: { x: number; z: number; half: number }[] = [];
+    for (const road of data.roads as { type: string; pts: [number, number][]; surface?: string }[]) {
+      const cobble =
+        ["paving_stones", "cobblestone"].includes(road.surface ?? "") ||
+        (["service", "pedestrian", "platform"].includes(road.type) && road.surface !== "asphalt");
+      if (!cobble) continue;
+      const half = road.type === "service" ? 1.7 : 0.95;
+      for (let i = 1; i < road.pts.length; i++) {
+        const a = road.pts[i - 1]!;
+        const b = road.pts[i]!;
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const steps = Math.max(1, Math.ceil(len / 2.2));
+        for (let s = 0; s <= steps; s++) {
+          const t = s / steps;
+          cobbles.push({ x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, half });
+        }
+      }
+    }
+    let hits = 0;
+    const stride = Math.max(1, Math.floor(pos.count / 4000));
+    for (let i = 0; i < pos.count; i += stride) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      if (Math.hypot(x - 19.68, z + 13.03) > 90) continue;
+      if (Math.hypot(x - 19.68, z + 13.03) < 16.2) hits += 1;
+      if (walks.some((sample) => Math.hypot(x - sample.x, z - sample.z) < sample.half)) hits += 1;
+      if (cobbles.some((sample) => Math.hypot(x - sample.x, z - sample.z) < sample.half)) hits += 1;
+    }
+    return hits;
+  });
+  expect(hits).toBe(0);
 });
 
 test("setzt den Esel auf den Sockel und hält seine Maße", async ({ page }, testInfo) => {
@@ -642,6 +745,7 @@ test("setzt den Esel auf den Sockel und hält seine Maße", async ({ page }, tes
     let maxY = -Infinity;
     let verts = 0;
     const hoofHits = [0, 0, 0, 0];
+    const hoofOnCap = [true, true, true, true];
     landmarks.traverse((node: any) => {
       if (!node?.isMesh || !node.geometry?.attributes?.position) return;
       const pos = node.geometry.attributes.position;
@@ -655,21 +759,27 @@ test("setzt den Esel auf den Sockel und hält seine Maße", async ({ page }, tes
         const wy = e[1] * x + e[5] * y + e[9] * z + e[13];
         const wz = e[2] * x + e[6] * y + e[10] * z + e[14];
         if (Math.hypot(wx - donkey.origin.x, wz - donkey.origin.z) > 5.4) continue;
-        if (wy < donkey.capTop + 0.08) continue;
+        if (wy < donkey.capTop - 0.02) continue;
         const dx = wx - donkey.origin.x;
         const dz = wz - donkey.origin.z;
         const lx = dx * yawCos - dz * yawSin;
         const lz = dx * yawSin + dz * yawCos;
-        verts += 1;
-        minLX = Math.min(minLX, lx);
-        maxLX = Math.max(maxLX, lx);
-        minLZ = Math.min(minLZ, lz);
-        maxLZ = Math.max(maxLZ, lz);
-        minY = Math.min(minY, wy);
-        maxY = Math.max(maxY, wy);
-        if (wy >= donkey.capTop + 0.05 && wy <= donkey.capTop + 0.28) {
+        if (wy >= donkey.capTop + 0.08) {
+          verts += 1;
+          minLX = Math.min(minLX, lx);
+          maxLX = Math.max(maxLX, lx);
+          minLZ = Math.min(minLZ, lz);
+          maxLZ = Math.max(maxLZ, lz);
+          minY = Math.min(minY, wy);
+          maxY = Math.max(maxY, wy);
+        }
+        if (wy >= donkey.capTop - 0.02 && wy <= donkey.capTop + 0.28) {
           hooves.forEach((hoof, index) => {
-            if (Math.hypot(lx - hoof.localX, lz - hoof.localZ) < 0.28) hoofHits[index] += 1;
+            if (Math.hypot(lx - hoof.localX, lz - hoof.localZ) >= 0.28) return;
+            hoofHits[index] += 1;
+            if (Math.abs(lx) > donkey.capLength * 0.5 - 0.04 || Math.abs(lz) > donkey.capWidth * 0.5 - 0.04) {
+              hoofOnCap[index] = false;
+            }
           });
         }
       }
@@ -678,6 +788,7 @@ test("setzt den Esel auf den Sockel und hält seine Maße", async ({ page }, tes
       hoofCount: hooves.length,
       hoovesOnCap: hooves.every((hoof) => hoof.onCap && hoof.gap < 0.08),
       hoofMeshHits: hoofHits,
+      hoofMeshesOnCap: hoofOnCap.every(Boolean),
       verts,
       length: maxLX - minLX,
       width: maxLZ - minLZ,
@@ -692,6 +803,7 @@ test("setzt den Esel auf den Sockel und hält seine Maße", async ({ page }, tes
   expect(report.hoofCount).toBe(4);
   expect(report.hoovesOnCap).toBe(true);
   expect(report.hoofMeshHits.every((count) => count > 0)).toBe(true);
+  expect(report.hoofMeshesOnCap).toBe(true);
   expect(report.verts).toBeGreaterThan(200);
   expect(report.length).toBeLessThan(report.maxLength);
   expect(report.width).toBeLessThan(report.maxWidth);
@@ -706,7 +818,12 @@ test("legt Hecken entlang der Grenzen und frei von Straßen und Wegen", async ({
   const report = await page.evaluate(() => {
     const world = (window as Window & { __bechenWorld?: any }).__bechenWorld;
     const village = world?.scene.getObjectByName("village");
-    const hedges = [...(village?.userData.hedges ?? []), ...(village?.userData.coreHedges ?? [])] as {
+    const hedges = [
+      ...(village?.userData.hedges ?? []),
+      ...(village?.userData.coreHedges ?? []),
+      ...(village?.userData.gardens ?? []),
+      ...(village?.userData.drives ?? []),
+    ] as {
       x: number;
       z: number;
       yaw: number;

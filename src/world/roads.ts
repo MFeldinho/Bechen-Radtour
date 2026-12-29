@@ -595,24 +595,38 @@ export function createRoads(
   const lined = new Set(["primary", "primary_link", "secondary", "tertiary"]);
   const centerLined = new Set(["primary", "primary_link", "secondary"]);
   const asphaltCells = new Map<string, { x: number; z: number; r: number }[]>();
+  const walkCells = new Map<string, { x: number; z: number; r: number }[]>();
+  const cobbleCells = new Map<string, { x: number; z: number; r: number }[]>();
   const cellSize = 8;
   const cellKey = (x: number, z: number) => `${Math.floor(x / cellSize)}:${Math.floor(z / cellSize)}`;
+  const remember = (cells: Map<string, { x: number; z: number; r: number }[]>, x: number, z: number, r: number) => {
+    const key = cellKey(x, z);
+    const list = cells.get(key) ?? [];
+    list.push({ x, z, r });
+    cells.set(key, list);
+  };
   for (const road of roads) {
-    if (classify(road) !== "asphalt" || road.pts.length < 2) continue;
-    const radius = roadWidth(road) * 0.62;
-    for (const point of densify(road.pts, 3.2)) {
-      const key = cellKey(point[0], point[1]);
-      const list = asphaltCells.get(key) ?? [];
-      list.push({ x: point[0], z: point[1], r: radius });
-      asphaltCells.set(key, list);
+    if (road.pts.length < 2) continue;
+    const kind = classify(road);
+    const half = roadWidth(road) * 0.5;
+    if (kind === "asphalt") {
+      const villageWalk = roadHasVillageWalk(road);
+      for (const point of densify(road.pts, 3.2)) {
+        remember(asphaltCells, point[0], point[1], half + 0.35);
+        if (villageWalk) remember(walkCells, point[0], point[1], half + 1.72);
+      }
+    } else if (kind === "cobble") {
+      for (const point of densify(road.pts, 2.4)) {
+        remember(cobbleCells, point[0], point[1], half + 0.28);
+      }
     }
   }
-  const overlapsAsphalt = (x: number, z: number) => {
+  const overlapsCells = (cells: Map<string, { x: number; z: number; r: number }[]>, x: number, z: number) => {
     const ix = Math.floor(x / cellSize);
     const iz = Math.floor(z / cellSize);
     for (let dz = -1; dz <= 1; dz++) {
       for (let dx = -1; dx <= 1; dx++) {
-        const list = asphaltCells.get(`${ix + dx}:${iz + dz}`);
+        const list = cells.get(`${ix + dx}:${iz + dz}`);
         if (!list) continue;
         for (const samplePoint of list) {
           if (Math.hypot(x - samplePoint.x, z - samplePoint.z) < samplePoint.r) return true;
@@ -620,6 +634,28 @@ export function createRoads(
       }
     }
     return false;
+  };
+  const overlapsAsphalt = (x: number, z: number) => overlapsCells(asphaltCells, x, z);
+  const overlapsWalk = (x: number, z: number) => overlapsCells(walkCells, x, z);
+  const overlapsCobble = (x: number, z: number) => overlapsCells(cobbleCells, x, z);
+  const gravelHitsCorridor = (corners: [number, number][]) => {
+    const probes: [number, number][] = [...corners];
+    const cx = corners.reduce((sum, corner) => sum + corner[0], 0) / corners.length;
+    const cz = corners.reduce((sum, corner) => sum + corner[1], 0) / corners.length;
+    probes.push([cx, cz]);
+    for (let i = 0; i < corners.length; i++) {
+      const a = corners[i]!;
+      const b = corners[(i + 1) % corners.length]!;
+      probes.push([(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5]);
+      probes.push([(a[0] + cx) * 0.5, (a[1] + cz) * 0.5]);
+    }
+    return probes.some(
+      ([x, z]) =>
+        overlapsWalk(x, z) ||
+        overlapsAsphalt(x, z) ||
+        overlapsCobble(x, z) ||
+        distToRoundabout(x, z) < ROUNDABOUT_OUTER_R + 2.8,
+    );
   };
 
   for (const road of roads) {
@@ -645,7 +681,8 @@ export function createRoads(
         sample,
         (x, z) => approachRoadLift(x, z, lift),
         kind === "asphalt" ? undefined : overlapsAsphalt,
-        (corners) => ribbonOverlapsRoundabout(corners, ROUNDABOUT_RIBBON_REJECT_R),
+        (corners) =>
+          ribbonOverlapsRoundabout(corners, ROUNDABOUT_RIBBON_REJECT_R) || (kind === "gravel" && gravelHitsCorridor(corners)),
       );
     }
     const villageCore = road.pts.some((p) => Math.abs(p[0]) < 240 && Math.abs(p[1]) < 240);
@@ -680,9 +717,9 @@ export function createRoads(
 
   add(
     gravel,
-    pbrMaterial(textures.forest, {
-      color: 0xd2c2a4,
-      roughness: 0.94,
+    pbrMaterial(textures.grass, {
+      color: 0xcbb892,
+      roughness: 0.96,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,

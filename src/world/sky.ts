@@ -51,14 +51,17 @@ function createAfternoonSky(hdri: THREE.Texture): THREE.Mesh {
         }
         return v;
       }
+      vec3 sampleSky(float u, float v) {
+        vec3 color = texture2D(skyMap, vec2(u, v)).rgb;
+        float seam = min(u, 1.0 - u);
+        vec3 seamCol = mix(texture2D(skyMap, vec2(0.002, v)).rgb, texture2D(skyMap, vec2(0.998, v)).rgb, 0.5);
+        return mix(seamCol, color, smoothstep(0.0, 0.14, seam));
+      }
       void main() {
         vec3 dir = normalize(vDir);
         float u = atan(dir.z, dir.x) * 0.15915494309 + 0.5;
         float v = asin(clamp(dir.y, -1.0, 1.0)) * 0.31830988618 + 0.5;
-        vec3 hdri = texture2D(skyMap, vec2(u, v)).rgb;
-        float seam = min(u, 1.0 - u);
-        vec3 seamCol = mix(texture2D(skyMap, vec2(0.001, v)).rgb, texture2D(skyMap, vec2(0.999, v)).rgb, 0.5);
-        hdri = mix(seamCol, hdri, smoothstep(0.0, 0.035, seam));
+        vec3 hdri = sampleSky(u, v);
         float luma = dot(hdri, vec3(0.2126, 0.7152, 0.0722));
         float height = clamp(dir.y, 0.0, 1.0);
         vec3 zenith = vec3(0.18, 0.32, 0.54);
@@ -69,19 +72,12 @@ function createAfternoonSky(hdri: THREE.Texture): THREE.Mesh {
         float n = fbm(vec2(dir.x * 2.4 + dir.y * 0.7, dir.z * 2.4 - dir.y * 0.4));
         float n2 = fbm(vec2(dir.z * 4.6 + 1.8, dir.x * 4.6 + dir.y * 1.3));
         float cloudMask = smoothstep(0.40, 0.62, n * 0.72 + n2 * 0.28);
-        float blob = 0.0;
-        blob += smoothstep(0.22, 0.0, length((vec2(u, v) - vec2(0.16, 0.58)) * vec2(1.7, 3.4)));
-        blob += smoothstep(0.26, 0.0, length((vec2(u, v) - vec2(0.38, 0.62)) * vec2(1.5, 3.1)));
-        blob += smoothstep(0.20, 0.0, length((vec2(u, v) - vec2(0.61, 0.57)) * vec2(1.8, 3.6)));
-        blob += smoothstep(0.18, 0.0, length((vec2(u, v) - vec2(0.84, 0.63)) * vec2(1.9, 3.3)));
-        blob += smoothstep(0.16, 0.0, length((vec2(u, v) - vec2(0.05, 0.66)) * vec2(2.1, 3.8)));
-        cloudMask = max(cloudMask, clamp(blob, 0.0, 1.0));
         cloudMask *= smoothstep(0.01, 0.08, height) * (1.0 - smoothstep(0.72, 0.96, height));
         float hdriCloud = smoothstep(0.34, 0.62, luma) * smoothstep(0.02, 0.12, height);
         cloudMask = max(cloudMask, hdriCloud * 0.85);
         vec3 cloudLit = vec3(1.55, 1.22, 0.88);
         vec3 cloudShade = vec3(0.98, 0.62, 0.40);
-        vec3 cloudCol = mix(cloudShade, cloudLit, smoothstep(0.28, 0.70, n + blob * 0.35));
+        vec3 cloudCol = mix(cloudShade, cloudLit, smoothstep(0.28, 0.70, n));
         sky = mix(sky, cloudCol, clamp(cloudMask, 0.0, 1.0) * 0.94);
         float haze = pow(1.0 - height, 1.05);
         sky = mix(sky, vec3(1.16, 0.50, 0.18), haze * 0.28);
@@ -94,7 +90,7 @@ function createAfternoonSky(hdri: THREE.Texture): THREE.Mesh {
       }
     `,
   });
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(3200, 32, 20), material);
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(3200, 48, 24), material);
   mesh.frustumCulled = false;
   mesh.renderOrder = -10;
   return mesh;

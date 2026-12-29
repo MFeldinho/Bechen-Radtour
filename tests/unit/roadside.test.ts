@@ -14,6 +14,7 @@ import {
   sidewalkPointAlong,
 } from "../../src/world/roadside";
 import type { RoadFeature } from "../../src/game/worldData";
+import { classifyRoad, roadHasVillageWalk } from "../../src/world/roads";
 
 const road: RoadFeature = {
   type: "primary",
@@ -91,5 +92,13 @@ describe("Fahrbahn-Index", () => {
     expect(walks.length).toBeGreaterThan(2);
     expect(hedgeCrossesCorridor(walks, 10, 4.6, 0, 0.55, 2.7)).toBe(true);
     expect(hedgeCrossesCorridor(collectClearanceSamples([road], 80), 10, 8.4, Math.PI / 2, 0.55, 2.7)).toBe(false);
+    expect(hedgeCrossesCorridor(collectClearanceSamples([road], 80), 10, 6.4, 0, 3.6, 4.8)).toBe(true);
+    expect(hedgeCrossesCorridor(collectClearanceSamples([road], 80), 10, 10.6, 0, 3.6, 4.8)).toBe(false);
+  });
+
+  it("ordnet Fußwege dem Schotter zu und gibt Hauptstraßen einen Gehweg", () => {
+    expect(classifyRoad({ type: "footway", pts: [[0, 0], [4, 0]] })).toBe("gravel");
+    expect(roadHasVillageWalk(road)).toBe(true);
+    expect(roadHasVillageWalk({ type: "residential", name: "Nebenweg", pts: [[0, 0], [8, 0]] })).toBe(false);
   });
 });

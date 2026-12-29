@@ -294,26 +294,27 @@ function addDonkey(root: THREE.Group, x: number, y: number, z: number, sample: (
     volume(0.24, 0.28, 0.3, 0.56, 1.22, 0),
     volume(0.28, 0.32, 0.32, -0.6, 1.2, 0),
     volume(0.34, 0.14, 0.26, -0.02, 0.92, 0),
-    volume(0.14, 0.14, 0.12, 0.78, 1.38, 0),
+    volume(0.18, 0.18, 0.16, 0.78, 1.36, 0),
+    volume(0.16, 0.18, 0.15, 0.96, 1.52, 0),
   );
 
-  addBone(donkey, bronze, 0.7, 1.4, 0, 1.22, 1.86, 0, 0.09, 0.07);
+  addBone(donkey, bronze, 0.68, 1.34, 0, 1.1, 1.7, 0, 0.16, 0.13);
   donkey.add(
-    volume(0.24, 0.17, 0.16, 1.4, 1.94, 0),
-    volume(0.16, 0.12, 0.13, 1.56, 1.8, 0, muzzle),
-    volume(0.09, 0.09, 0.1, 1.7, 1.74, 0, muzzle),
+    volume(0.24, 0.18, 0.16, 1.22, 1.78, 0),
+    volume(0.16, 0.12, 0.13, 1.42, 1.68, 0, muzzle),
+    volume(0.1, 0.09, 0.1, 1.58, 1.64, 0, muzzle),
   );
 
   const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.03, 0.05), dark);
   stripe.position.set(-0.04, 1.42, 0);
   donkey.add(stripe);
-  const mane = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.42, 0.08), dark);
-  mane.position.set(0.98, 1.66, 0);
-  mane.rotation.z = -0.62;
+  const mane = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.36, 0.08), dark);
+  mane.position.set(0.92, 1.58, 0);
+  mane.rotation.z = -0.55;
   donkey.add(mane);
 
   const nostrilL = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), dark);
-  nostrilL.position.set(1.76, 1.72, 0.05);
+  nostrilL.position.set(1.64, 1.62, 0.05);
   const nostrilR = nostrilL.clone();
   nostrilR.position.z = -0.05;
   donkey.add(nostrilL, nostrilR);
@@ -321,19 +322,19 @@ function addDonkey(root: THREE.Group, x: number, y: number, z: number, sample: (
   for (const side of [-1, 1]) {
     const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.26, 4, 8), bronze);
     ear.scale.set(1.02, 1, 0.46);
-    ear.position.set(1.38, 2.16, side * 0.12);
+    ear.position.set(1.2, 2.0, side * 0.12);
     ear.rotation.z = -0.08;
     ear.rotation.x = side * 0.16;
     ear.castShadow = true;
     donkey.add(ear);
     const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.16, 4, 8), dark);
     inner.scale.set(1.0, 1, 0.28);
-    inner.position.set(1.39, 2.15, side * 0.12);
+    inner.position.set(1.21, 1.99, side * 0.12);
     inner.rotation.z = -0.08;
     inner.rotation.x = side * 0.16;
     donkey.add(inner);
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 8), dark);
-    eye.position.set(1.48, 1.94, side * 0.14);
+    eye.position.set(1.3, 1.8, side * 0.14);
     donkey.add(eye);
   }
 
