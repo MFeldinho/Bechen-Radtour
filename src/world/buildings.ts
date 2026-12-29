@@ -16,11 +16,19 @@ float uM = vMapUv.x;
 float vM = vMapUv.y;
 float bay = 3.4;
 float fu = fract(uM / bay);
-float lower = step(1.6, vM) * (1.0 - step(6.8, vM));
-float slit = lower * step(0.32, fu) * step(fu, 0.68) * step(0.14, fract(vM / 2.2)) * step(fract(vM / 2.2), 0.82);
+float fv = fract(vM / 2.55);
+float window = step(1.05, vM) * step(0.22, fu) * step(fu, 0.78) * step(0.18, fv) * step(fv, 0.88);
+float frame = step(1.05, vM) * step(0.16, fu) * step(fu, 0.84) * step(0.12, fv) * step(fv, 0.94);
+float door = (1.0 - step(2.6, vM)) * step(0.34, fu) * step(fu, 0.66) * step(0.04, vM);
+float plinth = 1.0 - step(0.62, vM);
+float eave = step(0.92, fv) * step(1.05, vM);
 float course = step(0.88, fract(vM * 1.55));
-vec3 stone = mix(vec3(0.62, 0.56, 0.48), vec3(0.48, 0.44, 0.38), course);
-diffuseColor.rgb = mix(stone, vec3(0.08, 0.10, 0.12), slit * 0.9);`,
+vec3 stone = mix(vec3(0.70, 0.66, 0.58), vec3(0.52, 0.48, 0.42), course);
+diffuseColor.rgb = mix(stone, vec3(0.38, 0.34, 0.30), plinth * 0.85);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.28, 0.30, 0.32), eave * 0.7);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.74, 0.66), frame * 0.8);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.14, 0.18), window * 0.94);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.28, 0.16, 0.10), door);`,
       );
     };
     material.customProgramCacheKey = () => "bechen-civic-stone";
@@ -137,6 +145,37 @@ function cleanMaterial(color: number, roughness: number, map: THREE.Texture | nu
   return material;
 }
 
+function localizeCivicHeight(mesh: THREE.Mesh): void {
+  const geo = mesh.geometry;
+  const pos = geo.getAttribute("position");
+  const uv = geo.getAttribute("uv");
+  if (!pos || !uv) return;
+  const cell = 7;
+  const buckets = new Map<string, number>();
+  const keyOf = (x: number, z: number) => `${Math.floor(x / cell)}:${Math.floor(z / cell)}`;
+  for (let i = 0; i < pos.count; i++) {
+    const key = keyOf(pos.getX(i), pos.getZ(i));
+    const y = pos.getY(i);
+    const prev = buckets.get(key);
+    if (prev === undefined || y < prev) buckets.set(key, y);
+  }
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const ix = Math.floor(x / cell);
+    const iz = Math.floor(z / cell);
+    let base = pos.getY(i);
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        const sample = buckets.get(`${ix + dx}:${iz + dz}`);
+        if (sample !== undefined && sample < base) base = sample;
+      }
+    }
+    uv.setY(i, pos.getY(i) - base);
+  }
+  uv.needsUpdate = true;
+}
+
 function ensureFacadeUvs(mesh: THREE.Mesh): void {
   const geo = mesh.geometry;
   const pos = geo.getAttribute("position");
@@ -172,7 +211,7 @@ function paintMesh(root: THREE.Object3D, grain: THREE.Texture): void {
       const civic = name === "walls_civic";
       const cool = name === "walls_plaster_cool";
       const kind: FacadeKind = civic ? "civic" : cool ? "cool" : "warm";
-      const material = cleanMaterial(civic ? 0xc8c2b6 : cool ? 0xd5d8d6 : 0xf0ebe3, civic ? 0.8 : 0.86, grain);
+      const material = cleanMaterial(civic ? 0xb7b0a4 : cool ? 0xd5d8d6 : 0xf0ebe3, civic ? 0.8 : 0.86, grain);
       applyWindowLayer(material, kind);
       node.material = material;
       return;
@@ -266,6 +305,9 @@ export async function loadLod2Buildings(liftAt?: (x: number, z: number) => numbe
     liftChurchBuildings(lod2.scene, liftAt);
     liftChurchBuildings(foundations.scene, liftAt);
   }
+  lod2.scene.traverse((node) => {
+    if (node instanceof THREE.Mesh && node.name === "walls_civic") localizeCivicHeight(node);
+  });
   enableNearbyShadows(lod2.scene);
   enableNearbyShadows(foundations.scene);
   root.add(lod2.scene, foundations.scene);

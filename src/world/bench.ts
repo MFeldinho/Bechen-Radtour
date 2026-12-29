@@ -15,6 +15,11 @@ export function sidewalkWalkLane(halfWidth: number): number {
   return halfWidth + SIDEWALK_INNER_M + SIDEWALK_WIDTH_M * 0.38;
 }
 
+/** Pfostenmitte auf dem Gehweg, klar innerhalb von Bordstein und Gehwegrand. */
+export function binSidewalkOffset(halfWidth: number): number {
+  return halfWidth + SIDEWALK_INNER_M + SIDEWALK_WIDTH_M * 0.58;
+}
+
 export function furnitureOuterEdge(halfWidth: number, hasParking: boolean): number {
   if (hasParking) return halfWidth + PARKING_INNER_M + PARKING_WIDTH_M;
   return halfWidth + SIDEWALK_INNER_M + SIDEWALK_WIDTH_M;
@@ -31,7 +36,7 @@ export function clearBenchSpots(): void {
 }
 
 const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a32, roughness: 0.74 });
-const metal = new THREE.MeshStandardMaterial({ color: 0x9aa3aa, metalness: 0.48, roughness: 0.36 });
+const metal = new THREE.MeshStandardMaterial({ color: 0x6d767e, metalness: 0.42, roughness: 0.4 });
 const binMat = new THREE.MeshStandardMaterial({ color: 0x2f6a45, roughness: 0.52 });
 
 export function createParkBench(): THREE.Group {
@@ -62,10 +67,11 @@ export function createParkBench(): THREE.Group {
 export const BIN_POST_H = 0.7;
 export const BIN_CAN_H = 0.36;
 export const BIN_CAN_Y = 0.56;
-export const BIN_RIM_Y = 0.76;
+export const BIN_RIM_Y = 0.78;
 export const BIN_SIDEWALK_LIFT = 0.36;
-export const BIN_CAN_OFFSET = 0.38;
-export const BIN_BRACKET_Y = 0.66;
+export const BIN_CAN_OFFSET = 0.3;
+export const BIN_BRACKET_Y = 0.62;
+export const BIN_CAN_RADIUS = 0.155;
 
 function paintGeometry(geo: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
   const color = new THREE.Color(hex);
@@ -85,23 +91,27 @@ export function litterBinParts(): {
   can: THREE.BufferGeometry;
   rim: THREE.BufferGeometry;
   bracket: THREE.BufferGeometry;
+  lowerArm: THREE.BufferGeometry;
   collar: THREE.BufferGeometry;
   strap: THREE.BufferGeometry;
 } {
   const post = new THREE.CylinderGeometry(0.055, 0.062, BIN_POST_H, 12);
   post.translate(0, BIN_POST_H * 0.5, 0);
-  const can = new THREE.CylinderGeometry(0.155, 0.136, BIN_CAN_H, 16);
+  const can = new THREE.CylinderGeometry(BIN_CAN_RADIUS, 0.136, BIN_CAN_H, 16);
   can.translate(BIN_CAN_OFFSET, BIN_CAN_Y, 0);
-  const rim = new THREE.TorusGeometry(0.155, 0.014, 6, 18);
+  const rim = new THREE.TorusGeometry(BIN_CAN_RADIUS, 0.016, 6, 18);
   rim.rotateX(Math.PI / 2);
   rim.translate(BIN_CAN_OFFSET, BIN_RIM_Y, 0);
-  const bracket = new THREE.BoxGeometry(BIN_CAN_OFFSET + 0.1, 0.07, 0.09);
-  bracket.translate(BIN_CAN_OFFSET * 0.5, BIN_BRACKET_Y, 0);
-  const collar = new THREE.CylinderGeometry(0.078, 0.078, 0.05, 12);
-  collar.translate(0, BIN_POST_H - 0.025, 0);
-  const strap = new THREE.BoxGeometry(0.05, 0.2, 0.08);
-  strap.translate(BIN_CAN_OFFSET - 0.14, BIN_CAN_Y + 0.04, 0);
-  return { post, can, rim, bracket, collar, strap };
+  const reach = BIN_CAN_OFFSET - BIN_CAN_RADIUS + 0.1;
+  const bracket = new THREE.BoxGeometry(reach + 0.08, 0.07, 0.14);
+  bracket.translate(reach * 0.5, BIN_BRACKET_Y, 0);
+  const lowerArm = new THREE.BoxGeometry(reach + 0.04, 0.045, 0.08);
+  lowerArm.translate(reach * 0.5, BIN_CAN_Y - 0.08, 0);
+  const collar = new THREE.CylinderGeometry(0.08, 0.08, 0.055, 12);
+  collar.translate(0, BIN_POST_H - 0.03, 0);
+  const strap = new THREE.BoxGeometry(0.08, 0.26, 0.12);
+  strap.translate(BIN_CAN_OFFSET - BIN_CAN_RADIUS + 0.015, BIN_CAN_Y + 0.02, 0);
+  return { post, can, rim, bracket, lowerArm, collar, strap };
 }
 
 export function litterBinGeometry(): THREE.BufferGeometry {
@@ -109,9 +119,10 @@ export function litterBinGeometry(): THREE.BufferGeometry {
   const merged = mergeGeometries(
     [
       paintGeometry(parts.post, 0xb7c0c6),
-      paintGeometry(parts.bracket, 0xb7c0c6),
-      paintGeometry(parts.collar, 0xb7c0c6),
-      paintGeometry(parts.strap, 0xb7c0c6),
+      paintGeometry(parts.bracket, 0x4e585f),
+      paintGeometry(parts.lowerArm, 0x4e585f),
+      paintGeometry(parts.collar, 0x4e585f),
+      paintGeometry(parts.strap, 0x4e585f),
       paintGeometry(parts.can, 0x2f6a45),
       paintGeometry(parts.rim, 0xe4eaee),
     ],
@@ -121,6 +132,7 @@ export function litterBinGeometry(): THREE.BufferGeometry {
   parts.can.dispose();
   parts.rim.dispose();
   parts.bracket.dispose();
+  parts.lowerArm.dispose();
   parts.collar.dispose();
   parts.strap.dispose();
   if (!merged) throw new Error("Mülleimer-Geometrie fehlt.");
@@ -134,11 +146,12 @@ export function createLitterBin(): THREE.Group {
   const parts = litterBinParts();
   const post = new THREE.Mesh(parts.post, metal);
   const bracket = new THREE.Mesh(parts.bracket, metal);
+  const lowerArm = new THREE.Mesh(parts.lowerArm, metal);
   const collar = new THREE.Mesh(parts.collar, metal);
   const strap = new THREE.Mesh(parts.strap, metal);
   const can = new THREE.Mesh(parts.can, binMat);
   const rim = new THREE.Mesh(parts.rim, metal);
-  bin.add(post, bracket, collar, strap, can, rim);
+  bin.add(post, bracket, lowerArm, collar, strap, can, rim);
   mergeMeshesByMaterial(bin);
   bin.userData.keepBatch = true;
   return bin;

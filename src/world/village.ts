@@ -4,12 +4,15 @@ import { hashString } from "./geom";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { mergeMeshesByMaterial } from "./merge";
 import { CHURCH_STREET, ROUNDABOUT_ISLAND, ROUNDABOUT_OUTER_R } from "./landmarks";
-import { blockedSpot, collectRoadSamples, onCarriageway, roadsidePoint } from "./roadside";
+import { blockedSpot, collectRoadSamples, onCarriageway, placeOnSidewalk, roadsidePoint } from "./roadside";
 import { ASPHALT_MAIN_LIFT } from "./roads";
 import { ZEBRA_BAR_LENGTH_M, ZEBRA_BAR_WIDTH_M, ZEBRA_CROSSING, zebraBars } from "./zebra";
 import {
   benchOffsetFromRoad,
   benchYawAlongRoad,
+  binSidewalkOffset,
+  SIDEWALK_INNER_M,
+  SIDEWALK_WIDTH_M,
   createLitterBin,
   litterBinGeometry,
   createParkBench,
@@ -482,22 +485,34 @@ export function createVillageLife(
     { x: 26, z: 6, kind: "box" },
   ];
   for (const item of extras) {
+    if (item.kind === "bin") {
+      const near = samples.reduce(
+        (best, road) => (Math.hypot(road.x - item.x, road.z - item.z) < Math.hypot(best.x - item.x, best.z - item.z) ? road : best),
+        samples[0]!,
+      );
+      const walk = placeOnSidewalk(
+        samples,
+        near.x,
+        near.z,
+        near.yaw,
+        1,
+        0,
+        binSidewalkOffset(near.half),
+        SIDEWALK_INNER_M + 0.12,
+        SIDEWALK_INNER_M + SIDEWALK_WIDTH_M - 0.08,
+      );
+      if (!walk) continue;
+      const bin = createLitterBin();
+      bin.position.set(walk.x, surface(walk.x, walk.z), walk.z);
+      bin.rotation.y = near.yaw + Math.PI * 0.5;
+      root.add(bin);
+      rememberPost(walk.x, walk.z);
+      continue;
+    }
     const spot = placeOffRoad(item.x, item.z, 0, 2.3);
     if (!spot) continue;
     const y = sample(spot.x, spot.z);
-    if (item.kind === "post") {
-      const bin = createLitterBin();
-      bin.position.set(spot.x, surface(spot.x, spot.z), spot.z);
-      bin.rotation.y = Math.PI * 0.5;
-      root.add(bin);
-      rememberPost(spot.x, spot.z);
-    } else if (item.kind === "bin") {
-      const bin = createLitterBin();
-      bin.position.set(spot.x, surface(spot.x, spot.z), spot.z);
-      bin.rotation.y = Math.PI * 0.5;
-      root.add(bin);
-      rememberPost(spot.x, spot.z);
-    } else {
+    if (item.kind === "box") {
       const cab = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.86, 0.3), new THREE.MeshStandardMaterial({ color: 0x8d9398, metalness: 0.25, roughness: 0.5 }));
       cab.position.set(spot.x, y + 0.48, spot.z);
       root.add(cab);
@@ -743,12 +758,21 @@ export function createVillageLife(
     bench.rotation.y = benchYawAlongRoad(near.yaw);
     root.add(bench);
     registerBenchSpot(spot.x, spot.z);
+    const walkBin = placeOnSidewalk(
+      samples,
+      near.x,
+      near.z,
+      near.yaw,
+      1,
+      1.35,
+      binSidewalkOffset(near.half),
+      SIDEWALK_INNER_M + 0.12,
+      SIDEWALK_INNER_M + SIDEWALK_WIDTH_M - 0.08,
+    );
+    if (!walkBin) continue;
     const bin = createLitterBin();
-    const alongX = -Math.sin(near.yaw);
-    const alongZ = -Math.cos(near.yaw);
-    const walkBin = roadsidePoint(samples, near.x, near.z, near.yaw, 1, near.half + 1.58);
-    const binX = walkBin.x + alongX * 1.35;
-    const binZ = walkBin.z + alongZ * 1.35;
+    const binX = walkBin.x;
+    const binZ = walkBin.z;
     bin.position.set(binX, surface(binX, binZ), binZ);
     bin.rotation.y = near.yaw + Math.PI * 0.5;
     root.add(bin);
@@ -799,24 +823,43 @@ export function createVillageLife(
     root.add(bench);
     registerBenchSpot(startSpot.x, startSpot.z);
     rememberPost(startSpot.x, startSpot.z);
-    const bin = createLitterBin();
-    const alongX = -Math.sin(startRoad.yaw);
-    const alongZ = -Math.cos(startRoad.yaw);
-    const startWalk = roadsidePoint(samples, startRoad.x, startRoad.z, startRoad.yaw, startSide, startRoad.half + 1.58);
-    const startBinX = startWalk.x + alongX * 1.35;
-    const startBinZ = startWalk.z + alongZ * 1.35;
-    bin.position.set(startBinX, surface(startBinX, startBinZ), startBinZ);
-    bin.rotation.y = startRoad.yaw + Math.PI * 0.5;
-    root.add(bin);
-    rememberPost(startBinX, startBinZ);
-    root.userData.bench = {
-      x: startSpot.x,
-      z: startSpot.z,
-      yaw: startRoad.yaw,
-      side: startSide,
-      roadX: startRoad.x,
-      roadZ: startRoad.z,
-    };
+    const startWalk = placeOnSidewalk(
+      samples,
+      startRoad.x,
+      startRoad.z,
+      startRoad.yaw,
+      startSide,
+      1.35,
+      binSidewalkOffset(startRoad.half),
+      SIDEWALK_INNER_M + 0.12,
+      SIDEWALK_INNER_M + SIDEWALK_WIDTH_M - 0.08,
+    );
+    if (!startWalk) {
+      root.userData.bench = {
+        x: startSpot.x,
+        z: startSpot.z,
+        yaw: startRoad.yaw,
+        side: startSide,
+        roadX: startRoad.x,
+        roadZ: startRoad.z,
+      };
+    } else {
+      const bin = createLitterBin();
+      const startBinX = startWalk.x;
+      const startBinZ = startWalk.z;
+      bin.position.set(startBinX, surface(startBinX, startBinZ), startBinZ);
+      bin.rotation.y = startRoad.yaw + Math.PI * 0.5;
+      root.add(bin);
+      rememberPost(startBinX, startBinZ);
+      root.userData.bench = {
+        x: startSpot.x,
+        z: startSpot.z,
+        yaw: startRoad.yaw,
+        side: startSide,
+        roadX: startRoad.x,
+        roadZ: startRoad.z,
+      };
+    }
   }
   const signSpot = roadsidePoint(samples, startRoad.x, startRoad.z, startRoad.yaw, startSide, startRoad.half + 1.22);
   const signAlong = roadsidePoint(
@@ -1166,7 +1209,7 @@ function densifyOrtskern(
           drives.push({ x: drive.x, y: sample(drive.x, drive.z), z: drive.z, yaw: road.yaw });
         }
       }
-      const prop = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 1.62);
+      const prop = roadsidePoint(samples, road.x, road.z, road.yaw, side, binSidewalkOffset(road.half));
       if (nearChurch(prop.x, prop.z) || nearChurch(road.x, road.z)) continue;
       if (gardenOk(prop.x, prop.z) && hashString(`${prop.x}:bin`) > 0.9 && !nearBenchSpot(prop.x, prop.z, 2.4)) {
         bins.push({ x: prop.x, y: surface(prop.x, prop.z), z: prop.z, yaw: road.yaw });

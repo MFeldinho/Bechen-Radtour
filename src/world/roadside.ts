@@ -122,6 +122,60 @@ export function onCarriagewayIndexed(
   return false;
 }
 
+export function onSidewalkBand(
+  samples: RoadSample[],
+  x: number,
+  z: number,
+  inner: number,
+  outer: number,
+): boolean {
+  if (onCarriageway(samples, x, z, 0.08)) return false;
+  const near = nearestRoad(samples, x, z);
+  if (!near) return false;
+  const beyond = near.dist - near.sample.half;
+  return beyond >= inner && beyond <= outer;
+}
+
+/** Punkt auf der Gehwegmitte, entlang der Straße versetzt, damit Kurven den Pfosten nicht vom Gehweg schieben. */
+export function sidewalkPointAlong(
+  samples: RoadSample[],
+  x: number,
+  z: number,
+  yaw: number,
+  side: number,
+  along: number,
+  extra: number,
+): { x: number; z: number } {
+  const forwardX = -Math.sin(yaw);
+  const forwardZ = -Math.cos(yaw);
+  return roadsidePoint(samples, x + forwardX * along, z + forwardZ * along, yaw, side, extra);
+}
+
+/** Wählt einen Gehwegpunkt, der auch an Kreuzungen und Kurven neben der Fahrbahn bleibt. */
+export function placeOnSidewalk(
+  samples: RoadSample[],
+  x: number,
+  z: number,
+  yaw: number,
+  side: number,
+  along: number,
+  extra: number,
+  inner: number,
+  outer: number,
+): { x: number; z: number } | null {
+  for (const shift of [along, -along, along * 0.45, 0]) {
+    const spot = sidewalkPointAlong(samples, x, z, yaw, side, shift, extra);
+    if (onSidewalkBand(samples, spot.x, spot.z, inner, outer)) return spot;
+  }
+  const near = nearestRoad(samples, x, z);
+  if (!near) return null;
+  for (const trySide of [side, -side]) {
+    const spot = roadsidePoint(samples, near.sample.x, near.sample.z, near.sample.yaw, trySide, extra);
+    if (onSidewalkBand(samples, spot.x, spot.z, inner, outer)) return spot;
+  }
+  return null;
+}
+
 /** Rechts vom Fahrbahnrand, außerhalb von Start und Checkpoint-Ringen. */
 export function roadsidePoint(
   _samples: RoadSample[],

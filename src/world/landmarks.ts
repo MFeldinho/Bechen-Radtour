@@ -2,8 +2,8 @@ import * as THREE from "three";
 import type { RoadFeature } from "../game/worldData";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { mergeMeshesByMaterial } from "./merge";
-import { createLitterBin, createParkBench, registerBenchSpot } from "./bench";
-import { collectRoadSamples, roadsidePoint } from "./roadside";
+import { createLitterBin, createParkBench, registerBenchSpot, SIDEWALK_INNER_M, SIDEWALK_WIDTH_M } from "./bench";
+import { collectRoadSamples, nearestRoad, onCarriageway, roadsidePoint } from "./roadside";
 
 /** OSM-Mittelinsel des Kreisverkehrs an der Kölner Straße. */
 export const ROUNDABOUT_ISLAND = { x: 19.68, z: -13.03, radius: 6.6 };
@@ -73,8 +73,8 @@ function paintGeometry(geo: THREE.BufferGeometry, hex: number): THREE.BufferGeom
 }
 
 function flowerClusterGeometry(): THREE.BufferGeometry {
-  const petal = new THREE.SphereGeometry(0.09, 8, 6);
-  petal.scale(1.35, 0.42, 0.86);
+  const petal = new THREE.SphereGeometry(0.045, 7, 5);
+  petal.scale(1.15, 0.42, 0.85);
   const parts: THREE.BufferGeometry[] = [];
   const leafTones = [0x2f6a2c, 0x3a7a32, 0x275828, 0x458a38];
   const bloomTones = [0xd43348, 0xf0c43a, 0xe06832, 0xc44a8a, 0xf07888, 0xf2efe4];
@@ -91,23 +91,23 @@ function flowerClusterGeometry(): THREE.BufferGeometry {
       ),
     );
   }
-  for (let bloom = 0; bloom < 14; bloom++) {
-    const ox = Math.cos(bloom * 2.05) * (0.06 + (bloom % 4) * 0.062);
-    const oz = Math.sin(bloom * 2.05) * (0.055 + (bloom % 3) * 0.055);
-    const height = 0.34 + (bloom % 3) * 0.05;
-    const stem = new THREE.CylinderGeometry(0.01, 0.014, height, 5);
+  for (let bloom = 0; bloom < 16; bloom++) {
+    const ox = Math.cos(bloom * 2.05) * (0.08 + (bloom % 4) * 0.07);
+    const oz = Math.sin(bloom * 2.05) * (0.07 + (bloom % 3) * 0.062);
+    const height = 0.16 + (bloom % 3) * 0.03;
+    const stem = new THREE.CylinderGeometry(0.008, 0.012, height, 5);
     stem.translate(ox, height * 0.5 + 0.03, oz);
     parts.push(paintGeometry(stem, 0x2f6a2c));
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 6; i++) {
       const copy = petal.clone();
-      const ang = (i / 7) * Math.PI * 2 + bloom * 0.28;
+      const ang = (i / 6) * Math.PI * 2 + bloom * 0.28;
       copy.rotateY(ang);
-      copy.rotateZ(-0.42);
-      copy.translate(ox + Math.cos(ang) * 0.048, height + 0.05, oz + Math.sin(ang) * 0.048);
+      copy.rotateZ(-0.35);
+      copy.translate(ox + Math.cos(ang) * 0.028, height + 0.04, oz + Math.sin(ang) * 0.028);
       parts.push(paintGeometry(copy, bloomTones[bloom % bloomTones.length]!));
     }
-    const heart = new THREE.SphereGeometry(0.028, 6, 5);
-    heart.translate(ox, height + 0.058, oz);
+    const heart = new THREE.SphereGeometry(0.016, 6, 5);
+    heart.translate(ox, height + 0.046, oz);
     parts.push(paintGeometry(heart, 0xf0d060));
   }
   petal.dispose();
@@ -220,12 +220,12 @@ function addDonkey(root: THREE.Group, x: number, y: number, z: number, sample: (
     const ang = (i / 22) * Math.PI * 2 + (i % 2) * 0.12;
     const radius = 2.85 + (i % 4) * 0.28;
     bloomDummy.position.set(Math.cos(ang) * radius, 0.18, Math.sin(ang) * radius);
-    bloomDummy.scale.set(1.42 + (i % 3) * 0.12, 1.05, 1.32 + ((i + 1) % 2) * 0.1);
+    bloomDummy.scale.set(1.55 + (i % 3) * 0.1, 1.05, 1.42 + ((i + 1) % 2) * 0.08);
     bloomDummy.rotation.set(0.02, ang * 0.7, 0.01);
     bloomDummy.updateMatrix();
     cover.setMatrixAt(i, bloomDummy.matrix);
     bloomDummy.position.set(Math.cos(ang) * radius, 0.2, Math.sin(ang) * radius);
-    bloomDummy.scale.set(1.38 + (i % 3) * 0.1, 1.28, 1.32);
+    bloomDummy.scale.set(1.12 + (i % 3) * 0.06, 1.05, 1.08);
     bloomDummy.rotation.set(0, ang, 0);
     bloomDummy.updateMatrix();
     blooms.setMatrixAt(i, bloomDummy.matrix);
@@ -283,75 +283,75 @@ function addDonkey(root: THREE.Group, x: number, y: number, z: number, sample: (
     roughness: 0.52,
   });
 
-  // Narrower barrel than the stance, so the four legs stay outside the body from above.
+  // Schmaler Rumpf, damit Kopf, Hals, vier Beine und Schwanz von oben frei stehen.
   donkey.add(
-    volume(0.56, 0.3, 0.22, -0.02, 1.14, 0),
-    volume(0.26, 0.28, 0.2, 0.48, 1.18, 0),
-    volume(0.3, 0.32, 0.22, -0.56, 1.16, 0),
-    volume(0.34, 0.14, 0.16, -0.04, 0.88, 0),
-    volume(0.16, 0.16, 0.13, 0.68, 1.3, 0),
+    volume(0.62, 0.28, 0.2, -0.04, 1.16, 0),
+    volume(0.24, 0.26, 0.18, 0.5, 1.2, 0),
+    volume(0.28, 0.3, 0.2, -0.58, 1.18, 0),
+    volume(0.22, 0.12, 0.14, -0.02, 0.9, 0),
+    volume(0.14, 0.14, 0.12, 0.7, 1.34, 0),
   );
 
-  addBone(donkey, bronze, 0.6, 1.34, 0, 1.1, 1.82, 0, 0.15, 0.12);
+  addBone(donkey, bronze, 0.62, 1.36, 0, 1.18, 1.78, 0, 0.13, 0.11);
   donkey.add(
-    volume(0.22, 0.17, 0.14, 1.3, 1.9, 0),
-    volume(0.28, 0.11, 0.1, 1.6, 1.72, 0, muzzle),
-    volume(0.13, 0.08, 0.085, 1.84, 1.66, 0, muzzle),
+    volume(0.24, 0.18, 0.13, 1.38, 1.86, 0),
+    volume(0.3, 0.12, 0.1, 1.7, 1.7, 0, muzzle),
+    volume(0.14, 0.09, 0.08, 1.96, 1.64, 0, muzzle),
   );
 
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.045, 0.1), dark);
-  stripe.position.set(-0.04, 1.44, 0);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.05, 0.08), dark);
+  stripe.position.set(-0.02, 1.46, 0);
   donkey.add(stripe);
-  const mane = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.52, 0.09), dark);
-  mane.position.set(0.92, 1.66, 0);
-  mane.rotation.z = -0.62;
+  const mane = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.46, 0.07), dark);
+  mane.position.set(0.98, 1.64, 0);
+  mane.rotation.z = -0.55;
   donkey.add(mane);
 
-  const nostrilL = new THREE.Mesh(new THREE.SphereGeometry(0.026, 6, 6), dark);
-  nostrilL.position.set(1.92, 1.64, 0.05);
+  const nostrilL = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), dark);
+  nostrilL.position.set(2.04, 1.62, 0.045);
   const nostrilR = nostrilL.clone();
-  nostrilR.position.z = -0.05;
+  nostrilR.position.z = -0.045;
   donkey.add(nostrilL, nostrilR);
 
   for (const side of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.078, 0.96, 5, 10), bronze);
-    ear.scale.set(1.2, 1, 0.34);
-    ear.position.set(1.16, 2.42, side * 0.28);
-    ear.rotation.z = -0.12;
-    ear.rotation.x = side * 0.52;
+    const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 1.15, 5, 10), bronze);
+    ear.scale.set(1.15, 1, 0.42);
+    ear.position.set(1.22, 2.48, side * 0.42);
+    ear.rotation.z = -0.08;
+    ear.rotation.x = side * 0.72;
     ear.castShadow = true;
     donkey.add(ear);
-    const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.72, 4, 8), dark);
-    inner.scale.set(1.02, 1, 0.22);
-    inner.position.set(1.18, 2.38, side * 0.28);
-    inner.rotation.z = -0.12;
-    inner.rotation.x = side * 0.52;
+    const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.04, 0.86, 4, 8), dark);
+    inner.scale.set(1.02, 1, 0.24);
+    inner.position.set(1.24, 2.44, side * 0.42);
+    inner.rotation.z = -0.08;
+    inner.rotation.x = side * 0.72;
     donkey.add(inner);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), dark);
-    eye.position.set(1.42, 1.94, side * 0.14);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 8, 8), dark);
+    eye.position.set(1.5, 1.9, side * 0.13);
     donkey.add(eye);
   }
 
-  addBone(donkey, bronze, -0.86, 1.24, 0, -1.58, 1.02, 0.06, 0.055, 0.032);
-  const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), dark);
-  tuft.scale.set(0.85, 1.35, 0.7);
-  tuft.position.set(-1.66, 0.9, 0.08);
+  addBone(donkey, bronze, -0.88, 1.22, 0, -1.72, 0.92, 0.02, 0.06, 0.035);
+  const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), dark);
+  tuft.scale.set(0.7, 1.45, 0.62);
+  tuft.position.set(-1.82, 0.78, 0.02);
   donkey.add(tuft);
 
   for (const side of [-1, 1] as const) {
-    const frontHip: [number, number, number] = [0.4, 0.88, side * 0.16];
-    const frontKnee: [number, number, number] = [0.5, 0.46, side * 0.38];
-    const frontHoof: [number, number, number] = [0.56, 0.05, side * 0.48];
-    const rearHip: [number, number, number] = [-0.5, 0.88, side * 0.17];
-    const rearKnee: [number, number, number] = [-0.62, 0.46, side * 0.4];
-    const rearHoof: [number, number, number] = [-0.7, 0.05, side * 0.5];
+    const frontHip: [number, number, number] = [0.42, 0.9, side * 0.14];
+    const frontKnee: [number, number, number] = [0.58, 0.48, side * 0.52];
+    const frontHoof: [number, number, number] = [0.7, 0.06, side * 0.7];
+    const rearHip: [number, number, number] = [-0.52, 0.9, side * 0.15];
+    const rearKnee: [number, number, number] = [-0.7, 0.48, side * 0.54];
+    const rearHoof: [number, number, number] = [-0.84, 0.06, side * 0.72];
     for (const [hip, knee, hoof] of [
       [frontHip, frontKnee, frontHoof],
       [rearHip, rearKnee, rearHoof],
     ] as const) {
-      addBone(donkey, bronze, hip[0], hip[1], hip[2], knee[0], knee[1], knee[2], 0.11, 0.085);
-      addBone(donkey, bronze, knee[0], knee[1], knee[2], hoof[0], hoof[1] + 0.07, hoof[2], 0.08, 0.06);
-      const hoofMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.1, 0.15), dark);
+      addBone(donkey, bronze, hip[0], hip[1], hip[2], knee[0], knee[1], knee[2], 0.13, 0.1);
+      addBone(donkey, bronze, knee[0], knee[1], knee[2], hoof[0], hoof[1] + 0.08, hoof[2], 0.095, 0.07);
+      const hoofMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.11, 0.18), dark);
       hoofMesh.position.set(hoof[0], hoof[1], hoof[2]);
       donkey.add(hoofMesh);
     }
@@ -823,10 +823,17 @@ function entranceSpot(
     if (!want(road.x, road.z)) continue;
     const dist = Math.hypot(road.x, road.z);
     if (dist < 145 || dist > 230) continue;
-    const side = 1;
-    const spot = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 1.7);
+    const walk = road.half + SIDEWALK_INNER_M + SIDEWALK_WIDTH_M * 0.52;
     const score = Math.abs(dist - 185);
-    if (!best || score < best.score) best = { x: spot.x, z: spot.z, yaw: road.yaw + Math.PI, score };
+    for (const side of [1, -1]) {
+      const spot = roadsidePoint(samples, road.x, road.z, road.yaw, side, walk);
+      if (onCarriageway(samples, spot.x, spot.z, 0.15)) continue;
+      const near = nearestRoad(samples, spot.x, spot.z);
+      if (!near) continue;
+      const beyond = near.dist - near.sample.half;
+      if (beyond < SIDEWALK_INNER_M + 0.12 || beyond > SIDEWALK_INNER_M + SIDEWALK_WIDTH_M - 0.08) continue;
+      if (!best || score < best.score) best = { x: spot.x, z: spot.z, yaw: road.yaw + Math.PI, score };
+    }
   }
   if (!best) return null;
   void sample;

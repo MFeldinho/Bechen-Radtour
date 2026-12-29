@@ -3,12 +3,17 @@ import {
   BENCH_DEPTH_M,
   BENCH_WALK_CLEAR_M,
   BIN_BRACKET_Y,
+  BIN_CAN_H,
   BIN_CAN_OFFSET,
+  BIN_CAN_RADIUS,
   BIN_CAN_Y,
   BIN_POST_H,
   BIN_RIM_Y,
+  SIDEWALK_INNER_M,
+  SIDEWALK_WIDTH_M,
   benchOffsetFromRoad,
   benchYawAlongRoad,
+  binSidewalkOffset,
   furnitureOuterEdge,
   roadYawFromDelta,
   sidewalkWalkLane,
@@ -52,8 +57,18 @@ describe("Parkbänke und Straßenschilder", () => {
     expect(BIN_CAN_Y - 0.18).toBeGreaterThan(0.28);
     expect(BIN_BRACKET_Y).toBeLessThan(BIN_RIM_Y);
     expect(BIN_BRACKET_Y).toBeGreaterThan(BIN_CAN_Y);
-    expect(BIN_CAN_OFFSET).toBeGreaterThan(0.28);
-    expect(BIN_CAN_OFFSET).toBeLessThan(0.46);
+    expect(BIN_CAN_OFFSET).toBeGreaterThan(0.24);
+    expect(BIN_CAN_OFFSET).toBeLessThan(0.4);
+    expect(BIN_CAN_OFFSET - BIN_CAN_RADIUS).toBeLessThan(0.2);
+    expect(BIN_BRACKET_Y).toBeGreaterThan(BIN_CAN_Y - BIN_CAN_H * 0.5);
+  });
+
+  it("stellt jeden Mülleimerpfosten auf den Gehweg", () => {
+    for (const half of [2.55, 2.8, 3.2, 3.6]) {
+      const offset = binSidewalkOffset(half);
+      expect(offset).toBeGreaterThan(half + SIDEWALK_INNER_M + 0.2);
+      expect(offset).toBeLessThan(half + SIDEWALK_INNER_M + SIDEWALK_WIDTH_M - 0.15);
+    }
   });
 
   it("stellt Briefkästen auf einen Pfosten statt frei in die Luft", () => {

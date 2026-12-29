@@ -82,7 +82,8 @@ jobs:
             git rm -rf --ignore-unmatch . >/dev/null 2>&1 || true
             find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
           fi
-          rm -rf "pr-${PR_NUMBER}"
+          rm -rf node_modules "pr-${PR_NUMBER}"
+          git rm -rf --ignore-unmatch node_modules >/dev/null 2>&1 || true
           mkdir -p "pr-${PR_NUMBER}"
           cp -R /tmp/preview-dist/. "pr-${PR_NUMBER}/"
           {
@@ -99,7 +100,7 @@ jobs:
             echo '</html>'
           } > index.html
           touch .nojekyll
-          git add -A
+          git add -A -- . ':!node_modules'
           if git diff --cached --quiet; then
             echo "Preview branch already up to date"
           else

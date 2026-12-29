@@ -412,11 +412,11 @@ async function boot(): Promise<void> {
       const midX = bx + sideX * 0.25;
       const midZ = bz + sideZ * 0.25;
       cameraRig.inspect = {
-        x: midX + alongX * 2.8 + sideX * 0.55,
-        y: by + 1.28,
-        z: midZ + alongZ * 2.8 + sideZ * 0.55,
+        x: midX + alongX * 1.85 + sideX * 1.15,
+        y: by + 0.95,
+        z: midZ + alongZ * 1.85 + sideZ * 1.15,
         lookX: midX,
-        lookY: by + 0.36,
+        lookY: by + 0.52,
         lookZ: midZ,
       };
     } else if (mode === "passanten") {
@@ -457,11 +457,11 @@ async function boot(): Promise<void> {
       const py = ped?.y ?? world.sample(px, pz);
       const face = faceDir(ped?.yaw ?? 0);
       cameraRig.inspect = {
-        x: px + face.x * 4.05,
-        y: py + 1.28,
-        z: pz + face.z * 4.05,
+        x: px + face.x * 2.15,
+        y: py + 1.52,
+        z: pz + face.z * 2.15,
         lookX: px,
-        lookY: py + 0.92,
+        lookY: py + 1.42,
         lookZ: pz,
       };
     } else if (mode === "auto") {
