@@ -1230,3 +1230,179 @@ test("fährt, springt und turbot per Touch im mobilen Querformat", async ({ page
   expect(peakY, `Sprung ohne Höhengewinn: vorher ${heightBefore}, Peak ${peakY}, Proben ${hopSamples.map((y) => y.toFixed(3)).join(",")}`).toBeGreaterThan(heightBefore + 0.1);
   await page.mouse.up();
 });
+
+test("blendet die Ortstafel samt Pfosten und Schatten aus", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "nur Desktop");
+  await page.goto("/");
+  await waitUntilReady(page);
+  await page.waitForFunction(() => Boolean((window as Window & { __bechenWorld?: unknown }).__bechenWorld), null, {
+    timeout: 60_000,
+  });
+
+  const report = await page.evaluate(() => {
+    const world = (window as Window & {
+      __bechenWorld?: {
+        scene: {
+          getObjectByName: (name: string) => {
+            traverse: (fn: (node: any) => void) => void;
+            userData: { townSigns?: { x: number; z: number }[] };
+          } | undefined;
+          traverse: (fn: (node: any) => void) => void;
+        };
+        camera: unknown;
+        renderer: {
+          info: { render: { calls: number }; autoReset: boolean };
+          render: (scene: unknown, camera: unknown) => void;
+        };
+        sample: (x: number, z: number) => number;
+      };
+    }).__bechenWorld;
+    if (!world) throw new Error("Welt fehlt");
+
+    const spots = [
+      { x: 11.4, z: 16.5 },
+      { x: 34.5, z: -28.5 },
+    ];
+    const landmarks = world.scene.getObjectByName("landmarks");
+    const listed = landmarks?.userData.townSigns ?? [];
+
+    const isVisible = (node: any) => {
+      let current = node;
+      while (current) {
+        if (current.visible === false) return false;
+        current = current.parent;
+      }
+      return true;
+    };
+
+    const worldPoint = (node: any, x: number, y: number, z: number) => {
+      node.updateWorldMatrix?.(true, false);
+      const e = node.matrixWorld.elements;
+      return {
+        x: e[0] * x + e[4] * y + e[8] * z + e[12],
+        y: e[1] * x + e[5] * y + e[9] * z + e[13],
+        z: e[2] * x + e[6] * y + e[10] * z + e[14],
+      };
+    };
+
+    const boardMeshes: any[] = [];
+    landmarks?.traverse((node: any) => {
+      if (!node.isMesh || !node.geometry) return;
+      const material = Array.isArray(node.material) ? node.material[0] : node.material;
+      if (!material?.map) return;
+      node.geometry.computeBoundingBox?.();
+      const box = node.geometry.boundingBox;
+      if (!box) return;
+      const sx = box.max.x - box.min.x;
+      const sy = box.max.y - box.min.y;
+      const sz = box.max.z - box.min.z;
+      const looksLikeBoard = sy > 0.85 && sy < 1.0 && Math.max(sx, sz) > 1.6 && Math.max(sx, sz) < 2.1;
+      if (!looksLikeBoard) return;
+      const center = worldPoint(
+        node,
+        (box.min.x + box.max.x) * 0.5,
+        (box.min.y + box.max.y) * 0.5,
+        (box.min.z + box.max.z) * 0.5,
+      );
+      if (spots.some((spot) => Math.hypot(center.x - spot.x, center.z - spot.z) < 2.4)) {
+        boardMeshes.push(node);
+      }
+    });
+
+    const poleVertices = spots.map((spot) => {
+      const ground = world.sample(spot.x, spot.z);
+      let count = 0;
+      world.scene.traverse((node: any) => {
+        if (!node.isMesh || !node.geometry || !isVisible(node)) return;
+        const pos = node.geometry.attributes?.position;
+        if (!pos) return;
+        for (let i = 0; i < pos.count; i += 1) {
+          const point = worldPoint(node, pos.getX(i), pos.getY(i), pos.getZ(i));
+          const radial = Math.hypot(point.x - spot.x, point.z - spot.z);
+          if (radial < 0.12 && point.y > ground + 0.15 && point.y < ground + 2.6) count += 1;
+        }
+      });
+      return count;
+    });
+
+    const visibleBoards = boardMeshes.filter((mesh) => isVisible(mesh));
+    const labeledBoards = visibleBoards.filter((mesh) => {
+      const material = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+      return Boolean(material?.map);
+    });
+    const shadowCasters = [...visibleBoards].filter((mesh) => mesh.castShadow);
+    world.scene.traverse((node: any) => {
+      if (!node.isMesh || !node.castShadow || !isVisible(node) || !node.geometry) return;
+      const pos = node.geometry.attributes?.position;
+      if (!pos) return;
+      for (const spot of spots) {
+        const ground = world.sample(spot.x, spot.z);
+        for (let i = 0; i < pos.count; i += 1) {
+          const point = worldPoint(node, pos.getX(i), pos.getY(i), pos.getZ(i));
+          if (
+            Math.hypot(point.x - spot.x, point.z - spot.z) < 1.3 &&
+            point.y > ground + 0.15 &&
+            point.y < ground + 2.9
+          ) {
+            shadowCasters.push(node);
+            return;
+          }
+        }
+      }
+    });
+
+    const renderer = world.renderer;
+    const previousAuto = renderer.info.autoReset;
+    renderer.info.autoReset = false;
+    renderer.info.render.calls = 0;
+    renderer.render(world.scene, world.camera);
+    const callsWith = renderer.info.render.calls;
+    const previousVisible = boardMeshes.map((mesh) => mesh.visible);
+    for (const mesh of boardMeshes) mesh.visible = false;
+    renderer.info.render.calls = 0;
+    renderer.render(world.scene, world.camera);
+    const callsWithout = renderer.info.render.calls;
+    boardMeshes.forEach((mesh, index) => {
+      mesh.visible = previousVisible[index]!;
+    });
+    renderer.info.autoReset = previousAuto;
+
+    const sidewalk = spots.map((spot) => {
+      const ground = world.sample(spot.x, spot.z);
+      let hitY = Number.NEGATIVE_INFINITY;
+      world.scene.traverse((node: any) => {
+        if (!node.isMesh || !node.geometry || !isVisible(node)) return;
+        if (boardMeshes.includes(node)) return;
+        const pos = node.geometry.attributes?.position;
+        if (!pos) return;
+        for (let i = 0; i < pos.count; i += 1) {
+          const point = worldPoint(node, pos.getX(i), pos.getY(i), pos.getZ(i));
+          if (Math.hypot(point.x - spot.x, point.z - spot.z) < 0.55 && point.y < ground + 0.35) {
+            hitY = Math.max(hitY, point.y);
+          }
+        }
+      });
+      return { ground, hitY };
+    });
+
+    return {
+      listed: listed.length,
+      visibleBoards: visibleBoards.length,
+      labeledBoards: labeledBoards.length,
+      poleVertices,
+      shadowCasters: shadowCasters.length,
+      drawCallsOnSigns: callsWith - callsWithout,
+      sidewalk,
+    };
+  });
+
+  expect(report.visibleBoards, `sichtbare Ortstafel-Tafeln: ${report.visibleBoards}`).toBe(0);
+  expect(report.labeledBoards, `sichtbare Ortstafel-Beschriftung: ${report.labeledBoards}`).toBe(0);
+  expect(report.poleVertices, `Pfosten-Vertices an der Ortstafel: ${report.poleVertices.join(",")}`).toEqual([0, 0]);
+  expect(report.shadowCasters, `Schattenwerfer der Ortstafel: ${report.shadowCasters}`).toBe(0);
+  expect(report.drawCallsOnSigns, `Draw Calls auf die Ortstafel: ${report.drawCallsOnSigns}`).toBe(0);
+  expect(report.listed, "Minimap- und QA-Liste der Ortstafel").toBe(0);
+  for (const sample of report.sidewalk) {
+    expect(sample.hitY, "Gehweg an der Ortstafel fehlt").toBeGreaterThan(sample.ground - 0.05);
+  }
+});
