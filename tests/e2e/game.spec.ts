@@ -358,7 +358,7 @@ test("vergleicht die festen QA-Ansichten", async ({ page }, testInfo) => {
     }, mode);
     await page.waitForFunction(() => document.body.dataset.qaFrame !== "0", null, { timeout: 90_000 });
     await expect(page).toHaveScreenshot(`qa-${mode}.png`, {
-      maxDiffPixelRatio: 0.02,
+      maxDiffPixelRatio: 0.01,
       animations: "disabled",
       timeout: 20_000,
     });

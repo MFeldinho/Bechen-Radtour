@@ -166,7 +166,7 @@ async function boot(): Promise<void> {
   const renderScene = (now: number) => {
     bike.root.visible = !cameraRig.inspect;
     bike.update(ride, now / 1000, world.sample);
-    world.traffic.update(qaMode && cameraRig.inspect ? 0 : now / 1000, 0.016, ride.x, ride.z);
+    world.traffic.update(qaMode ? 0 : now / 1000, 0.016, ride.x, ride.z);
     cameraRig.update(world.camera, ride, 0.016, world.sample);
     world.sky.update(ride.x, ride.height, ride.z);
     world.vegetation.update(now / 1000);
