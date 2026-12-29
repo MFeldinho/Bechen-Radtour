@@ -1445,13 +1445,13 @@ test("meldet beim mobilen Reload keine AudioContext-Warnung und startet Ton nach
   });
 
   await page.addInitScript(() => {
-    const created: { state: string }[] = [];
+    const contexts: AudioContext[] = [];
     const wrap = (Orig: typeof AudioContext | undefined) => {
       if (!Orig) return Orig;
       return class extends Orig {
         constructor(...args: ConstructorParameters<typeof AudioContext>) {
           super(...args);
-          created.push({ state: this.state });
+          contexts.push(this);
         }
       };
     };
@@ -1460,7 +1460,7 @@ test("meldet beim mobilen Reload keine AudioContext-Warnung und startet Ton nach
     if (webkit) {
       (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext = wrap(webkit) as typeof AudioContext;
     }
-    (window as Window & { __audioCreated?: { state: string }[] }).__audioCreated = created;
+    (window as Window & { __audioCtxs?: AudioContext[] }).__audioCtxs = contexts;
   });
 
   const bootWithoutStart = async () => {
@@ -1477,22 +1477,20 @@ test("meldet beim mobilen Reload keine AudioContext-Warnung und startet Ton nach
   const audioWarnings = warnings.filter((text) => /AudioContext was not allowed to start|must be resumed \(or created\) after a user gesture/i.test(text));
   expect(audioWarnings, audioWarnings.join("\n")).toEqual([]);
 
-  const beforeTap = await page.evaluate(() => (window as Window & { __audioCreated?: { state: string }[] }).__audioCreated ?? []);
-  expect(beforeTap, "AudioContext vor der ersten Geste").toEqual([]);
+  const beforeTap = await page.evaluate(() => (window as Window & { __audioCtxs?: AudioContext[] }).__audioCtxs?.length ?? 0);
+  expect(beforeTap, "AudioContext vor der ersten Geste").toBe(0);
 
   await page.getByTestId("start-go").tap();
   await expect(page.getByTestId("start-screen")).toBeHidden({ timeout: 30_000 });
 
-  const afterTap = await page.evaluate(() => {
-    const created = (window as Window & { __audioCreated?: { state: string }[] }).__audioCreated ?? [];
-    return created;
-  });
-  expect(afterTap.length, "Ton startet nach dem ersten Tippen").toBeGreaterThan(0);
-
-  await page.getByTestId("btn-hop").tap();
-  const running = await page.evaluate(() => {
-    const created = (window as Window & { __audioCreated?: { state: string }[] }).__audioCreated ?? [];
-    return created.some((entry) => entry.state === "running" || entry.state === "suspended");
-  });
-  expect(running, "AudioContext bleibt nach dem Tippen aktiv").toBe(true);
+  await expect
+    .poll(
+      async () =>
+        page.evaluate(() => {
+          const contexts = (window as Window & { __audioCtxs?: AudioContext[] }).__audioCtxs ?? [];
+          return contexts.map((ctx) => ctx.state);
+        }),
+      { timeout: 10_000, message: "AudioContext muss nach dem ersten Tippen running sein" },
+    )
+    .toEqual(["running"]);
 });
