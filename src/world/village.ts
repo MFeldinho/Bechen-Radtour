@@ -4,7 +4,15 @@ import { hashString } from "./geom";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { mergeMeshesByMaterial } from "./merge";
 import { CHURCH_STREET, ROUNDABOUT_ISLAND, ROUNDABOUT_OUTER_R } from "./landmarks";
-import { blockedSpot, collectRoadSamples, onCarriageway, placeOnSidewalk, roadsidePoint } from "./roadside";
+import {
+  blockedSpot,
+  collectClearanceSamples,
+  collectRoadSamples,
+  hedgeCrossesCorridor,
+  onCarriageway,
+  placeOnSidewalk,
+  roadsidePoint,
+} from "./roadside";
 import { ASPHALT_MAIN_LIFT } from "./roads";
 import { ZEBRA_BAR_LENGTH_M, ZEBRA_BAR_WIDTH_M, ZEBRA_CROSSING, zebraBars } from "./zebra";
 import {
@@ -156,6 +164,9 @@ export function createVillageLife(
 ): THREE.Group {
   const root = new THREE.Group();
   const samples = collectRoadSamples(roads, 280);
+  const corridors = collectClearanceSamples(roads, 280);
+  const hedgeFits = (x: number, z: number, yaw: number, width: number, length: number) =>
+    !hedgeCrossesCorridor(corridors, x, z, yaw, width, length);
   const benchFeet: { x: number; y: number; z: number }[] = [];
   const streetSigns: { x: number; y: number; z: number }[] = [];
   const lamps: { x: number; y: number; z: number; yaw: number }[] = [];
@@ -184,11 +195,11 @@ export function createVillageLife(
     lamps.push({ x: spot.x, y: sample(spot.x, spot.z), z: spot.z, yaw: road.yaw });
     rememberPost(spot.x, spot.z);
     const hedgeSpot = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 6.55);
-    if (tryPlace(hedgeSpot.x, hedgeSpot.z) && hashString(`${spot.x}:hedge`) > 0.4) {
+    if (tryPlace(hedgeSpot.x, hedgeSpot.z) && hashString(`${spot.x}:hedge`) > 0.4 && hedgeFits(hedgeSpot.x, hedgeSpot.z, road.yaw, 0.46, 2.4)) {
       hedges.push({ x: hedgeSpot.x, y: sample(hedgeSpot.x, hedgeSpot.z), z: hedgeSpot.z, yaw: road.yaw });
     }
     const fenceSpot = roadsidePoint(samples, road.x, road.z, road.yaw, -side, road.half + 6.45);
-    if (tryPlace(fenceSpot.x, fenceSpot.z) && hashString(`${spot.x}:fence`) > 0.62) {
+    if (tryPlace(fenceSpot.x, fenceSpot.z) && hashString(`${spot.x}:fence`) > 0.62 && hedgeFits(fenceSpot.x, fenceSpot.z, road.yaw, 0.08, 2.2)) {
       fences.push({ x: fenceSpot.x, y: sample(fenceSpot.x, fenceSpot.z), z: fenceSpot.z, yaw: road.yaw });
     }
   }
@@ -973,7 +984,8 @@ export function createVillageLife(
     finish(chimneyMesh, root);
   }
 
-  densifyOrtskern(root, samples, sample, tryPlace, nearChurch, nearRoundabout, placedShops, posts, surface);
+  densifyOrtskern(root, samples, corridors, sample, tryPlace, nearChurch, nearRoundabout, placedShops, posts, surface);
+  root.userData.hedgeCorridors = corridors.length;
   addManholes(root, samples, sample);
   dressFacades(root, lod2, samples, sample);
   atlasSignBoards(root);
@@ -1007,6 +1019,13 @@ export function createVillageLife(
   root.userData.litterBins = litterBins;
   root.userData.benches = benchFeet;
   root.userData.streetSigns = streetSigns;
+  root.userData.hedges = hedges.map((item) => ({
+    x: item.x,
+    z: item.z,
+    yaw: item.yaw,
+    width: 0.46,
+    length: 2.4,
+  }));
 
   return root;
 }
@@ -1146,6 +1165,7 @@ function atlasSignBoards(root: THREE.Group): void {
 function densifyOrtskern(
   root: THREE.Group,
   samples: ReturnType<typeof collectRoadSamples>,
+  corridors: ReturnType<typeof collectRoadSamples>,
   sample: (x: number, z: number) => number,
   tryPlace: (x: number, z: number) => boolean,
   nearChurch: (x: number, z: number) => boolean,
@@ -1194,13 +1214,14 @@ function densifyOrtskern(
         gardens.push({ x: garden.x, y: sample(garden.x, garden.z), z: garden.z, yaw: road.yaw });
       }
       const hedge = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 6.55);
-      if (gardenOk(hedge.x, hedge.z)) {
-        hedges.push({ x: hedge.x, y: sample(hedge.x, hedge.z), z: hedge.z, yaw: road.yaw, s: 0.95 + hashString(`${hedge.x}:h`) * 0.28 });
+      const hedgeScale = 0.95 + hashString(`${hedge.x}:h`) * 0.18;
+      if (gardenOk(hedge.x, hedge.z) && !hedgeCrossesCorridor(corridors, hedge.x, hedge.z, road.yaw, 0.55 * hedgeScale, 2.7 * hedgeScale)) {
+        hedges.push({ x: hedge.x, y: sample(hedge.x, hedge.z), z: hedge.z, yaw: road.yaw, s: hedgeScale });
       }
       const wall = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 6.35);
-      if (hashString(`${road.x}:${side}:wall`) > 0.38 && gardenOk(wall.x, wall.z)) {
+      if (hashString(`${road.x}:${side}:wall`) > 0.38 && gardenOk(wall.x, wall.z) && !hedgeCrossesCorridor(corridors, wall.x, wall.z, road.yaw, 0.28, 4.4)) {
         walls.push({ x: wall.x, y: sample(wall.x, wall.z), z: wall.z, yaw: road.yaw });
-      } else if (hashString(`${road.x}:${side}:fence`) > 0.42 && gardenOk(wall.x, wall.z)) {
+      } else if (hashString(`${road.x}:${side}:fence`) > 0.42 && gardenOk(wall.x, wall.z) && !hedgeCrossesCorridor(corridors, wall.x, wall.z, road.yaw, 0.08, 4.2)) {
         fences.push({ x: wall.x, y: sample(wall.x, wall.z), z: wall.z, yaw: road.yaw });
       }
       const shrub = roadsidePoint(samples, road.x, road.z, road.yaw, side, road.half + 6.35);
@@ -1250,13 +1271,20 @@ function densifyOrtskern(
   finish(gardenMesh, root, false);
 
   const hedgeMesh = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.55, 1.15, 4.6),
+    new THREE.BoxGeometry(0.55, 1.15, 2.7),
     new THREE.MeshStandardMaterial({ color: 0x3d6230, roughness: 0.92 }),
     Math.max(1, hedges.length),
   );
   hedges.forEach((item, i) => place(hedgeMesh, i, item.x, item.y + 0.48, item.z, item.yaw, item.s));
   hedgeMesh.count = hedges.length;
   finish(hedgeMesh, root);
+  root.userData.coreHedges = hedges.map((item) => ({
+    x: item.x,
+    z: item.z,
+    yaw: item.yaw,
+    width: 0.55 * item.s,
+    length: 2.7 * item.s,
+  }));
 
   const wallMesh = new THREE.InstancedMesh(
     new THREE.BoxGeometry(0.28, 0.42, 4.4),

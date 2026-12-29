@@ -79,6 +79,137 @@ export function onCarriageway(samples: RoadSample[], x: number, z: number, margi
   return false;
 }
 
+const PATH_TYPES = new Set(["footway", "path", "cycleway", "track", "steps", "bridleway", "pedestrian", "service"]);
+
+function pathHalfWidth(type: string): number {
+  if (type === "cycleway") return 1.2;
+  if (type === "track" || type === "service") return 1.4;
+  return 0.95;
+}
+
+function sampleRoadLines(
+  roads: RoadFeature[],
+  radius: number,
+  step: number,
+  accept: (road: RoadFeature) => boolean,
+  halfOf: (road: RoadFeature) => number,
+): RoadSample[] {
+  const samples: RoadSample[] = [];
+  for (const road of roads) {
+    if (!accept(road) || road.pts.length < 2) continue;
+    const half = halfOf(road);
+    for (let i = 1; i < road.pts.length; i++) {
+      const a = road.pts[i - 1]!;
+      const b = road.pts[i]!;
+      const dx = b[0] - a[0];
+      const dz = b[1] - a[1];
+      const len = Math.hypot(dx, dz);
+      if (len < 0.4) continue;
+      const yaw = Math.atan2(-dx / len, -dz / len);
+      const steps = Math.max(1, Math.ceil(len / step));
+      for (let s = 0; s <= steps; s++) {
+        const t = s / steps;
+        const x = a[0] + dx * t;
+        const z = a[1] + dz * t;
+        if (Math.hypot(x, z) > radius) continue;
+        samples.push({ x, z, half, yaw, name: road.name ?? "", type: road.type });
+      }
+    }
+  }
+  return samples;
+}
+
+/** Gehwege, Pfade und Wirtschaftswege, die Hecken nicht kreuzen dürfen. */
+export function collectPathSamples(roads: RoadFeature[], radius = 480): RoadSample[] {
+  return sampleRoadLines(roads, radius, 1.1, (road) => PATH_TYPES.has(road.type), (road) => pathHalfWidth(road.type));
+}
+
+const DRIVEABLE_TYPES = new Set([
+  "primary",
+  "primary_link",
+  "secondary",
+  "tertiary",
+  "residential",
+  "unclassified",
+  "living_street",
+]);
+
+const SIDEWALK_OUTER_M = 1.63;
+
+/** Gehwegstreifen neben der Fahrbahn, die Hecken ebenfalls freihalten müssen. */
+export function collectSidewalkSamples(roads: RoadFeature[], radius = 480): RoadSample[] {
+  return sampleRoadLines(
+    roads,
+    radius,
+    1.1,
+    (road) => DRIVEABLE_TYPES.has(road.type),
+    (road) => roadHalfWidth(road.type) + SIDEWALK_OUTER_M,
+  );
+}
+
+/** Kreisring des Kreisels, unabhängig von den OSM-Zufahrten. */
+export function collectRoundaboutSamples(radius = 480): RoadSample[] {
+  const islandX = 19.68;
+  const islandZ = -13.03;
+  const inner = 6.95;
+  const outer = 13.4;
+  const mid = (inner + outer) * 0.5;
+  const half = (outer - inner) * 0.5 + 0.35;
+  const samples: RoadSample[] = [];
+  const steps = 72;
+  for (let i = 0; i < steps; i++) {
+    const ang = (i / steps) * Math.PI * 2;
+    const x = islandX + Math.cos(ang) * mid;
+    const z = islandZ + Math.sin(ang) * mid;
+    if (Math.hypot(x, z) > radius) continue;
+    samples.push({ x, z, half, yaw: ang, name: "Kreisel", type: "roundabout" });
+  }
+  return samples;
+}
+
+/** Dichte Stichprobe von Fahrbahn, Gehwegen, Wegen und Kreisel für die Heckenprüfung. */
+export function collectClearanceSamples(roads: RoadFeature[], radius = 480): RoadSample[] {
+  const roadsOnly = sampleRoadLines(
+    roads,
+    radius,
+    1.1,
+    (road) => DRIVEABLE_TYPES.has(road.type),
+    (road) => roadHalfWidth(road.type),
+  );
+  return roadsOnly
+    .concat(collectSidewalkSamples(roads, radius))
+    .concat(collectPathSamples(roads, radius))
+    .concat(collectRoundaboutSamples(radius));
+}
+
+/** Prüft die ganze Heckenfläche, nicht nur den Mittelpunkt. */
+export function hedgeCrossesCorridor(
+  corridors: RoadSample[],
+  x: number,
+  z: number,
+  yaw: number,
+  width: number,
+  length: number,
+  margin = 0.28,
+): boolean {
+  const halfW = width * 0.5;
+  const halfL = length * 0.5;
+  const cos = Math.cos(yaw);
+  const sin = Math.sin(yaw);
+  const probes: [number, number][] = [[0, 0]];
+  for (const lx of [-halfW, 0, halfW]) {
+    for (const lz of [-halfL, -halfL * 0.5, 0, halfL * 0.5, halfL]) {
+      probes.push([lx, lz]);
+    }
+  }
+  for (const [lx, lz] of probes) {
+    const px = x + lx * cos + lz * sin;
+    const pz = z - lx * sin + lz * cos;
+    if (onCarriageway(corridors, px, pz, margin)) return true;
+  }
+  return false;
+}
+
 export interface RoadSampleIndex {
   cell: number;
   buckets: Map<string, RoadSample[]>;

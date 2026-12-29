@@ -244,6 +244,53 @@ async function boot(): Promise<void> {
       ride.mode = "ground";
       ride.flyBlend = 0;
       ride.height = world.sample(ride.x, ride.z) + 1.05;
+    } else if (mode === "zebrastreifen-start") {
+      const zebra = world.scene.getObjectByName("village")?.userData.zebra as { x: number; z: number; yaw: number } | undefined;
+      const zx = zebra?.x ?? 8.2;
+      const zz = zebra?.z ?? 16.4;
+      const yaw = zebra?.yaw ?? 0.3;
+      const ground = world.sample(zx, zz);
+      const forwardX = -Math.sin(yaw);
+      const forwardZ = -Math.cos(yaw);
+      ride.x = zx - forwardX * 7.4;
+      ride.z = zz - forwardZ * 7.4;
+      ride.headingDeg = headingBetween(ride.x, ride.z, zx, zz);
+      ride.mode = "ground";
+      ride.flyBlend = 0;
+      ride.height = world.sample(ride.x, ride.z) + 1.05;
+      cameraRig.inspect = {
+        x: zx - forwardX * 8.2 + forwardZ * 1.6,
+        y: ground + 1.72,
+        z: zz - forwardZ * 8.2 - forwardX * 1.6,
+        lookX: zx + forwardX * 1.4,
+        lookY: ground + 0.15,
+        lookZ: zz + forwardZ * 1.4,
+      };
+    } else if (mode === "kreisel-zufahrt") {
+      const islandX = 19.68;
+      const islandZ = -13.03;
+      const fromX = 5;
+      const fromZ = 24;
+      const dx = islandX - fromX;
+      const dz = islandZ - fromZ;
+      const len = Math.hypot(dx, dz) || 1;
+      const mouthX = islandX - (dx / len) * 16.2;
+      const mouthZ = islandZ - (dz / len) * 16.2;
+      const ground = world.sample(mouthX, mouthZ);
+      ride.x = mouthX - (dx / len) * 4.5;
+      ride.z = mouthZ - (dz / len) * 4.5;
+      ride.headingDeg = headingBetween(ride.x, ride.z, islandX, islandZ);
+      ride.mode = "ground";
+      ride.flyBlend = 0;
+      ride.height = world.sample(ride.x, ride.z) + 1.05;
+      cameraRig.inspect = {
+        x: mouthX - (dx / len) * 5.2,
+        y: ground + 1.62,
+        z: mouthZ - (dz / len) * 5.2,
+        lookX: mouthX + (dx / len) * 3.4,
+        lookY: ground + 0.35,
+        lookZ: mouthZ + (dz / len) * 3.4,
+      };
     } else if (mode === "zebra") {
       const zebra = world.scene.getObjectByName("village")?.userData.zebra as { x: number; z: number; yaw: number } | undefined;
       const zx = zebra?.x ?? 8.2;

@@ -9,6 +9,9 @@ export const ROUNDABOUT_INNER_R = 6.95;
 export const ROUNDABOUT_OUTER_R = 13.4;
 export const ROUNDABOUT_LANE_R = 10.15;
 export const ROUNDABOUT_ISLAND_LIFT_M = 0.04;
+export const DONKEY_SCALE = 2.05;
+export const DONKEY_CAP_LENGTH_M = 4.72;
+export const DONKEY_CAP_WIDTH_M = 2.32;
 
 /** Odenthaler Straße vor St. Antonius, OSM-Mittellinie. */
 export const CHURCH_STREET: [number, number][] = [
@@ -243,31 +246,34 @@ function addDonkey(root: THREE.Group, x: number, y: number, z: number, sample: (
   });
   const dark = new THREE.MeshStandardMaterial({ color: 0x2a2118, metalness: 0.28, roughness: 0.55 });
 
+  const statue = new THREE.Group();
+  const approachX = 5 - x;
+  const approachZ = 24 - z;
+  // Sockel und Esel teilen dieselbe Drehung, damit die Hufe auf der Platte bleiben.
+  statue.rotation.y = Math.atan2(-approachZ, approachX) + Math.PI * 0.5;
+  island.add(statue);
+
   const pedestal = new THREE.Mesh(new THREE.BoxGeometry(4.55, 0.72, 2.15), brick);
   pedestal.position.set(0, 0.44, 0);
   pedestal.castShadow = true;
   pedestal.receiveShadow = true;
-  island.add(pedestal);
+  statue.add(pedestal);
   const cap = new THREE.Mesh(
-    new THREE.BoxGeometry(4.72, 0.08, 2.32),
+    new THREE.BoxGeometry(DONKEY_CAP_LENGTH_M, 0.08, DONKEY_CAP_WIDTH_M),
     new THREE.MeshStandardMaterial({ color: 0x8d8478, roughness: 0.72 }),
   );
   cap.position.set(0, 0.84, 0);
-  island.add(cap);
+  statue.add(cap);
   const plaque = new THREE.Mesh(
     new THREE.BoxGeometry(0.86, 0.26, 0.035),
     new THREE.MeshStandardMaterial({ color: 0xc9b48a, metalness: 0.55, roughness: 0.35 }),
   );
   plaque.position.set(0, 0.46, 1.1);
-  island.add(plaque);
+  statue.add(plaque);
 
   const donkey = new THREE.Group();
-  const approachX = 5 - x;
-  const approachZ = 24 - z;
-  // Profile toward the approach, so rider, top view and flight all read head, ears, barrel, legs and tail.
-  donkey.rotation.y = Math.atan2(-approachZ, approachX) + Math.PI * 0.5;
   donkey.position.y = 0.88;
-  donkey.scale.setScalar(2.05);
+  donkey.scale.setScalar(DONKEY_SCALE);
 
   const volume = (rx: number, ry: number, rz: number, px: number, py: number, pz: number, material: THREE.Material = bronze) => {
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 14), material);
@@ -291,43 +297,43 @@ function addDonkey(root: THREE.Group, x: number, y: number, z: number, sample: (
     volume(0.14, 0.14, 0.12, 0.78, 1.38, 0),
   );
 
-  addBone(donkey, bronze, 0.7, 1.4, 0, 1.28, 1.9, 0, 0.09, 0.07);
+  addBone(donkey, bronze, 0.7, 1.4, 0, 1.22, 1.86, 0, 0.09, 0.07);
   donkey.add(
-    volume(0.26, 0.17, 0.16, 1.5, 1.96, 0),
-    volume(0.4, 0.11, 0.11, 1.9, 1.74, 0, muzzle),
-    volume(0.18, 0.09, 0.09, 2.24, 1.66, 0, muzzle),
+    volume(0.24, 0.17, 0.16, 1.4, 1.94, 0),
+    volume(0.16, 0.12, 0.13, 1.56, 1.8, 0, muzzle),
+    volume(0.09, 0.09, 0.1, 1.7, 1.74, 0, muzzle),
   );
 
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.045, 0.06), dark);
-  stripe.position.set(-0.04, 1.52, 0);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.03, 0.05), dark);
+  stripe.position.set(-0.04, 1.42, 0);
   donkey.add(stripe);
-  const mane = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.52, 0.08), dark);
-  mane.position.set(1.02, 1.7, 0);
+  const mane = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.42, 0.08), dark);
+  mane.position.set(0.98, 1.66, 0);
   mane.rotation.z = -0.62;
   donkey.add(mane);
 
-  const nostrilL = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), dark);
-  nostrilL.position.set(2.18, 1.64, 0.05);
+  const nostrilL = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 6), dark);
+  nostrilL.position.set(1.76, 1.72, 0.05);
   const nostrilR = nostrilL.clone();
   nostrilR.position.z = -0.05;
   donkey.add(nostrilL, nostrilR);
 
   for (const side of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 1.02, 5, 10), bronze);
-    ear.scale.set(1.05, 1, 0.48);
-    ear.position.set(1.32, 2.62, side * 0.34);
+    const ear = new THREE.Mesh(new THREE.CapsuleGeometry(0.048, 0.26, 4, 8), bronze);
+    ear.scale.set(1.02, 1, 0.46);
+    ear.position.set(1.38, 2.16, side * 0.12);
     ear.rotation.z = -0.08;
-    ear.rotation.x = side * 0.62;
+    ear.rotation.x = side * 0.16;
     ear.castShadow = true;
     donkey.add(ear);
-    const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.76, 4, 8), dark);
-    inner.scale.set(1.0, 1, 0.24);
-    inner.position.set(1.34, 2.6, side * 0.34);
+    const inner = new THREE.Mesh(new THREE.CapsuleGeometry(0.024, 0.16, 4, 8), dark);
+    inner.scale.set(1.0, 1, 0.28);
+    inner.position.set(1.39, 2.15, side * 0.12);
     inner.rotation.z = -0.08;
-    inner.rotation.x = side * 0.62;
+    inner.rotation.x = side * 0.16;
     donkey.add(inner);
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.038, 8, 8), dark);
-    eye.position.set(1.54, 1.96, side * 0.14);
+    eye.position.set(1.48, 1.94, side * 0.14);
     donkey.add(eye);
   }
 
@@ -338,12 +344,12 @@ function addDonkey(root: THREE.Group, x: number, y: number, z: number, sample: (
   donkey.add(tuft);
 
   for (const side of [-1, 1] as const) {
-    const frontHip: [number, number, number] = [0.46, 0.92, side * 0.38];
-    const frontKnee: [number, number, number] = [0.56, 0.5, side * 0.62];
-    const frontHoof: [number, number, number] = [0.6, 0.07, side * 0.78];
-    const rearHip: [number, number, number] = [-0.52, 0.92, side * 0.38];
-    const rearKnee: [number, number, number] = [-0.64, 0.5, side * 0.64];
-    const rearHoof: [number, number, number] = [-0.7, 0.07, side * 0.8];
+    const frontHip: [number, number, number] = [0.46, 0.92, side * 0.22];
+    const frontKnee: [number, number, number] = [0.56, 0.5, side * 0.3];
+    const frontHoof: [number, number, number] = [0.6, 0.05, side * 0.34];
+    const rearHip: [number, number, number] = [-0.52, 0.92, side * 0.22];
+    const rearKnee: [number, number, number] = [-0.64, 0.5, side * 0.32];
+    const rearHoof: [number, number, number] = [-0.7, 0.05, side * 0.36];
     for (const [hip, knee, hoof] of [
       [frontHip, frontKnee, frontHoof],
       [rearHip, rearKnee, rearHoof],
@@ -356,9 +362,34 @@ function addDonkey(root: THREE.Group, x: number, y: number, z: number, sample: (
     }
   }
 
+  const hoofLocals = [
+    [0.6, 0.05, 0.34],
+    [0.6, 0.05, -0.34],
+    [-0.7, 0.05, 0.36],
+    [-0.7, 0.05, -0.36],
+  ] as const;
+  statue.add(donkey);
+  island.updateMatrixWorld(true);
+  const hoofWorld = hoofLocals.map(([hx, hy, hz]) => {
+    const point = new THREE.Vector3(hx, hy, hz);
+    donkey.localToWorld(point);
+    return { x: point.x, y: point.y, z: point.z };
+  });
   mergeMeshesByMaterial(donkey);
-  island.add(donkey);
   root.add(island);
+  root.userData.donkey = {
+    scale: DONKEY_SCALE,
+    capLength: DONKEY_CAP_LENGTH_M,
+    capWidth: DONKEY_CAP_WIDTH_M,
+    capTop: island.position.y + 0.88,
+    yaw: statue.rotation.y,
+    origin: { x: island.position.x, z: island.position.z },
+    hooves: hoofWorld,
+    maxLength: 8.2,
+    maxWidth: 2.1,
+    maxHeight: 5.4,
+    maxSnout: 3.9,
+  };
 }
 
 function makeClockTexture(): THREE.CanvasTexture {

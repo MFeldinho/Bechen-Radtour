@@ -38,6 +38,9 @@ function blocksLandmarkView(x: number, z: number): boolean {
   if (Math.hypot(x + 136.14, z + 16.08) < 24) return true;
   if (Math.hypot(x + 117.98, z + 26.57) < 22) return true;
   if (Math.hypot(x + 80, z + 0.4) < 14) return true;
+  // Krone hinter dem Kirchwegweiser wirkt in der Fassadenansicht wie schwebend.
+  if (Math.hypot(x + 131.5, z - 12.1) < 7.5) return true;
+  if (Math.hypot(x + 155.8, z - 17.3) < 6.5) return true;
   const ax = -80;
   const az = -0.4;
   const bx = -128;

@@ -395,7 +395,7 @@ test("vergleicht die festen QA-Ansichten", async ({ page }, testInfo) => {
   await page.addStyleTag({
     content: "[data-testid=hud], [data-testid=minimap], [data-testid=touch-controls], [data-testid=menu-toggle] { visibility: hidden !important; }",
   });
-  for (const mode of ["kreisel-fahrt", "kreisel-flug", "esel-oben", "fassade", "gleitschirm", "tonne"] as const) {
+  for (const mode of ["kreisel-fahrt", "kreisel-flug", "esel-oben", "fassade", "gleitschirm", "tonne", "zebrastreifen-start", "kreisel-zufahrt"] as const) {
     await page.evaluate((nextMode) => {
       const qa = (window as Window & { __bechenQA?: { setMode: (mode: string) => void } }).__bechenQA;
       if (!qa) throw new Error("QA-Hilfe fehlt");
@@ -607,6 +607,162 @@ test("hält jede Baumkrone über einem Stamm und nah am Gelände", async ({ page
   expect(report.missing).toBe(0);
   expect(report.worstGap).toBeGreaterThan(0.4);
   expect(report.worstGap).toBeLessThan(8);
+});
+
+test("setzt den Esel auf den Sockel und hält seine Maße", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "nur Desktop");
+  await waitForQa(page);
+  const report = await page.evaluate(() => {
+    const world = (window as Window & { __bechenWorld?: any }).__bechenWorld;
+    const landmarks = world?.scene.getObjectByName("landmarks");
+    const donkey = landmarks?.userData.donkey;
+    if (!world || !landmarks || !donkey) throw new Error("Esel fehlt");
+    const yaw = donkey.yaw as number;
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const hooves = (donkey.hooves as { x: number; y: number; z: number }[]).map((hoof) => {
+      const dx = hoof.x - donkey.origin.x;
+      const dz = hoof.z - donkey.origin.z;
+      const localX = dx * cos - dz * sin;
+      const localZ = dx * sin + dz * cos;
+      return {
+        localX,
+        localZ,
+        onCap: Math.abs(localX) <= donkey.capLength * 0.5 - 0.08 && Math.abs(localZ) <= donkey.capWidth * 0.5 - 0.08,
+        gap: Math.abs(hoof.y - 0.05 * donkey.scale - donkey.capTop),
+      };
+    });
+    const yawCos = Math.cos(yaw);
+    const yawSin = Math.sin(yaw);
+    let minLX = Infinity;
+    let maxLX = -Infinity;
+    let minLZ = Infinity;
+    let maxLZ = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    let verts = 0;
+    const hoofHits = [0, 0, 0, 0];
+    landmarks.traverse((node: any) => {
+      if (!node?.isMesh || !node.geometry?.attributes?.position) return;
+      const pos = node.geometry.attributes.position;
+      node.updateWorldMatrix(true, false);
+      const e = node.matrixWorld.elements;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        const wx = e[0] * x + e[4] * y + e[8] * z + e[12];
+        const wy = e[1] * x + e[5] * y + e[9] * z + e[13];
+        const wz = e[2] * x + e[6] * y + e[10] * z + e[14];
+        if (Math.hypot(wx - donkey.origin.x, wz - donkey.origin.z) > 5.4) continue;
+        if (wy < donkey.capTop + 0.08) continue;
+        const dx = wx - donkey.origin.x;
+        const dz = wz - donkey.origin.z;
+        const lx = dx * yawCos - dz * yawSin;
+        const lz = dx * yawSin + dz * yawCos;
+        verts += 1;
+        minLX = Math.min(minLX, lx);
+        maxLX = Math.max(maxLX, lx);
+        minLZ = Math.min(minLZ, lz);
+        maxLZ = Math.max(maxLZ, lz);
+        minY = Math.min(minY, wy);
+        maxY = Math.max(maxY, wy);
+        if (wy >= donkey.capTop + 0.05 && wy <= donkey.capTop + 0.28) {
+          hooves.forEach((hoof, index) => {
+            if (Math.hypot(lx - hoof.localX, lz - hoof.localZ) < 0.28) hoofHits[index] += 1;
+          });
+        }
+      }
+    });
+    return {
+      hoofCount: hooves.length,
+      hoovesOnCap: hooves.every((hoof) => hoof.onCap && hoof.gap < 0.08),
+      hoofMeshHits: hoofHits,
+      verts,
+      length: maxLX - minLX,
+      width: maxLZ - minLZ,
+      height: maxY - minY,
+      snout: maxLX,
+      maxLength: donkey.maxLength,
+      maxWidth: donkey.maxWidth,
+      maxHeight: donkey.maxHeight,
+      maxSnout: donkey.maxSnout,
+    };
+  });
+  expect(report.hoofCount).toBe(4);
+  expect(report.hoovesOnCap).toBe(true);
+  expect(report.hoofMeshHits.every((count) => count > 0)).toBe(true);
+  expect(report.verts).toBeGreaterThan(200);
+  expect(report.length).toBeLessThan(report.maxLength);
+  expect(report.width).toBeLessThan(report.maxWidth);
+  expect(report.snout).toBeLessThan(report.maxSnout);
+  expect(report.height).toBeGreaterThan(3.2);
+  expect(report.height).toBeLessThan(report.maxHeight);
+});
+
+test("legt Hecken entlang der Grenzen und frei von Straßen und Wegen", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "nur Desktop");
+  await waitForQa(page);
+  const report = await page.evaluate(() => {
+    const world = (window as Window & { __bechenWorld?: any }).__bechenWorld;
+    const village = world?.scene.getObjectByName("village");
+    const hedges = [...(village?.userData.hedges ?? []), ...(village?.userData.coreHedges ?? [])] as {
+      x: number;
+      z: number;
+      yaw: number;
+      width: number;
+      length: number;
+    }[];
+    return { count: hedges.length, hedges };
+  });
+  expect(report.count).toBeGreaterThan(8);
+  const crossings = await page.evaluate(async (hedges) => {
+    const data = await fetch("/assets/bechen/bechen-osm-utm.json").then((response) => response.json());
+    const corridors: { x: number; z: number; half: number }[] = [];
+    const add = (road: { type: string; pts: [number, number][] }, half: number) => {
+      for (let i = 1; i < road.pts.length; i++) {
+        const a = road.pts[i - 1]!;
+        const b = road.pts[i]!;
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const steps = Math.max(1, Math.ceil(len / 2.4));
+        for (let s = 0; s <= steps; s++) {
+          const t = s / steps;
+          corridors.push({ x: a[0] + (b[0] - a[0]) * t, z: a[1] + (b[1] - a[1]) * t, half });
+        }
+      }
+    };
+    for (const road of data.roads as { type: string; pts: [number, number][] }[]) {
+      if (["primary", "primary_link", "secondary", "tertiary", "residential", "unclassified", "living_street"].includes(road.type)) {
+        const half = road.type === "primary" || road.type === "primary_link" ? 3.6 : road.type === "secondary" ? 3.2 : road.type === "tertiary" ? 2.8 : 2.55;
+        add(road, half);
+        add(road, half + 1.63);
+      } else if (["footway", "path", "cycleway", "track", "steps", "bridleway", "pedestrian", "service"].includes(road.type)) {
+        add(road, road.type === "cycleway" ? 1.2 : road.type === "track" || road.type === "service" ? 1.4 : 0.95);
+      }
+    }
+    for (let i = 0; i < 72; i++) {
+      const ang = (i / 72) * Math.PI * 2;
+      corridors.push({ x: 19.68 + Math.cos(ang) * 10.15, z: -13.03 + Math.sin(ang) * 10.15, half: 3.6 });
+    }
+    let hits = 0;
+    for (const hedge of hedges) {
+      const cos = Math.cos(hedge.yaw);
+      const sin = Math.sin(hedge.yaw);
+      const halfW = hedge.width * 0.5;
+      const halfL = hedge.length * 0.5;
+      let crossed = false;
+      for (const lx of [-halfW, 0, halfW]) {
+        for (const lz of [-halfL, 0, halfL]) {
+          const px = hedge.x + lx * cos + lz * sin;
+          const pz = hedge.z - lx * sin + lz * cos;
+          if (corridors.some((sample) => Math.hypot(px - sample.x, pz - sample.z) < sample.half + 0.2)) crossed = true;
+        }
+      }
+      if (crossed) hits += 1;
+    }
+    return hits;
+  }, report.hedges);
+  expect(crossings).toBe(0);
 });
 
 test("legt Zebrastreifen und Leitlinien gerade vor den Start", async ({ page }, testInfo) => {

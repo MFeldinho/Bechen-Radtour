@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { binSidewalkOffset, SIDEWALK_INNER_M, SIDEWALK_WIDTH_M } from "../../src/world/bench";
 import {
+  collectClearanceSamples,
+  collectPathSamples,
   collectRoadSamples,
+  collectSidewalkSamples,
+  hedgeCrossesCorridor,
   indexRoadSamples,
   nearestRoad,
   onCarriageway,
@@ -70,5 +74,22 @@ describe("Fahrbahn-Index", () => {
     const cornerBeyond = cornerNear!.dist - cornerNear!.sample.half;
     expect(cornerBeyond).toBeGreaterThan(SIDEWALK_INNER_M + 0.12);
     expect(cornerBeyond).toBeLessThan(SIDEWALK_INNER_M + SIDEWALK_WIDTH_M - 0.08);
+  });
+
+  it("erkennt Hecken, die eine Straße oder einen Weg kreuzen", () => {
+    const samples = collectRoadSamples([road], 80);
+    const path = collectPathSamples(
+      [{ type: "footway", name: "Pfad", pts: [[8, 8], [8, 18]] }],
+      80,
+    );
+    expect(path.length).toBeGreaterThan(2);
+    expect(hedgeCrossesCorridor(samples, 10, 0, 0, 0.55, 4.6)).toBe(true);
+    expect(hedgeCrossesCorridor(samples, 10, 8.2, 0, 0.55, 4.6)).toBe(false);
+    expect(hedgeCrossesCorridor(path, 8, 12, 0, 0.55, 4.6)).toBe(true);
+    expect(hedgeCrossesCorridor(path, 12, 12, 0, 0.55, 4.6)).toBe(false);
+    const walks = collectSidewalkSamples([road], 80);
+    expect(walks.length).toBeGreaterThan(2);
+    expect(hedgeCrossesCorridor(walks, 10, 4.6, 0, 0.55, 2.7)).toBe(true);
+    expect(hedgeCrossesCorridor(collectClearanceSamples([road], 80), 10, 8.4, Math.PI / 2, 0.55, 2.7)).toBe(false);
   });
 });

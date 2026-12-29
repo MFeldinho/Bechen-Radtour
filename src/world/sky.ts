@@ -56,6 +56,9 @@ function createAfternoonSky(hdri: THREE.Texture): THREE.Mesh {
         float u = atan(dir.z, dir.x) * 0.15915494309 + 0.5;
         float v = asin(clamp(dir.y, -1.0, 1.0)) * 0.31830988618 + 0.5;
         vec3 hdri = texture2D(skyMap, vec2(u, v)).rgb;
+        float seam = min(u, 1.0 - u);
+        vec3 seamCol = mix(texture2D(skyMap, vec2(0.001, v)).rgb, texture2D(skyMap, vec2(0.999, v)).rgb, 0.5);
+        hdri = mix(seamCol, hdri, smoothstep(0.0, 0.035, seam));
         float luma = dot(hdri, vec3(0.2126, 0.7152, 0.0722));
         float height = clamp(dir.y, 0.0, 1.0);
         vec3 zenith = vec3(0.18, 0.32, 0.54);
@@ -63,8 +66,8 @@ function createAfternoonSky(hdri: THREE.Texture): THREE.Mesh {
         vec3 horizon = vec3(1.18, 0.46, 0.16);
         vec3 sky = mix(horizon, mid, smoothstep(0.0, 0.28, height));
         sky = mix(sky, zenith, smoothstep(0.22, 0.82, height));
-        float n = fbm(vec2(u * 2.6, v * 1.7));
-        float n2 = fbm(vec2(u * 5.4 + 1.8, v * 3.2));
+        float n = fbm(vec2(dir.x * 2.4 + dir.y * 0.7, dir.z * 2.4 - dir.y * 0.4));
+        float n2 = fbm(vec2(dir.z * 4.6 + 1.8, dir.x * 4.6 + dir.y * 1.3));
         float cloudMask = smoothstep(0.40, 0.62, n * 0.72 + n2 * 0.28);
         float blob = 0.0;
         blob += smoothstep(0.22, 0.0, length((vec2(u, v) - vec2(0.16, 0.58)) * vec2(1.7, 3.4)));
