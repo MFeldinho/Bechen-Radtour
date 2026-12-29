@@ -752,21 +752,26 @@ export function createRoads(
     }),
     3,
   );
-  add(
-    asphaltMain,
-    pbrMaterial(textures.asphalt, {
-      color: 0x454240,
-      roughness: 1,
-      metalness: 0.0,
-      envMapIntensity: 0,
-      normalMap: null,
-      roughnessMap: null,
-      polygonOffset: true,
-      polygonOffsetFactor: ASPHALT_MAIN_POLY_OFFSET,
-      polygonOffsetUnits: ASPHALT_MAIN_POLY_OFFSET,
-    }),
-    4,
-  );
+  if (!asphaltMain.isEmpty()) {
+    const mesh = new THREE.Mesh(
+      toGeometry(asphaltMain),
+      pbrMaterial(textures.asphalt, {
+        color: 0x454240,
+        roughness: 1,
+        metalness: 0.0,
+        envMapIntensity: 0,
+        normalMap: null,
+        roughnessMap: null,
+        polygonOffset: true,
+        polygonOffsetFactor: ASPHALT_MAIN_POLY_OFFSET,
+        polygonOffsetUnits: ASPHALT_MAIN_POLY_OFFSET,
+      }),
+    );
+    mesh.name = "asphalt-main";
+    mesh.receiveShadow = true;
+    mesh.renderOrder = 4;
+    root.add(mesh);
+  }
   // Schlieren kamen von Z-Fighting: Fahrbahn, unbeleuchtete Linien und Decals lagen auf derselben Höhe.
   // Der Ring liegt jetzt höher, ohne Zusatz-Decals, mit Polygon-Offset und beleuchtetem Lambert-Material.
   const ringMesh = new THREE.Mesh(
@@ -837,6 +842,104 @@ export function createRoads(
 
 export function roadWidthFor(road: RoadFeature): number {
   return roadWidth(road);
+}
+
+const ZEBRA_ASPHALT_CLEAR_M = 0.014;
+
+function heightOnTriangle(
+  x: number,
+  z: number,
+  ax: number,
+  ay: number,
+  az: number,
+  bx: number,
+  by: number,
+  bz: number,
+  cx: number,
+  cy: number,
+  cz: number,
+): number | null {
+  const v0x = cx - ax;
+  const v0z = cz - az;
+  const v1x = bx - ax;
+  const v1z = bz - az;
+  const v2x = x - ax;
+  const v2z = z - az;
+  const dot00 = v0x * v0x + v0z * v0z;
+  const dot01 = v0x * v1x + v0z * v1z;
+  const dot02 = v0x * v2x + v0z * v2z;
+  const dot11 = v1x * v1x + v1z * v1z;
+  const dot12 = v1x * v2x + v1z * v2z;
+  const inv = 1 / (dot00 * dot11 - dot01 * dot01 || 1);
+  const u = (dot11 * dot02 - dot01 * dot12) * inv;
+  const v = (dot00 * dot12 - dot01 * dot02) * inv;
+  if (u < -0.002 || v < -0.002 || u + v > 1.002) return null;
+  return ay + v * (by - ay) + u * (cy - ay);
+}
+
+/** Legt die Zebrastreifen auf die fertige Fahrbahn, unabhängig vom Gelände-LOD. */
+export function liftZebraAboveAsphalt(zebra: THREE.Mesh, roads: THREE.Object3D, clearance = ZEBRA_ASPHALT_CLEAR_M): void {
+  const asphalt = roads.getObjectByName("asphalt-main");
+  if (!(asphalt instanceof THREE.Mesh) || !asphalt.geometry) {
+    throw new Error("Hauptasphalt fehlt");
+  }
+  roads.updateMatrixWorld(true);
+  zebra.updateMatrixWorld(true);
+  const pos = asphalt.geometry.getAttribute("position");
+  const index = asphalt.geometry.getIndex();
+  const triCount = index ? index.count : pos.count;
+  const triangles: number[][] = [];
+  const world = new THREE.Vector3();
+  for (let i = 0; i < triCount; i += 3) {
+    const ia = index ? index.getX(i) : i;
+    const ib = index ? index.getX(i + 1) : i + 1;
+    const ic = index ? index.getX(i + 2) : i + 2;
+    const corners: number[] = [];
+    for (const vi of [ia, ib, ic]) {
+      world.set(pos.getX(vi), pos.getY(vi), pos.getZ(vi));
+      asphalt.localToWorld(world);
+      corners.push(world.x, world.y, world.z);
+    }
+    triangles.push(corners);
+  }
+
+  const zebraPos = zebra.geometry.getAttribute("position");
+  const point = new THREE.Vector3();
+  for (let i = 0; i < zebraPos.count; i++) {
+    point.set(zebraPos.getX(i), zebraPos.getY(i), zebraPos.getZ(i));
+    zebra.localToWorld(point);
+    let roadY: number | null = null;
+    for (const tri of triangles) {
+      const minX = Math.min(tri[0]!, tri[3]!, tri[6]!) - 0.02;
+      const maxX = Math.max(tri[0]!, tri[3]!, tri[6]!) + 0.02;
+      const minZ = Math.min(tri[2]!, tri[5]!, tri[8]!) - 0.02;
+      const maxZ = Math.max(tri[2]!, tri[5]!, tri[8]!) + 0.02;
+      if (point.x < minX || point.x > maxX || point.z < minZ || point.z > maxZ) continue;
+      const height = heightOnTriangle(
+        point.x,
+        point.z,
+        tri[0]!,
+        tri[1]!,
+        tri[2]!,
+        tri[3]!,
+        tri[4]!,
+        tri[5]!,
+        tri[6]!,
+        tri[7]!,
+        tri[8]!,
+      );
+      if (height == null) continue;
+      roadY = roadY == null ? height : Math.max(roadY, height);
+    }
+    if (roadY == null) continue;
+    point.y = roadY + clearance;
+    zebra.worldToLocal(point);
+    zebraPos.setY(i, point.y);
+  }
+  zebraPos.needsUpdate = true;
+  zebra.geometry.computeVertexNormals();
+  zebra.geometry.computeBoundingBox();
+  zebra.geometry.computeBoundingSphere();
 }
 
 export function classifyRoad(road: RoadFeature): RoadClass {

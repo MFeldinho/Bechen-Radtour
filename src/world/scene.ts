@@ -7,7 +7,7 @@ import { createAreas } from "./areas";
 import { loadLod2Buildings } from "./buildings";
 import { createLandmarks } from "./landmarks";
 import { createCheckpoints, createRamps, type CheckpointView } from "./props";
-import { createRoads } from "./roads";
+import { createRoads, liftZebraAboveAsphalt } from "./roads";
 import { createSky, type SkyRig } from "./sky";
 import { createTerrain } from "./terrain";
 import { loadWorldTextures } from "./textures";
@@ -113,6 +113,8 @@ export async function buildWorld(container: HTMLElement): Promise<GameWorld> {
   const village = createVillageLife(data.roads, terrain.sample, lod2Meta.buildings, surface);
   village.name = "village";
   scene.add(village);
+  const zebra = village.getObjectByName("zebra");
+  if (zebra instanceof THREE.Mesh) liftZebraAboveAsphalt(zebra, roads);
   const landmarks = createLandmarks(terrain.sample, surface);
   landmarks.name = "landmarks";
   scene.add(landmarks);
