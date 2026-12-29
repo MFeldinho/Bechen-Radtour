@@ -74,3 +74,7 @@ npm run test:e2e
 Bei Push auf `main` baut `.github/workflows/pages.yml` die statische Seite und veröffentlicht sie auf GitHub Pages. In den Repository-Einstellungen muss Pages auf **GitHub Actions** stehen. Der Vite-Build nutzt `base: './'`, damit Assets unter dem Unterpfad `/Bechen-Radtour/` laden.
 
 CI (Typecheck, Unit-Tests, Build, Playwright) läuft über `.github/workflows/ci.yml`.
+
+## Prozess und Stand
+
+Der aktuelle Stand ist **v14**. Ablauf, Definition of Done, Commit-Trennung und die Roadmap stehen in [PROCESS.md](PROCESS.md). Die Releases stehen in [CHANGELOG.md](CHANGELOG.md).
