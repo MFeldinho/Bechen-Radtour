@@ -504,11 +504,17 @@ h1 { margin: 0; font-size: 1.28rem; letter-spacing: 0.04em; font-weight: 700; }
   .start-cover-blur { display: none; }
   .start-actions {
     left: auto;
-    right: 22px;
+    right: 16px;
     transform: none;
     justify-items: end;
     text-align: right;
-    bottom: max(14px, env(safe-area-inset-bottom));
+    width: min(248px, 34vw);
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .start-hint {
+    max-width: 248px;
+    font-size: 0.72rem;
+    line-height: 1.25;
   }
 }
 

@@ -403,7 +403,7 @@ test("vergleicht die festen QA-Ansichten", async ({ page }, testInfo) => {
     }, mode);
     await page.waitForFunction(() => document.body.dataset.qaFrame !== "0", null, { timeout: 90_000 });
     await expect(page).toHaveScreenshot(`qa-${mode}.png`, {
-      maxDiffPixelRatio: 0.01,
+      maxDiffPixelRatio: mode === "kreisel-fahrt" || mode === "kreisel-flug" ? 0.002 : 0.01,
       animations: "disabled",
       timeout: 20_000,
     });
@@ -420,7 +420,7 @@ test("vergleicht die festen QA-Ansichten", async ({ page }, testInfo) => {
 
 test("schlägt an, wenn der Kreisel 0,3 m schwebt", async ({ page }, testInfo) => {
   // Der Bildvergleich muss eine große Abweichung sehen. Ein um 0,3 m angehobener
-  // Kreiselring verändert die Ansicht kreisel-fahrt deutlich über 1 % der Pixel.
+  // Kreiselring verändert die Ansicht kreisel-fahrt deutlich über 0,2 % der Pixel.
   test.skip(testInfo.project.name !== "desktop", "nur Desktop");
   await page.setViewportSize({ width: 1280, height: 720 });
   await waitForQa(page);
@@ -442,7 +442,7 @@ test("schlägt an, wenn der Kreisel 0,3 m schwebt", async ({ page }, testInfo) =
   let mismatch = "";
   try {
     await expect(page).toHaveScreenshot("qa-kreisel-fahrt.png", {
-      maxDiffPixelRatio: 0.01,
+      maxDiffPixelRatio: 0.002,
       animations: "disabled",
       timeout: 20_000,
     });
@@ -452,5 +452,259 @@ test("schlägt an, wenn der Kreisel 0,3 m schwebt", async ({ page }, testInfo) =
   expect(mismatch, "toHaveScreenshot muss den angehobenen Kreisel melden").toContain("pixels");
   expect(mismatch).toMatch(/ratio 0\.\d+/);
   const ratio = Number(mismatch.match(/ratio ([0-9.]+)/)?.[1] ?? "0");
-  expect(ratio).toBeGreaterThan(0.01);
+  expect(ratio).toBeGreaterThan(0.002);
+});
+
+test("schließt die Kreiselzufahrten ohne Grasfuge", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "nur Desktop");
+  await waitForQa(page);
+  const gaps = await page.evaluate(() => {
+    const world = (window as Window & { __bechenWorld?: any }).__bechenWorld;
+    if (!world) throw new Error("Welt fehlt");
+    const roads = world.scene.getObjectByName("roads");
+    const ring = world.scene.getObjectByName("roundabout-ring");
+    if (!roads || !ring) throw new Error("Kreisel fehlt");
+    const island = { x: 19.68, z: -13.03 };
+    const mouths: { x: number; z: number; y: number }[] = [];
+    const inside = (x: number, z: number, ax: number, az: number, bx: number, bz: number, cx: number, cz: number) => {
+      const v0x = cx - ax;
+      const v0z = cz - az;
+      const v1x = bx - ax;
+      const v1z = bz - az;
+      const v2x = x - ax;
+      const v2z = z - az;
+      const dot00 = v0x * v0x + v0z * v0z;
+      const dot01 = v0x * v1x + v0z * v1z;
+      const dot02 = v0x * v2x + v0z * v2z;
+      const dot11 = v1x * v1x + v1z * v1z;
+      const dot12 = v1x * v2x + v1z * v2z;
+      const inv = 1 / (dot00 * dot11 - dot01 * dot01 || 1);
+      const u = (dot11 * dot02 - dot01 * dot12) * inv;
+      const v = (dot00 * dot12 - dot01 * dot02) * inv;
+      return u >= -0.02 && v >= -0.02 && u + v <= 1.02;
+    };
+    const triangles: { ax: number; ay: number; az: number; bx: number; by: number; bz: number; cx: number; cy: number; cz: number }[] = [];
+    roads.traverse((node: any) => {
+      if (!node.isMesh || (node.renderOrder !== 3 && node.renderOrder !== 4) || !node.geometry) return;
+      const pos = node.geometry.attributes.position;
+      const index = node.geometry.index;
+      const count = index ? index.count : pos.count;
+      for (let i = 0; i < count; i += 3) {
+        const ia = index ? index.getX(i) : i;
+        const ib = index ? index.getX(i + 1) : i + 1;
+        const ic = index ? index.getX(i + 2) : i + 2;
+        triangles.push({
+          ax: pos.getX(ia), ay: pos.getY(ia), az: pos.getZ(ia),
+          bx: pos.getX(ib), by: pos.getY(ib), bz: pos.getZ(ib),
+          cx: pos.getX(ic), cy: pos.getY(ic), cz: pos.getZ(ic),
+        });
+      }
+    });
+    for (const road of world.data.roads as { pts: [number, number][]; type: string; name?: string }[]) {
+      if (!["primary", "primary_link", "secondary"].includes(road.type)) continue;
+      let length = 0;
+      let turn = 0;
+      for (let i = 1; i < road.pts.length; i++) {
+        length += Math.hypot(road.pts[i]![0] - road.pts[i - 1]![0], road.pts[i]![1] - road.pts[i - 1]![1]);
+      }
+      for (let i = 1; i < road.pts.length - 1; i++) {
+        const a = road.pts[i - 1]!;
+        const b = road.pts[i]!;
+        const c = road.pts[i + 1]!;
+        let delta = Math.atan2(c[0] - b[0], c[1] - b[1]) - Math.atan2(b[0] - a[0], b[1] - a[1]);
+        while (delta > Math.PI) delta -= Math.PI * 2;
+        while (delta < -Math.PI) delta += Math.PI * 2;
+        turn += Math.abs(delta);
+      }
+      if (length < 34 && (turn * 180) / Math.PI > 25) continue;
+      for (let i = 1; i < road.pts.length; i++) {
+        const a = road.pts[i - 1]!;
+        const b = road.pts[i]!;
+        const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.4));
+        for (let k = 0; k <= steps; k++) {
+          const t = k / steps;
+          const x = a[0] + (b[0] - a[0]) * t;
+          const z = a[1] + (b[1] - a[1]) * t;
+          const radius = Math.hypot(x - island.x, z - island.z);
+          if (radius < 13.45 || radius > 15.2) continue;
+          const hit = triangles.find((tri) => inside(x, z, tri.ax, tri.az, tri.bx, tri.bz, tri.cx, tri.cz));
+          mouths.push({ x, z, y: hit ? (hit.ay + hit.by + hit.cy) / 3 : Number.NaN });
+        }
+      }
+    }
+    return mouths.map((mouth) => {
+      let ringY = 0;
+      let ringBest = Infinity;
+      const pos = ring.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const dist = Math.hypot(pos.getX(i) - mouth.x, pos.getZ(i) - mouth.z);
+        if (dist < ringBest) {
+          ringBest = dist;
+          ringY = pos.getY(i);
+        }
+      }
+      const radius = Math.hypot(mouth.x - island.x, mouth.z - island.z);
+      return {
+        covered: Number.isFinite(mouth.y),
+        step: radius < 13.7 && Number.isFinite(mouth.y) ? Math.abs(mouth.y - ringY) : 0,
+      };
+    });
+  });
+  expect(gaps.length).toBeGreaterThan(2);
+  for (const gap of gaps) {
+    expect(gap.covered).toBe(true);
+    expect(gap.step).toBeLessThan(0.08);
+  }
+});
+
+test("hält jede Baumkrone über einem Stamm und nah am Gelände", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "nur Desktop");
+  await waitForQa(page);
+  const report = await page.evaluate(() => {
+    const world = (window as Window & { __bechenWorld?: any }).__bechenWorld;
+    if (!world) throw new Error("Welt fehlt");
+    const read = (rootName: string) => {
+      const root = world.scene.getObjectByName(rootName);
+      const meshes: { count: number; minY: number; xz: { x: number; y: number; z: number; scale: number }[] }[] = [];
+      root?.traverse((node: any) => {
+        if (!node.isInstancedMesh || !node.instanceMatrix || !node.geometry || !node.count) return;
+        node.geometry.computeBoundingBox();
+        const array = node.instanceMatrix.array;
+        const xz = [];
+        for (let i = 0; i < node.count; i++) {
+          const o = i * 16;
+          xz.push({
+            x: array[o + 12] ?? 0,
+            y: array[o + 13] ?? 0,
+            z: array[o + 14] ?? 0,
+            scale: Math.hypot(array[o] ?? 1, array[o + 1] ?? 0, array[o + 2] ?? 0),
+          });
+        }
+        meshes.push({ count: node.count, minY: node.geometry.boundingBox?.min.y ?? 0, xz });
+      });
+      return meshes;
+    };
+    const veg = read("vegetation");
+    const crowns = veg.filter((mesh) => mesh.minY > 1.5);
+    const trunks = veg.filter((mesh) => mesh.minY < 0.2 && mesh.minY > -0.2);
+    let missing = 0;
+    let checked = 0;
+    let worstGap = 0;
+    for (const crown of crowns) {
+      for (const item of crown.xz) {
+        checked += 1;
+        const trunk = trunks.some((mesh) => mesh.xz.some((other) => Math.hypot(other.x - item.x, other.z - item.z) < 0.35));
+        if (!trunk) missing += 1;
+        const ground = world.terrainSample(item.x, item.z);
+        const bottom = item.y + crown.minY * item.scale;
+        worstGap = Math.max(worstGap, bottom - ground);
+        if (item.y - ground < -0.6 || item.y - ground > 1.2) missing += 1;
+      }
+    }
+    return { checked, missing, worstGap };
+  });
+  expect(report.checked).toBeGreaterThan(20);
+  expect(report.missing).toBe(0);
+  expect(report.worstGap).toBeGreaterThan(0.4);
+  expect(report.worstGap).toBeLessThan(8);
+});
+
+test("legt Zebrastreifen und Leitlinien gerade vor den Start", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "nur Desktop");
+  await waitForQa(page);
+  const report = await page.evaluate(() => {
+    const world = (window as Window & { __bechenWorld?: any }).__bechenWorld;
+    const village = world?.scene.getObjectByName("village");
+    const zebra = village?.userData.zebra;
+    if (!village || !zebra) throw new Error("Zebrastreifen fehlt");
+    const points: { x: number; z: number }[] = [];
+    village.traverse((node: any) => {
+      if (node.name !== "zebra" || !node.geometry) return;
+      const pos = node.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) points.push({ x: pos.getX(i), z: pos.getZ(i) });
+    });
+    const forward = { x: -Math.sin(zebra.yaw), z: -Math.cos(zebra.yaw) };
+    const right = { x: Math.cos(zebra.yaw), z: -Math.sin(zebra.yaw) };
+    const locals = points.map((point) => ({
+      along: (point.x - zebra.x) * forward.x + (point.z - zebra.z) * forward.z,
+      across: (point.x - zebra.x) * right.x + (point.z - zebra.z) * right.z,
+    }));
+    const alongMin = Math.min(...locals.map((item) => item.along));
+    const alongMax = Math.max(...locals.map((item) => item.along));
+    const across = locals.map((item) => item.across).sort((a, b) => a - b);
+    return { count: points.length, length: alongMax - alongMin, span: across[across.length - 1]! - across[0]! };
+  });
+  expect(report.count).toBeGreaterThan(40);
+  expect(report.length).toBeGreaterThan(3.4);
+  expect(report.length).toBeLessThan(3.8);
+  expect(report.span).toBeGreaterThan(4.5);
+});
+
+test("blendet den Gleitschirm aus, sobald das HUD Boden zeigt", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "nur Mobile");
+  await page.setViewportSize({ width: 844, height: 390 });
+  await waitForQa(page);
+  const state = await page.evaluate(() => {
+    const qa = (window as Window & {
+      __bechenQA?: {
+        setMode: (mode: string) => void;
+        landWithResidualWing: () => { mode: string; flyBlend: number; gliderVisible: boolean };
+      };
+    }).__bechenQA;
+    if (!qa) throw new Error("QA-Hilfe fehlt");
+    qa.setMode("esel");
+    return qa.landWithResidualWing();
+  });
+  expect(state.mode).toBe("ground");
+  expect(state.flyBlend).toBeGreaterThan(0.05);
+  expect(state.gliderVisible).toBe(false);
+  await expect(page.getByTestId("mode")).toHaveText("Boden");
+});
+
+test("lässt das Logo auf dem Handy-Start frei", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "nur Mobile");
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("/");
+  await expect(page.getByTestId("start-screen")).toBeVisible();
+  await expect(page.locator("body")).toHaveAttribute("data-bike-ready", "1", { timeout: 180_000 });
+  const box = await page.evaluate(() => {
+    const hint = document.querySelector(".start-hint-desktop, .start-hint-touch") as HTMLElement | null;
+    const visible = [...document.querySelectorAll(".start-hint")].find((node) => getComputedStyle(node).display !== "none") as HTMLElement | undefined;
+    const actions = document.querySelector(".start-actions") as HTMLElement | null;
+    const hintBox = (visible ?? hint)?.getBoundingClientRect();
+    const actionBox = actions?.getBoundingClientRect();
+    return {
+      hintLeft: hintBox?.left ?? 0,
+      actionLeft: actionBox?.left ?? 0,
+      width: window.innerWidth,
+    };
+  });
+  // Das gemalte Logo sitzt mittig. Die Hilfe darf erst rechts davon beginnen.
+  expect(box.hintLeft).toBeGreaterThan(box.width * 0.62);
+  expect(box.actionLeft).toBeGreaterThan(box.width * 0.62);
+});
+
+test("lädt das Favicon und startet Audio erst nach Losfahren", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop", "nur Desktop");
+  await page.addInitScript(() => {
+    const created: string[] = [];
+    const Original = window.AudioContext;
+    window.AudioContext = class extends Original {
+      constructor() {
+        super();
+        created.push("created");
+      }
+    };
+    (window as Window & { __audioCreated?: string[] }).__audioCreated = created;
+  });
+  const icon = await page.request.get("/favicon.ico");
+  expect(icon.status()).toBe(200);
+  await page.goto("/");
+  await expect(page.locator("body")).toHaveAttribute("data-bike-ready", "1", { timeout: 180_000 });
+  const before = await page.evaluate(() => (window as Window & { __audioCreated?: string[] }).__audioCreated?.length ?? 0);
+  expect(before).toBe(0);
+  await page.getByTestId("start-go").click({ noWaitAfter: true });
+  await expect(page.getByTestId("start-screen")).toBeHidden({ timeout: 30_000 });
+  const after = await page.evaluate(() => (window as Window & { __audioCreated?: string[] }).__audioCreated?.length ?? 0);
+  expect(after).toBeGreaterThan(0);
 });

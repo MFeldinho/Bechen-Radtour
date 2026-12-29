@@ -156,7 +156,6 @@ async function boot(): Promise<void> {
     },
   });
 
-  window.addEventListener("pointerdown", () => audio.unlock(), { once: true });
   document.body.dataset.bikeReady = "1";
   document.body.dataset.checkpointsReady = "1";
   hud.setStatus("Gute Fahrt durch Bechen!");
@@ -576,6 +575,19 @@ async function boot(): Promise<void> {
         ride.height = world.sample(ride.x, ride.z) + (on ? 18 : 1.05);
         bike.update(ride, 0, world.sample);
         return Boolean(bike.root.userData.gliderVisible);
+      },
+      landWithResidualWing() {
+        ride.mode = "ground";
+        ride.airborne = false;
+        ride.flyBlend = 0.42;
+        ride.height = world.sample(ride.x, ride.z) + 1.05;
+        bike.update(ride, 0, world.sample);
+        renderScene(qaNowMs);
+        return {
+          mode: ride.mode,
+          flyBlend: ride.flyBlend,
+          gliderVisible: Boolean(bike.root.userData.gliderVisible),
+        };
       },
       propFeet() {
         const village = world.scene.getObjectByName("village");

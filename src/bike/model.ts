@@ -702,7 +702,7 @@ export function createBike(): BikeRig {
       const fly = state.flyBlend;
       const wingScale = Math.max(0.05, fly);
       glider.scale.setScalar(wingScale);
-      glider.visible = fly > 0.05;
+      glider.visible = state.mode === "fly" && fly > 0.05;
       root.userData.gliderVisible = glider.visible;
       const mat = particles.material as THREE.PointsMaterial;
       const showTrail = state.mode === "ground" && state.turbo && fly < 0.05;

@@ -84,12 +84,13 @@ function addRibbon(
   pts: [number, number][],
   width: number,
   sample: (x: number, z: number) => number,
-  lift: number,
+  lift: number | ((x: number, z: number) => number),
   skip?: (x: number, z: number) => boolean,
   rejectQuad?: (corners: [number, number][]) => boolean,
 ): void {
   const line = densify(pts, 3.2);
   if (line.length < 2) return;
+  const liftAt = (x: number, z: number) => (typeof lift === "number" ? lift : lift(x, z));
   for (let i = 0; i < line.length - 1; i++) {
     const a = line[i]!;
     const b = line[i + 1]!;
@@ -106,10 +107,10 @@ function addRibbon(
     const leftB: [number, number] = [b[0] + nx, b[1] + nz];
     const rightB: [number, number] = [b[0] - nx, b[1] - nz];
     if (rejectQuad?.([leftA, rightA, rightB, leftB])) continue;
-    const yLA = sample(leftA[0], leftA[1]) + lift;
-    const yRA = sample(rightA[0], rightA[1]) + lift;
-    const yLB = sample(leftB[0], leftB[1]) + lift;
-    const yRB = sample(rightB[0], rightB[1]) + lift;
+    const yLA = sample(leftA[0], leftA[1]) + liftAt(leftA[0], leftA[1]);
+    const yRA = sample(rightA[0], rightA[1]) + liftAt(rightA[0], rightA[1]);
+    const yLB = sample(leftB[0], leftB[1]) + liftAt(leftB[0], leftB[1]);
+    const yRB = sample(rightB[0], rightB[1]) + liftAt(rightB[0], rightB[1]);
     accum.addQuad(
       leftA[0],
       yLA,
@@ -127,12 +128,24 @@ function addRibbon(
       len / 4.04,
     );
     const drop = (x: number, z: number) => sample(x, z) - CURB_DROP;
-    curbs.addQuad(leftA[0], yLA, leftA[1], leftB[0], yLB, leftB[1], leftB[0], drop(leftB[0], leftB[1]), leftB[1], leftA[0], drop(leftA[0], leftA[1]), leftA[1], 1, 1);
-    curbs.addQuad(rightB[0], yRB, rightB[1], rightA[0], yRA, rightA[1], rightA[0], drop(rightA[0], rightA[1]), rightA[1], rightB[0], drop(rightB[0], rightB[1]), rightB[1], 1, 1);
+    const mouth = distToRoundabout((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5) < ROUNDABOUT_OUTER_R + 1.1;
+    if (!mouth) {
+      curbs.addQuad(leftA[0], yLA, leftA[1], leftB[0], yLB, leftB[1], leftB[0], drop(leftB[0], leftB[1]), leftB[1], leftA[0], drop(leftA[0], leftA[1]), leftA[1], 1, 1);
+      curbs.addQuad(rightB[0], yRB, rightB[1], rightA[0], yRA, rightA[1], rightA[0], drop(rightA[0], rightA[1]), rightA[1], rightB[0], drop(rightB[0], rightB[1]), rightB[1], 1, 1);
+    }
   }
 }
 
 const ROUNDABOUT_CLEAR_M = ROUNDABOUT_OUTER_R + 2.4;
+
+export function approachRoadLift(x: number, z: number, baseLift: number): number {
+  const dist = distToRoundabout(x, z);
+  const blendStart = ROUNDABOUT_OUTER_R + 2.6;
+  if (dist >= blendStart) return baseLift;
+  const blendEnd = ROUNDABOUT_APPROACH_SPLIT_R;
+  const t = dist <= blendEnd ? 1 : (blendStart - dist) / (blendStart - blendEnd);
+  return baseLift + (ROUNDABOUT_RING_LIFT - baseLift) * t;
+}
 
 function inRoundaboutMouth(x: number, z: number): boolean {
   return Math.hypot(x - ROUNDABOUT_ISLAND.x, z - ROUNDABOUT_ISLAND.z) < ROUNDABOUT_CLEAR_M;
@@ -169,7 +182,12 @@ function pointInQuad(x: number, z: number, corners: [number, number][]): boolean
   return inside;
 }
 
-export function ribbonOverlapsRoundabout(corners: [number, number][], radius = ROUNDABOUT_OUTER_R + 0.28): boolean {
+/** Zufahrten enden etwas innerhalb des Rings, damit Fahrbahn und Kreisel ohne Grasfuge überlappen. */
+export const ROUNDABOUT_APPROACH_SPLIT_R = ROUNDABOUT_OUTER_R - 0.72;
+/** Nur Bänder, die tief in den Kreisel ragen, werden verworfen. Die Mundstücke bleiben. */
+export const ROUNDABOUT_RIBBON_REJECT_R = ROUNDABOUT_OUTER_R - 1.35;
+
+export function ribbonOverlapsRoundabout(corners: [number, number][], radius = ROUNDABOUT_RIBBON_REJECT_R): boolean {
   if (corners.some(([x, z]) => distToRoundabout(x, z) < radius)) return true;
   if (pointInQuad(ROUNDABOUT_ISLAND.x, ROUNDABOUT_ISLAND.z, corners)) return true;
   const cx = corners.reduce((sum, corner) => sum + corner[0], 0) / corners.length;
@@ -183,7 +201,7 @@ export function ribbonOverlapsRoundabout(corners: [number, number][], radius = R
   return false;
 }
 
-export function splitOutsideRoundabout(pts: [number, number][], radius = ROUNDABOUT_OUTER_R + 0.02): [number, number][][] {
+export function splitOutsideRoundabout(pts: [number, number][], radius = ROUNDABOUT_APPROACH_SPLIT_R): [number, number][][] {
   if (pts.length < 2) return [];
   const pieces: [number, number][][] = [];
   let current: [number, number][] = [];
@@ -625,9 +643,9 @@ export function createRoads(
         piece,
         width,
         sample,
-        lift,
+        (x, z) => approachRoadLift(x, z, lift),
         kind === "asphalt" ? undefined : overlapsAsphalt,
-        ribbonOverlapsRoundabout,
+        (corners) => ribbonOverlapsRoundabout(corners, ROUNDABOUT_RIBBON_REJECT_R),
       );
     }
     const villageCore = road.pts.some((p) => Math.abs(p[0]) < 240 && Math.abs(p[1]) < 240);
