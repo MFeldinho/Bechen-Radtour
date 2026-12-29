@@ -99,11 +99,20 @@ test("zeigt Touch-Steuerung auf dem Handy", async ({ page }, testInfo) => {
   await expect(page.getByTestId("checkpoint-reset")).toBeVisible();
 });
 
-const ARTIFACTS = "/opt/cursor/artifacts";
 const STORE = "/cursor/stores/self/artifacts";
 
+function artifactRoot(): string {
+  try {
+    mkdirSync("/opt/cursor/artifacts", { recursive: true });
+    return "/opt/cursor/artifacts";
+  } catch {
+    mkdirSync("test-results/qa-artifacts", { recursive: true });
+    return "test-results/qa-artifacts";
+  }
+}
+
 function ensureArtifacts(): void {
-  mkdirSync(ARTIFACTS, { recursive: true });
+  artifactRoot();
   try {
     mkdirSync(STORE, { recursive: true });
   } catch {
@@ -150,27 +159,28 @@ async function qaShot(page: import("@playwright/test").Page, mode: string, path:
 test("nimmt Desktop-Screenshots und misst Draw-Calls", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "nur Desktop");
   ensureArtifacts();
+  const ARTIFACTS = artifactRoot();
   const errors = attachErrorGuards(page);
   await page.setViewportSize({ width: 1280, height: 720 });
   await waitForQa(page);
   await expect(page.getByTestId("menu-toggle")).toBeVisible();
   await expect(page.getByTestId("menu-panel")).toBeHidden();
-  await qaShot(page, "esel", `${ARTIFACTS}/v12-desktop-esel.png`);
+  await qaShot(page, "esel", `${ARTIFACTS}/v13-desktop-esel.png`);
   const rearGap = await page.evaluate(() => {
     const qa = (window as Window & { __bechenQA?: { handGripGap: () => number } }).__bechenQA;
     if (!qa) throw new Error("QA-Hilfe fehlt");
     return qa.handGripGap();
   });
   expect(rearGap).toBeLessThan(0.04);
-  await qaShot(page, "raeder", `${ARTIFACTS}/v12-desktop-raeder-nah.png`);
+  await qaShot(page, "raeder", `${ARTIFACTS}/v13-desktop-raeder-nah.png`);
   const sideGap = await page.evaluate(() => {
     const qa = (window as Window & { __bechenQA?: { handGripGap: () => number } }).__bechenQA;
     if (!qa) throw new Error("QA-Hilfe fehlt");
     return qa.handGripGap();
   });
   expect(sideGap).toBeLessThan(0.04);
-  await qaShot(page, "kirche", `${ARTIFACTS}/v12-desktop-kirche.png`);
-  await qaShot(page, "flug", `${ARTIFACTS}/v12-desktop-flug.png`);
+  await qaShot(page, "kirche", `${ARTIFACTS}/v13-desktop-kirche.png`);
+  await qaShot(page, "flug", `${ARTIFACTS}/v13-desktop-flug.png`);
   await expect(page.getByTestId("mode")).toHaveText("Flug");
   const flyGap = await page.evaluate(() => {
     const qa = (window as Window & { __bechenQA?: { handGripGap: () => number } }).__bechenQA;
@@ -178,8 +188,10 @@ test("nimmt Desktop-Screenshots und misst Draw-Calls", async ({ page }, testInfo
     return qa.handGripGap();
   });
   expect(flyGap).toBeLessThan(0.04);
-  await qaShot(page, "passanten", `${ARTIFACTS}/v12-passanten-nah.png`);
-  await qaShot(page, "zebra", `${ARTIFACTS}/v12-zebra-nah.png`);
+  await qaShot(page, "passanten", `${ARTIFACTS}/v13-passanten-nah.png`);
+  await qaShot(page, "bank", `${ARTIFACTS}/v13-bank-schild-nah.png`);
+  await qaShot(page, "zebra", `${ARTIFACTS}/v13-zebra-nah.png`);
+  await qaShot(page, "kreisel", `${ARTIFACTS}/v13-kreisel-oben.png`);
   const perf = await page.evaluate(() => {
     const qa = (
       window as Window & {
@@ -189,40 +201,69 @@ test("nimmt Desktop-Screenshots und misst Draw-Calls", async ({ page }, testInfo
     if (!qa) throw new Error("QA-Hilfe fehlt");
     return qa.measureRide(80);
   });
-  writeFileSync(`${ARTIFACTS}/v12-perf.json`, JSON.stringify(perf, null, 2));
+  writeFileSync(`${ARTIFACTS}/v13-perf.json`, JSON.stringify(perf, null, 2));
   try {
-    copyFileSync(`${ARTIFACTS}/v12-perf.json`, `${STORE}/v12-perf.json`);
+    copyFileSync(`${ARTIFACTS}/v13-perf.json`, `${STORE}/v13-perf.json`);
   } catch {
     // Keep the local perf log even when the agent store is unavailable.
   }
   expect(perf.calls).toBeLessThan(150);
+  expect(perf.p95Ms).toBeLessThan(7);
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
 test("nimmt Handy-Screenshot im Querformat auf", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile", "nur Mobile");
   ensureArtifacts();
+  const ARTIFACTS = artifactRoot();
   const errors = attachErrorGuards(page);
   await page.setViewportSize({ width: 844, height: 390 });
   await waitForQa(page);
   await expect(page.getByTestId("menu-panel")).toBeHidden();
   await expect(page.getByTestId("btn-hop")).toBeVisible();
-  await qaShot(page, "esel", `${ARTIFACTS}/v12-handy-landscape.png`);
+  await qaShot(page, "esel", `${ARTIFACTS}/v13-handy-landscape.png`);
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
 test("zeigt den Dreh-Hinweis im Hochformat", async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== "mobile", "nur Mobile");
+  test.skip(testInfo.project.name !== "mobile-portrait", "nur Hochformat-Projekt");
   ensureArtifacts();
+  const ARTIFACTS = artifactRoot();
   const errors = attachErrorGuards(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await waitUntilReady(page, false);
   await expect(page.getByTestId("rotate-gate")).toBeVisible();
   await expect(page.getByText("Handy quer drehen für GTA: Bechen")).toBeVisible();
+  await expect(page.locator(".rotate-phone svg")).toBeVisible();
   const client = await page.context().newCDPSession(page);
   const shot = await client.send("Page.captureScreenshot", { format: "png", fromSurface: true });
-  saveShot(`${ARTIFACTS}/v12-handy-portrait-hinweis.png`, Buffer.from(shot.data, "base64"));
+  saveShot(`${ARTIFACTS}/v13-handy-portrait-hinweis.png`, Buffer.from(shot.data, "base64"));
+  await client.detach();
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("spielt nach dem Hochkant-Hinweis weiter", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile-portrait", "nur Hochformat-Projekt");
+  ensureArtifacts();
+  const ARTIFACTS = artifactRoot();
+  const errors = attachErrorGuards(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await waitUntilReady(page, false);
+  await expect(page.getByTestId("rotate-gate")).toBeVisible();
+  await page.getByTestId("rotate-skip").click();
+  await expect(page.getByTestId("rotate-gate")).toBeHidden({ timeout: 5_000 });
+  const start = page.getByTestId("start-go");
+  if (await start.isVisible()) {
+    await expect(start).toBeEnabled({ timeout: 30_000 });
+    await start.click();
+    await expect(page.getByTestId("start-screen")).toBeHidden({ timeout: 15_000 });
+  }
+  await expect(page.getByTestId("game-canvas")).toBeVisible();
+  const client = await page.context().newCDPSession(page);
+  const shot = await client.send("Page.captureScreenshot", { format: "png", fromSurface: true });
+  saveShot(`${ARTIFACTS}/v13-handy-portrait-spiel.png`, Buffer.from(shot.data, "base64"));
   await client.detach();
   expect(errors, errors.join("\n")).toEqual([]);
 });

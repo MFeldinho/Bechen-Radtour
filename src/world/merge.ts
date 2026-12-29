@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 function prepareGeometry(source: THREE.BufferGeometry): THREE.BufferGeometry {
-  const geometry = source.index ? source.toNonIndexed() : source.clone();
+  const geometry = source.type === "PlaneGeometry" ? source.clone() : source.index ? source.toNonIndexed() : source.clone();
   if (!geometry.getAttribute("normal")) geometry.computeVertexNormals();
   if (!geometry.getAttribute("uv")) {
     const count = geometry.getAttribute("position").count;
@@ -22,6 +22,7 @@ export function mergeMeshesByMaterial(root: THREE.Object3D, exclude: THREE.Objec
   root.updateMatrixWorld(true);
   root.traverse((node) => {
     if (!(node instanceof THREE.Mesh) || node instanceof THREE.InstancedMesh || Array.isArray(node.material)) return;
+    if (node.userData.keepBatch) return;
     let current: THREE.Object3D | null = node;
     while (current) {
       if (skip.has(current)) return;

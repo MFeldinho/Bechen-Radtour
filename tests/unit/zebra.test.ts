@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   roadTangent,
+  inZebraEdgeClearZone,
+  inZebraMarkingClearZone,
   zebraBars,
   zebraLongAxisParallel,
   zebraMeshLongAxis,
   ZEBRA_BAR_LENGTH_M,
   ZEBRA_BAR_WIDTH_M,
+  ZEBRA_CROSSING,
 } from "../../src/world/zebra";
 
 describe("Zebrastreifen", () => {
@@ -37,5 +40,13 @@ describe("Zebrastreifen", () => {
     expect(xs[0]!).toBeGreaterThan(-3.6);
     expect(xs[xs.length - 1]!).toBeLessThan(3.6);
     expect(ZEBRA_BAR_LENGTH_M).toBeGreaterThan(ZEBRA_BAR_WIDTH_M * 4);
+  });
+
+  it("hält Leitlinien aus dem Zebrastreifen heraus", () => {
+    expect(inZebraMarkingClearZone(ZEBRA_CROSSING.x, ZEBRA_CROSSING.z)).toBe(true);
+    expect(inZebraMarkingClearZone(ZEBRA_CROSSING.x + 10, ZEBRA_CROSSING.z)).toBe(true);
+    expect(inZebraMarkingClearZone(ZEBRA_CROSSING.x + 13, ZEBRA_CROSSING.z)).toBe(false);
+    expect(inZebraEdgeClearZone(ZEBRA_CROSSING.x, ZEBRA_CROSSING.z)).toBe(true);
+    expect(inZebraEdgeClearZone(ZEBRA_CROSSING.x + 7, ZEBRA_CROSSING.z)).toBe(false);
   });
 });

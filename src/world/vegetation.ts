@@ -2,6 +2,16 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { AreaFeature, BuildingFeature, RoadFeature } from "../game/worldData";
 import { hashString, pointInPolygon, polygonCentroid } from "./geom";
+import { mergeMeshesByMaterial } from "./merge";
+import {
+  benchOffsetFromRoad,
+  benchYawAlongRoad,
+  createParkBench,
+  registerBenchSpot,
+  roadHasParkingFurniture,
+  roadYawFromDelta,
+} from "./bench";
+import { collectRoadSamples, onCarriageway, roadHalfWidth } from "./roadside";
 import { buildBuildingIndex, buildRoadIndex, insideBuilding, nearRoad, plantableAreas } from "./spatial";
 
 interface TreeInstance {
@@ -447,6 +457,7 @@ export function createStreetFurniture(roads: RoadFeature[], sample: (x: number, 
   const lamps: { x: number; y: number; z: number }[] = [];
   const posts: { x: number; y: number; z: number; yaw: number }[] = [];
   const benches: { x: number; y: number; z: number; yaw: number }[] = [];
+  const walkSamples = collectRoadSamples(roads, 280);
   for (const road of roads) {
     const named = (road.name ?? "").includes("Kölner");
     const village = Math.abs(polygonCentroid(road.pts).x) < 280 && Math.abs(polygonCentroid(road.pts).z) < 280;
@@ -477,11 +488,15 @@ export function createStreetFurniture(roads: RoadFeature[], sample: (x: number, 
         });
       }
       if (village && hashString(`${x}:${z}:bench`) > 0.82) {
+        const offset = benchOffsetFromRoad(roadHalfWidth(road.type), roadHasParkingFurniture(road.type, road.name ?? ""));
+        const bx = b[0] + nx * offset;
+        const bz = b[1] + nz * offset;
+        if (onCarriageway(walkSamples, bx, bz, 0.4)) continue;
         benches.push({
-          x: b[0] + nx * 4.4,
-          y: sample(b[0] + nx * 4.4, b[1] + nz * 4.4),
-          z: b[1] + nz * 4.4,
-          yaw: Math.atan2(dx, dz),
+          x: bx,
+          y: sample(bx, bz),
+          z: bz,
+          yaw: roadYawFromDelta(dx, dz),
         });
       }
     }
@@ -542,33 +557,15 @@ export function createStreetFurniture(roads: RoadFeature[], sample: (x: number, 
   caps.frustumCulled = false;
   root.add(postMesh, caps);
 
-  const seatGeo = new THREE.BoxGeometry(1.4, 0.08, 0.42);
-  seatGeo.translate(0, 0.46, 0);
-  const wood = new THREE.MeshStandardMaterial({ color: 0x8a5a32, roughness: 0.78 });
-  const seats = new THREE.InstancedMesh(seatGeo, wood, Math.max(1, benches.length));
-  const backGeo = new THREE.BoxGeometry(1.4, 0.38, 0.06);
-  backGeo.translate(0, 0.7, -0.2);
-  const backs = new THREE.InstancedMesh(backGeo, wood, Math.max(1, benches.length));
-  const legGeo = new THREE.BoxGeometry(0.08, 0.42, 0.08);
-  legGeo.translate(0, 0.21, 0);
-  const legs = new THREE.InstancedMesh(legGeo, wood, Math.max(1, benches.length * 2));
-  benches.forEach((bench, i) => {
-    setInstance(seats, i, bench.x, bench.y, bench.z, 1, bench.yaw);
-    setInstance(backs, i, bench.x, bench.y, bench.z, 1, bench.yaw);
-    setInstance(legs, i * 2, bench.x, bench.y, bench.z, 1, bench.yaw);
-    setInstance(legs, i * 2 + 1, bench.x, bench.y, bench.z, 1, bench.yaw);
-  });
-  seats.count = benches.length;
-  backs.count = benches.length;
-  legs.count = benches.length * 2;
-  seats.computeBoundingSphere();
-  backs.computeBoundingSphere();
-  legs.computeBoundingSphere();
-  seats.frustumCulled = false;
-  backs.frustumCulled = false;
-  legs.frustumCulled = false;
-  seats.castShadow = false;
-  backs.castShadow = false;
-  root.add(seats, backs, legs);
+  const benchRoot = new THREE.Group();
+  for (const spot of benches) {
+    const bench = createParkBench();
+    bench.position.set(spot.x, spot.y, spot.z);
+    bench.rotation.y = benchYawAlongRoad(spot.yaw);
+    benchRoot.add(bench);
+    registerBenchSpot(spot.x, spot.z);
+  }
+  mergeMeshesByMaterial(benchRoot);
+  root.add(benchRoot);
   return root;
 }

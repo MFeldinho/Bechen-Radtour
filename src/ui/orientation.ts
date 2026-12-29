@@ -17,7 +17,15 @@ export function createOrientationGate(root: HTMLElement): OrientationGate {
   overlay.dataset.testid = "rotate-gate";
   overlay.innerHTML = `
     <div class="rotate-card">
-      <div class="rotate-phone" aria-hidden="true"></div>
+      <div class="rotate-phone" aria-hidden="true">
+        <svg viewBox="0 0 96 96" width="96" height="96" role="img" aria-label="Handy drehen">
+          <rect x="33" y="8" width="30" height="52" rx="6" fill="none" stroke="#e0c98a" stroke-width="3.4"/>
+          <rect x="39" y="15" width="18" height="32" rx="2" fill="#e0c98a" opacity="0.2"/>
+          <circle cx="48" cy="53" r="2.3" fill="#e0c98a"/>
+          <path d="M20 68c6 18 50 18 56 0" fill="none" stroke="#e0c98a" stroke-width="3.6" stroke-linecap="round"/>
+          <path d="M70 58l14 10-16 7" fill="#e0c98a"/>
+        </svg>
+      </div>
       <h2>Handy quer drehen für GTA: Bechen</h2>
       <p>Im Querformat siehst du mehr von Bechen und die Steuerung liegt frei.</p>
       <button type="button" class="rotate-skip" data-testid="rotate-skip">Trotzdem hochkant spielen</button>

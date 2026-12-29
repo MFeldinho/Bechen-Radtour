@@ -5,14 +5,23 @@ import { CAR_COLORS, carSpec, createCarKit, createPlateMesh, createWheelMeshes }
 import { hashString } from "./geom";
 import { ROUNDABOUT_ISLAND, ROUNDABOUT_LANE_R, ROUNDABOUT_OUTER_R } from "./landmarks";
 import { createCrowd } from "./people";
-import { blockedSpot, collectRoadSamples, onCarriageway } from "./roadside";
+import { BENCH_BODY_CLEAR_M, nearBenchSpot, sidewalkWalkLane } from "./bench";
+import {
+  blockedSpot,
+  collectRoadSamples,
+  indexRoadSamples,
+  onCarriageway,
+  onCarriagewayIndexed,
+  roadHalfWidth,
+} from "./roadside";
 import { WHEEL_CLEARANCE_M } from "./surface";
 
 export interface TrafficRig {
   group: THREE.Group;
   update: (time: number, dt: number, playerX: number, playerZ: number) => void;
   bumpPlayer: (ride: RideState) => RideState;
-  nearestPedestrian: (x: number, z: number) => { x: number; y: number; z: number } | null;
+  nearestPedestrian: (x: number, z: number, clearM?: number) => { x: number; y: number; z: number; yaw: number } | null;
+  listPedestrians: () => { x: number; y: number; z: number; yaw: number }[];
   counts: { cars: number; parked: number; cyclists: number; pedestrians: number };
 }
 
@@ -20,6 +29,7 @@ interface PathPoint {
   x: number;
   z: number;
   yaw: number;
+  half: number;
 }
 
 const dummy = new THREE.Object3D();
@@ -35,7 +45,7 @@ function rightOf(yaw: number): { x: number; z: number } {
   return { x: Math.cos(yaw), z: -Math.sin(yaw) };
 }
 
-function densifyRoad(pts: [number, number][], step = 3.5): PathPoint[] {
+function densifyRoad(pts: [number, number][], half: number, step = 3.5): PathPoint[] {
   const out: PathPoint[] = [];
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1]!;
@@ -48,7 +58,7 @@ function densifyRoad(pts: [number, number][], step = 3.5): PathPoint[] {
     const n = Math.max(1, Math.ceil(len / step));
     for (let s = 0; s < n; s++) {
       const t = s / n;
-      out.push({ x: a[0] + dx * t, z: a[1] + dz * t, yaw });
+      out.push({ x: a[0] + dx * t, z: a[1] + dz * t, yaw, half });
     }
   }
   return out;
@@ -90,7 +100,7 @@ function villagePaths(roads: RoadFeature[]): PathPoint[][] {
     .filter((road) => ["primary", "primary_link", "secondary", "tertiary", "residential"].includes(road.type))
     .filter((road) => !isRoundaboutArc(road))
     .filter((road) => road.pts.some((p) => Math.hypot(p[0], p[1]) < 380))
-    .map((road) => densifyRoad(road.pts))
+    .map((road) => densifyRoad(road.pts, roadHalfWidth(road.type)))
     .filter((path) => path.length > 8);
 }
 
@@ -124,6 +134,7 @@ export function createTraffic(
   const group = new THREE.Group();
   const paths = villagePaths(roads);
   const roadSamples = collectRoadSamples(roads, 420);
+  const roadIndex = indexRoadSamples(roadSamples);
 
   const ring: PathPoint[] = [];
   for (let i = 0; i < 64; i++) {
@@ -133,7 +144,7 @@ export function createTraffic(
     const next = ang - 0.1;
     const nx = ROUNDABOUT_ISLAND.x + Math.cos(next) * ROUNDABOUT_LANE_R;
     const nz = ROUNDABOUT_ISLAND.z + Math.sin(next) * ROUNDABOUT_LANE_R;
-    ring.push({ x, z, yaw: yawOf(nx - x, nz - z) });
+    ring.push({ x, z, yaw: yawOf(nx - x, nz - z), half: 3.6 });
   }
 
   const stitchPath = (path: PathPoint[]): PathPoint[] => {
@@ -166,7 +177,7 @@ export function createTraffic(
         const nang = ang - 0.08;
         const nx = ROUNDABOUT_ISLAND.x + Math.cos(nang) * ROUNDABOUT_LANE_R;
         const nz = ROUNDABOUT_ISLAND.z + Math.sin(nang) * ROUNDABOUT_LANE_R;
-        out.push({ x, z, yaw: yawOf(nx - x, nz - z) });
+        out.push({ x, z, yaw: yawOf(nx - x, nz - z), half: 3.6 });
       }
       i = j;
     }
@@ -282,7 +293,7 @@ export function createTraffic(
       }
     }
     if (parkSpots.some((spot) => Math.hypot(spot.x - x, spot.z - z) < 7.2)) return;
-    parkSpots.push({ x, z, yaw: sampleRoad.yaw });
+    parkSpots.push({ x, z, yaw: sampleRoad.yaw, half: sampleRoad.half });
   };
   for (const sampleRoad of roadSamples) {
     if (parkSpots.length >= 6) break;
@@ -335,14 +346,14 @@ export function createTraffic(
   const walkPaths = stitched.slice(0, 10);
   const crowd = createCrowd(pedCount);
   group.add(crowd.group);
-  const pedestrianPose: { x: number; y: number; z: number }[] = [];
+  const pedestrianPose: { x: number; y: number; z: number; yaw: number }[] = [];
   const pedestrians = Array.from({ length: pedCount }, (_, i) => ({
     path: walkPaths[i % Math.max(1, walkPaths.length)] ?? ring,
     dist: i * 4.2,
     speed: 1.05 + (i % 4) * 0.07,
     stand: i % 8 === 0,
     side: i % 2 === 0 ? 1 : -1,
-    lane: 4.55,
+    lane: 0,
   }));
 
   const samplePath = (path: PathPoint[], dist: number): PathPoint => {
@@ -351,7 +362,7 @@ export function createTraffic(
     const t = dist - Math.floor(dist);
     const a = path[i]!;
     const b = path[n]!;
-    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, yaw: a.yaw };
+    return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, yaw: a.yaw, half: a.half };
   };
 
   const lanePoint = (path: PathPoint[], dist: number, lane: number): PathPoint => {
@@ -359,7 +370,7 @@ export function createTraffic(
     const onRing = Math.hypot(p.x - ROUNDABOUT_ISLAND.x, p.z - ROUNDABOUT_ISLAND.z) < ROUNDABOUT_OUTER_R + 0.2;
     if (path === ring || onRing) return p;
     const right = rightOf(p.yaw);
-    return { x: p.x + right.x * lane, z: p.z + right.z * lane, yaw: p.yaw };
+    return { x: p.x + right.x * lane, z: p.z + right.z * lane, yaw: p.yaw, half: p.half };
   };
 
   const update = (time: number, dt: number, playerX: number, playerZ: number) => {
@@ -479,21 +490,82 @@ export function createTraffic(
       if (!ped.stand) ped.dist += ped.speed * step * 0.7;
       const base = samplePath(ped.path, ped.dist);
       const right = rightOf(base.yaw);
-      let walk = ped.lane;
+      let walk = sidewalkWalkLane(base.half);
       let x = base.x + right.x * walk * ped.side;
       let z = base.z + right.z * walk * ped.side;
-      for (let n = 0; n < 4 && onCarriageway(roadSamples, x, z, 0.35); n++) {
-        walk += 0.55;
+      for (let n = 0; n < 4 && onCarriagewayIndexed(roadIndex, x, z, 0.55); n++) {
+        walk += 0.35;
         x = base.x + right.x * walk * ped.side;
         z = base.z + right.z * walk * ped.side;
       }
+      for (let n = 0; n < 8 && nearBenchSpot(x, z, BENCH_BODY_CLEAR_M); n++) {
+        walk += 0.28;
+        x = base.x + right.x * walk * ped.side;
+        z = base.z + right.z * walk * ped.side;
+      }
+      if (onCarriagewayIndexed(roadIndex, x, z, 0.45) || nearBenchSpot(x, z, BENCH_BODY_CLEAR_M)) {
+        x = base.x + right.x * (walk + 0.55) * ped.side;
+        z = base.z + right.z * (walk + 0.55) * ped.side;
+      }
+      const forward = { x: -Math.sin(base.yaw), z: -Math.cos(base.yaw) };
+      for (let n = 0; n < 8; n++) {
+        let pushed = false;
+        for (let j = 0; j < i; j++) {
+          const other = pedestrianPose[j];
+          if (!other) continue;
+          const dx = x - other.x;
+          const dz = z - other.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist >= 2.4) continue;
+          if (dist < 0.05) {
+            x += forward.x * 2.4;
+            z += forward.z * 2.4;
+          } else {
+            x += (dx / dist) * (2.4 - dist);
+            z += (dz / dist) * (2.4 - dist);
+          }
+          pushed = true;
+        }
+        if (onCarriagewayIndexed(roadIndex, x, z, 0.35) || nearBenchSpot(x, z, BENCH_BODY_CLEAR_M)) {
+          x += forward.x * 0.7;
+          z += forward.z * 0.7;
+          pushed = true;
+        }
+        if (!pushed) break;
+      }
       const y = sample(x, z);
+      pedestrianPose[i] = { x, y, z, yaw: base.yaw };
+    });
+    for (let pass = 0; pass < 3; pass++) {
+      for (let i = 0; i < pedestrianPose.length; i++) {
+        const pose = pedestrianPose[i];
+        if (!pose) continue;
+        for (let j = 0; j < pedestrianPose.length; j++) {
+          if (i === j) continue;
+          const other = pedestrianPose[j];
+          if (!other) continue;
+          const dx = pose.x - other.x;
+          const dz = pose.z - other.z;
+          const dist = Math.hypot(dx, dz);
+          if (dist >= 2.4 || dist < 0.001) continue;
+          const push = (2.4 - dist) * 0.5;
+          const nx = pose.x + (dx / dist) * push;
+          const nz = pose.z + (dz / dist) * push;
+          if (onCarriagewayIndexed(roadIndex, nx, nz, 0.35) || nearBenchSpot(nx, nz, BENCH_BODY_CLEAR_M)) continue;
+          pose.x = nx;
+          pose.z = nz;
+          pose.y = sample(nx, nz);
+        }
+      }
+    }
+    pedestrianPose.forEach((pose, i) => {
+      if (!pose) return;
+      const ped = pedestrians[i]!;
       const swing = ped.stand ? 0 : Math.sin(time * 6.4 + i);
       const gait = swing * 0.55;
       const bob = ped.stand ? 0 : Math.abs(Math.sin(time * 6.4 + i)) * 0.035;
-      const visible = Math.hypot(x - playerX, z - playerZ) < 180;
-      crowd.place(i, x, y, z, base.yaw, gait, bob, visible);
-      pedestrianPose[i] = { x, y, z };
+      const visible = Math.hypot(pose.x - playerX, pose.z - playerZ) < 180;
+      crowd.place(i, pose.x, pose.y, pose.z, pose.yaw, gait, bob, visible);
     });
     crowd.finish();
   };
@@ -522,18 +594,34 @@ export function createTraffic(
     group,
     update,
     bumpPlayer,
-    nearestPedestrian(x, z) {
-      let best: { x: number; y: number; z: number } | null = null;
+    nearestPedestrian(x, z, clearM = 0) {
+      let best: { x: number; y: number; z: number; yaw: number } | null = null;
       let bestDist = Number.POSITIVE_INFINITY;
-      for (const pose of pedestrianPose) {
-        if (!pose) continue;
+      let fallback: { x: number; y: number; z: number; yaw: number } | null = null;
+      let fallbackDist = Number.POSITIVE_INFINITY;
+      pedestrianPose.forEach((pose, index) => {
+        if (!pose) return;
         const dist = Math.hypot(pose.x - x, pose.z - z);
+        if (dist > 22) return;
+        let gap = Number.POSITIVE_INFINITY;
+        pedestrianPose.forEach((other, otherIndex) => {
+          if (!other || otherIndex === index) return;
+          gap = Math.min(gap, Math.hypot(other.x - pose.x, other.z - pose.z));
+        });
+        if (dist < fallbackDist) {
+          fallback = pose;
+          fallbackDist = dist;
+        }
+        if (clearM > 0 && gap < clearM) return;
         if (dist < bestDist) {
           best = pose;
           bestDist = dist;
         }
-      }
-      return best;
+      });
+      return best ?? fallback;
+    },
+    listPedestrians() {
+      return pedestrianPose.filter((pose): pose is { x: number; y: number; z: number; yaw: number } => Boolean(pose));
     },
     counts: { cars: carCount, parked: parkedCount, cyclists: cyclistCount, pedestrians: pedCount },
   };

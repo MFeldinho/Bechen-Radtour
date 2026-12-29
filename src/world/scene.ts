@@ -16,6 +16,7 @@ import { createTraffic, type TrafficRig } from "./traffic";
 import { createVegetation, type VegetationRig } from "./vegetation";
 import { createVillageLife } from "./village";
 import { batchStaticRoot } from "./batch";
+import { clearBenchSpots } from "./bench";
 
 export interface GameWorld {
   scene: THREE.Scene;
@@ -99,6 +100,7 @@ export async function buildWorld(container: HTMLElement): Promise<GameWorld> {
   scene.add(roads);
   const buildings = await loadLod2Buildings(hill.liftAt);
   scene.add(buildings);
+  clearBenchSpots();
   const vegetation = createVegetation(data.areas, data.roads, data.buildings, terrain.sample);
   vegetation.group.name = "vegetation";
   scene.add(vegetation.group);

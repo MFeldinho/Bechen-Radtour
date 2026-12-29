@@ -1,0 +1,62 @@
+name: PR Preview
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: false
+        default: "5"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pr-preview
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - id: meta
+        run: echo "pr=${{ github.event.pull_request.number || github.event.inputs.pr || '5' }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Publish preview branch
+        env:
+          PR_NUMBER: ${{ steps.meta.outputs.pr }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -rf /tmp/preview-dist
+          mv dist /tmp/preview-dist
+          git fetch origin preview || true
+          if git rev-parse --verify origin/preview >/dev/null 2>&1; then
+            git checkout -B preview origin/preview
+          else
+            git checkout --orphan preview
+            git rm -rf . >/dev/null 2>&1 || true
+            rm -rf -- .[!.]* ..?* * 2>/dev/null || true
+          fi
+          rm -rf "pr-${PR_NUMBER}"
+          mkdir -p "pr-${PR_NUMBER}"
+          cp -R /tmp/preview-dist/. "pr-${PR_NUMBER}/"
+          touch .nojekyll
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Preview branch already up to date"
+          else
+            git commit -m "Publish PR ${PR_NUMBER} preview"
+            git push origin preview
+          fi
+          echo "Live preview: https://cdn.jsdelivr.net/gh/MFeldinho/Bechen-Radtour@preview/pr-${PR_NUMBER}/index.html"
+          echo "Mirror: https://raw.githack.com/MFeldinho/Bechen-Radtour/preview/pr-${PR_NUMBER}/index.html"
+          echo "Pages path after main deploy: https://mfeldinho.github.io/Bechen-Radtour/preview/pr-${PR_NUMBER}/"

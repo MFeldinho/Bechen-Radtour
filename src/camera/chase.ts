@@ -42,15 +42,15 @@ export class ChaseCamera {
     const speed = Math.abs(state.speedMps);
     const speedZoom = Math.min(1.8, speed * 0.07);
     const back = this.wheels
-      ? 3.35
+      ? 3.7
       : this.close
         ? 2.55
         : (state.mode === "fly" ? 6.8 : portrait ? 6.6 : CAMERA_BACK_M) + (state.mode === "fly" ? 0 : speedZoom);
-    const up = this.wheels ? 0.42 : this.close ? 1.55 : state.mode === "fly" ? 3.5 : portrait ? 2.45 : CAMERA_HEIGHT_M + 0.38;
-    const side = this.wheels ? 2.35 : this.close ? 1.55 : state.mode === "fly" ? 0.55 : 0.62;
+    const up = this.wheels ? 1.18 : this.close ? 1.55 : state.mode === "fly" ? 3.5 : portrait ? 2.45 : CAMERA_HEIGHT_M + 0.38;
+    const side = this.wheels ? 2.05 : this.close ? 1.55 : state.mode === "fly" ? 0.55 : 0.62;
     desired.set(
       state.x - dir.x * back + dir.z * side,
-      state.height - (this.wheels ? 0.78 : 0) + up,
+      state.height - (this.wheels ? 0.22 : 0) + up,
       state.z - dir.z * back - dir.x * side,
     );
     const lookAhead = this.wheels ? 0.85 : this.close ? 2.1 : state.mode === "fly" ? 2.6 : 4.4;

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeMeshesByMaterial } from "./merge";
+import { createLitterBin, createParkBench, registerBenchSpot } from "./bench";
 
 /** OSM-Mittelinsel des Kreisverkehrs an der Kölner Straße. */
 export const ROUNDABOUT_ISLAND = { x: 19.68, z: -13.03, radius: 6.6 };
@@ -47,9 +48,14 @@ function brickMaterial(): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({ map, roughness: 0.82, metalness: 0.02 });
 }
 
-function addDonkey(root: THREE.Group, x: number, y: number, z: number): void {
+function addDonkey(root: THREE.Group, x: number, y: number, z: number, sample: (x: number, z: number) => number): void {
   const island = new THREE.Group();
-  island.position.set(x, y, z);
+  let top = y;
+  for (let i = 0; i < 16; i++) {
+    const ang = (i / 16) * Math.PI * 2;
+    top = Math.max(top, sample(x + Math.cos(ang) * (ROUNDABOUT_ISLAND.radius - 0.2), z + Math.sin(ang) * (ROUNDABOUT_ISLAND.radius - 0.2)));
+  }
+  island.position.set(x, top + 0.05, z);
 
   const lawn = new THREE.Mesh(
     new THREE.CylinderGeometry(ROUNDABOUT_ISLAND.radius - 0.15, ROUNDABOUT_ISLAND.radius - 0.15, 0.1, 40),
@@ -556,8 +562,6 @@ function addChurchHill(root: THREE.Group, sample: (x: number, z: number) => numb
   const coping = new THREE.MeshStandardMaterial({ color: 0xcbbfae, roughness: 0.72 });
   const paving = new THREE.MeshStandardMaterial({ color: 0xcfc6b6, roughness: 0.82 });
   const rail = new THREE.MeshStandardMaterial({ color: 0x4d545c, metalness: 0.55, roughness: 0.35 });
-  const wood = new THREE.MeshStandardMaterial({ color: 0x7a5230, roughness: 0.76 });
-
   const plazaGeo = new THREE.CircleGeometry(16.2, 28);
   const plazaPos = plazaGeo.attributes.position;
   if (plazaPos) {
@@ -655,21 +659,22 @@ function addChurchHill(root: THREE.Group, sample: (x: number, z: number) => numb
     [-128, -28, -0.6],
     [-108, -30, 1.2],
   ] as const) {
-    const bench = new THREE.Group();
+    const bench = createParkBench();
     bench.position.set(bx, sample(bx, bz), bz);
     bench.rotation.y = yaw;
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.08, 0.42), wood);
-    seat.position.y = 0.46;
-    const back = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.38, 0.06), wood);
-    back.position.set(0, 0.7, -0.2);
-    bench.add(seat, back);
     root.add(bench);
+    registerBenchSpot(bx, bz);
+    const bin = createLitterBin();
+    const binX = bx + Math.cos(yaw) * 1.35;
+    const binZ = bz - Math.sin(yaw) * 1.35;
+    bin.position.set(binX, sample(binX, binZ), binZ);
+    root.add(bin);
   }
 }
 
 export function createLandmarks(sample: (x: number, z: number) => number): THREE.Group {
   const root = new THREE.Group();
-  addDonkey(root, ROUNDABOUT_ISLAND.x, sample(ROUNDABOUT_ISLAND.x, ROUNDABOUT_ISLAND.z), ROUNDABOUT_ISLAND.z);
+  addDonkey(root, ROUNDABOUT_ISLAND.x, sample(ROUNDABOUT_ISLAND.x, ROUNDABOUT_ISLAND.z), ROUNDABOUT_ISLAND.z, sample);
   addChurch(root, sample);
   addChurchHill(root, sample);
 

@@ -496,12 +496,13 @@ h1 { margin: 0; font-size: 1.28rem; letter-spacing: 0.04em; font-weight: 700; }
 .rotate-card h2 { margin: 0; font-size: 1.25rem; }
 .rotate-card p { margin: 0; opacity: 0.85; }
 .rotate-phone {
-  width: 54px;
-  height: 92px;
-  border: 3px solid #e0c98a;
-  border-radius: 10px;
+  width: 96px;
+  height: 96px;
+  display: grid;
+  place-items: center;
   animation: rotate-hint 1.6s ease-in-out infinite;
 }
+.rotate-phone svg { display: block; }
 .rotate-skip {
   border: 0;
   background: transparent;

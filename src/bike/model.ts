@@ -27,6 +27,15 @@ export interface BikeRig {
 const scratchE = new THREE.Vector3();
 const upAxis = new THREE.Vector3(0, 1, 0);
 
+function gliderLocalFromLean(x: number, y: number, z: number): THREE.Vector3 {
+  const px = x;
+  const py = y - 2.22;
+  const pz = z - 0.04;
+  const c = Math.cos(-0.28);
+  const s = Math.sin(-0.28);
+  return new THREE.Vector3(px, py * c - pz * s, py * s + pz * c);
+}
+
 function tubeBetween(a: THREE.Vector3, b: THREE.Vector3, radius: number, material: THREE.Material, radial = 12): THREE.Mesh {
   const dir = new THREE.Vector3().subVectors(b, a);
   const len = dir.length() || 0.001;
@@ -128,6 +137,26 @@ function createGlider(sail: THREE.Material, frame: THREE.Material, panel: THREE.
   const sparR = tubeBetween(new THREE.Vector3(0, 0.06, -0.72), new THREE.Vector3(1.48, 0.1, -0.02), 0.02, frame, 8);
   const keel = tubeBetween(new THREE.Vector3(0, 0.05, -0.74), new THREE.Vector3(0, 0.04, 0.66), 0.016, frame, 8);
   const hanger = tubeBetween(new THREE.Vector3(0, 0.0, -0.04), new THREE.Vector3(0, -0.78, 0.1), 0.012, frame, 8);
+  const lineMat = new THREE.MeshBasicMaterial({ color: 0xf3ead4 });
+  const anchors = [
+    new THREE.Vector3(-1.28, -0.08, -0.18),
+    new THREE.Vector3(1.28, -0.08, -0.18),
+    new THREE.Vector3(-0.7, -0.1, 0.42),
+    new THREE.Vector3(0.7, -0.1, 0.42),
+    new THREE.Vector3(-0.32, -0.08, -0.7),
+    new THREE.Vector3(0.32, -0.08, -0.7),
+    new THREE.Vector3(-1.05, -0.09, 0.12),
+    new THREE.Vector3(1.05, -0.09, 0.12),
+    new THREE.Vector3(-0.55, -0.09, -0.28),
+    new THREE.Vector3(0.55, -0.09, -0.28),
+  ];
+  const grips = [gliderLocalFromLean(RIDER_GRIP_L.x, RIDER_GRIP_L.y, RIDER_GRIP_L.z), gliderLocalFromLean(RIDER_GRIP_R.x, RIDER_GRIP_R.y, RIDER_GRIP_R.z)];
+  for (const anchor of anchors) {
+    const target = anchor.x < 0 ? grips[0]! : grips[1]!;
+    const line = tubeBetween(anchor, target, 0.012, lineMat, 5);
+    line.castShadow = false;
+    group.add(line);
+  }
   group.add(cloth, panelL, panelR, sparL, sparR, keel, hanger);
   group.position.set(0, 2.22, 0.04);
   group.rotation.x = 0.28;

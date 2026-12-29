@@ -79,6 +79,49 @@ export function onCarriageway(samples: RoadSample[], x: number, z: number, margi
   return false;
 }
 
+export interface RoadSampleIndex {
+  cell: number;
+  buckets: Map<string, RoadSample[]>;
+}
+
+export function indexRoadSamples(samples: RoadSample[], cell = 10): RoadSampleIndex {
+  const buckets = new Map<string, RoadSample[]>();
+  for (const sample of samples) {
+    const key = `${Math.floor(sample.x / cell)}:${Math.floor(sample.z / cell)}`;
+    const list = buckets.get(key);
+    if (list) list.push(sample);
+    else buckets.set(key, [sample]);
+  }
+  return { cell, buckets };
+}
+
+function nearbySamples(index: RoadSampleIndex, x: number, z: number, radius: number): RoadSample[] {
+  const minX = Math.floor((x - radius) / index.cell);
+  const maxX = Math.floor((x + radius) / index.cell);
+  const minZ = Math.floor((z - radius) / index.cell);
+  const maxZ = Math.floor((z + radius) / index.cell);
+  const nearby: RoadSample[] = [];
+  for (let iz = minZ; iz <= maxZ; iz++) {
+    for (let ix = minX; ix <= maxX; ix++) {
+      const list = index.buckets.get(`${ix}:${iz}`);
+      if (list) nearby.push(...list);
+    }
+  }
+  return nearby;
+}
+
+export function onCarriagewayIndexed(
+  index: RoadSampleIndex,
+  x: number,
+  z: number,
+  margin = 0.35,
+): boolean {
+  for (const sample of nearbySamples(index, x, z, 3.6 + margin)) {
+    if (Math.hypot(x - sample.x, z - sample.z) < sample.half + margin) return true;
+  }
+  return false;
+}
+
 /** Rechts vom Fahrbahnrand, außerhalb von Start und Checkpoint-Ringen. */
 export function roadsidePoint(
   _samples: RoadSample[],

@@ -156,7 +156,7 @@ async function boot(): Promise<void> {
 
   const renderScene = (now: number) => {
     bike.update(ride, now / 1000, world.sample);
-    world.traffic.update(now / 1000, 0.016, ride.x, ride.z);
+    world.traffic.update(qaMode && cameraRig.inspect ? 0 : now / 1000, 0.016, ride.x, ride.z);
     cameraRig.update(world.camera, ride, 0.016, world.sample);
     world.sky.update(ride.x, ride.height, ride.z);
     world.vegetation.update(now / 1000);
@@ -219,6 +219,54 @@ async function boot(): Promise<void> {
         lookY: ground + 0.15,
         lookZ: zz,
       };
+    } else if (mode === "bank" || mode === "schild") {
+      const village = world.scene.getObjectByName("village");
+      const bench = village?.userData.bench as
+        | { x: number; z: number; yaw: number; roadX?: number; roadZ?: number }
+        | undefined;
+      const sign = village?.userData.streetSign as { x: number; z: number } | undefined;
+      const bx = bench?.x ?? 1.2;
+      const bz = bench?.z ?? 20.4;
+      const sx = sign?.x ?? bx;
+      const sz = sign?.z ?? bz;
+      const lookX = bx * 0.55 + sx * 0.45;
+      const lookZ = bz * 0.55 + sz * 0.45;
+      const ground = world.sample(lookX, lookZ);
+      const roadX = bench?.roadX ?? bx;
+      const roadZ = bench?.roadZ ?? bz;
+      const toRoadX = roadX - bx;
+      const toRoadZ = roadZ - bz;
+      const toRoadLen = Math.hypot(toRoadX, toRoadZ) || 1;
+      ride.x = 5;
+      ride.z = 24;
+      ride.headingDeg = 18;
+      ride.mode = "ground";
+      ride.flyBlend = 0;
+      ride.height = world.sample(ride.x, ride.z) + 1.05;
+      cameraRig.inspect = {
+        x: lookX + (toRoadX / toRoadLen) * 6.4,
+        y: ground + 2.35,
+        z: lookZ + (toRoadZ / toRoadLen) * 6.4,
+        lookX,
+        lookY: ground + 1.55,
+        lookZ,
+      };
+    } else if (mode === "kreisel") {
+      ride.x = 5;
+      ride.z = 24;
+      ride.headingDeg = 18;
+      ride.mode = "ground";
+      ride.flyBlend = 0;
+      ride.height = world.sample(ride.x, ride.z) + 1.05;
+      const ground = world.sample(19.68, -13.03);
+      cameraRig.inspect = {
+        x: 19.68,
+        y: ground + 22,
+        z: -13.03,
+        lookX: 19.68,
+        lookY: ground + 0.2,
+        lookZ: -13.02,
+      };
     } else if (mode === "passanten") {
       ride.x = 5;
       ride.z = 24;
@@ -227,7 +275,27 @@ async function boot(): Promise<void> {
       ride.flyBlend = 0;
       ride.height = world.sample(ride.x, ride.z) + 1.05;
       world.traffic.update(0, 0.016, ride.x, ride.z);
-      const ped = world.traffic.nearestPedestrian(ride.x, ride.z);
+      const raycaster = new THREE.Raycaster();
+      const camPos = new THREE.Vector3();
+      const lookPos = new THREE.Vector3();
+      const viewClear = (px: number, py: number, pz: number) => {
+        camPos.set(px + 1.45, py + 1.02, pz + 2.05);
+        lookPos.set(px, py + 0.92, pz);
+        const delta = lookPos.clone().sub(camPos);
+        const dist = delta.length();
+        raycaster.set(camPos, delta.normalize());
+        raycaster.far = Math.max(0.2, dist - 0.18);
+        return raycaster.intersectObjects(world.scene.children, true).length === 0;
+      };
+      const ranked = world.traffic
+        .listPedestrians()
+        .map((pose) => ({ pose, dist: Math.hypot(pose.x - ride.x, pose.z - ride.z) }))
+        .filter((entry) => entry.dist < 18)
+        .sort((a, b) => a.dist - b.dist);
+      const ped =
+        ranked.find((entry) => viewClear(entry.pose.x, entry.pose.y, entry.pose.z))?.pose ??
+        world.traffic.nearestPedestrian(ride.x, ride.z, 2.4) ??
+        world.traffic.nearestPedestrian(ride.x, ride.z);
       const px = ped?.x ?? 2.2;
       const pz = ped?.z ?? 18.5;
       const py = ped?.y ?? world.sample(px, pz);
@@ -267,13 +335,6 @@ async function boot(): Promise<void> {
         document.body.dataset.qaFrame = "0";
         window.requestAnimationFrame(paintQa);
       },
-      renderOnce() {
-        window.requestAnimationFrame(paintQa);
-      },
-      capturePng() {
-        paintQa();
-        return world.renderer.domElement.toDataURL("image/png");
-      },
       handGripGap() {
         return Number(bike.root.userData.handGripGap ?? 1);
       },
@@ -282,6 +343,11 @@ async function boot(): Promise<void> {
         let calls = 0;
         applyQaMode("esel");
         ride.speedMps = 8;
+        for (let i = 0; i < 16; i++) {
+          ride.z -= 0.18;
+          ride.height = world.sample(ride.x, ride.z) + 1.05;
+          renderScene(performance.now());
+        }
         for (let i = 0; i < frames; i++) {
           const t0 = performance.now();
           ride.z -= 0.18;
@@ -316,7 +382,8 @@ async function boot(): Promise<void> {
         };
       },
     };
-    (window as Window & { __bechenQA?: typeof qaApi }).__bechenQA = qaApi;
+    (window as Window & { __bechenQA?: typeof qaApi; __bechenWorld?: typeof world }).__bechenQA = qaApi;
+    (window as Window & { __bechenWorld?: typeof world }).__bechenWorld = world;
     applyQaMode("esel");
     document.body.dataset.qaFrame = "0";
     window.requestAnimationFrame(paintQa);

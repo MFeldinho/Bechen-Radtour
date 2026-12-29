@@ -1,6 +1,17 @@
 export const ZEBRA_BAR_WIDTH_M = 0.5;
 export const ZEBRA_BAR_LENGTH_M = 3.6;
 export const ZEBRA_GAP_M = 0.5;
+export const ZEBRA_CROSSING = { x: 8.2, z: 16.4 };
+export const ZEBRA_MARKING_CLEAR_M = 12.4;
+export const ZEBRA_EDGE_CLEAR_M = 6.2;
+
+export function inZebraMarkingClearZone(x: number, z: number): boolean {
+  return Math.hypot(x - ZEBRA_CROSSING.x, z - ZEBRA_CROSSING.z) < ZEBRA_MARKING_CLEAR_M;
+}
+
+export function inZebraEdgeClearZone(x: number, z: number): boolean {
+  return Math.hypot(x - ZEBRA_CROSSING.x, z - ZEBRA_CROSSING.z) < ZEBRA_EDGE_CLEAR_M;
+}
 
 export interface ZebraBar {
   x: number;
