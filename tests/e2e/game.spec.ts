@@ -993,14 +993,6 @@ async function serveHighResTerrainLikePages(page: import("@playwright/test").Pag
   });
 }
 
-async function waitForClearCrossing(page: import("@playwright/test").Page): Promise<void> {
-  await page.waitForFunction(() => {
-    const world = (window as Window & { __bechenWorld?: { traffic: { listCars: () => { x: number; z: number }[] } } }).__bechenWorld;
-    if (!world) return false;
-    return world.traffic.listCars().every((car) => Math.hypot(car.x - 8.2, car.z - 16.4) > 7);
-  }, null, { timeout: 20_000 });
-}
-
 test("hält den Start-Zebrastreifen nach dem normalen Losfahren vollständig", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "mobile-portrait", "Querformat und Desktop");
   if (testInfo.project.name === "mobile") {
@@ -1011,7 +1003,14 @@ test("hält den Start-Zebrastreifen nach dem normalen Losfahren vollständig", a
   expect(page.url()).not.toContain("qa=1");
   await waitUntilReady(page);
   await page.waitForTimeout(10_000);
-  await waitForClearCrossing(page);
+  // Nur in diesem Test: Verkehr ausblenden, damit die Pixelprüfung nicht vom zufälligen Verkehr abhängt.
+  await page.evaluate(() => {
+    const world = (window as Window & { __bechenWorld?: { scene: { getObjectByName: (name: string) => { visible: boolean } | undefined } } }).__bechenWorld;
+    const traffic = world?.scene.getObjectByName("traffic");
+    if (!traffic) throw new Error("Verkehr fehlt");
+    traffic.visible = false;
+  });
+  await page.waitForTimeout(100);
 
   const loaded = await page.evaluate(() => {
     const world = (window as Window & { __bechenWorld?: any }).__bechenWorld;
