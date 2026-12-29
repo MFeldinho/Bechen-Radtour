@@ -403,7 +403,7 @@ test("vergleicht die festen QA-Ansichten", async ({ page }, testInfo) => {
     }, mode);
     await page.waitForFunction(() => document.body.dataset.qaFrame !== "0", null, { timeout: 90_000 });
     await expect(page).toHaveScreenshot(`qa-${mode}.png`, {
-      maxDiffPixelRatio: mode === "kreisel-fahrt" || mode === "kreisel-flug" ? 0.002 : 0.01,
+      maxDiffPixelRatio: mode === "kreisel-fahrt" || mode === "kreisel-flug" || mode === "gleitschirm" ? 0.002 : 0.01,
       animations: "disabled",
       timeout: 20_000,
     });
