@@ -1172,37 +1172,50 @@ test("fährt, springt und turbot per Touch im mobilen Querformat", async ({ page
   await page.mouse.move(cx, cy);
   await page.mouse.down();
   await page.mouse.move(cx, cy - box.height * 0.42);
-  await expect
-    .poll(async () => Number.parseInt(await page.getByTestId("speed").innerText(), 10), { timeout: 8_000 })
-    .toBeGreaterThanOrEqual(6);
-  const turboWidth = async () =>
-    page.locator("[data-testid=turbo-bar] .turbo-fill").evaluate((node) => (node as HTMLElement).getBoundingClientRect().width);
-  const fillBefore = await turboWidth();
-  const speedBeforeTurbo = Number.parseInt(await page.getByTestId("speed").innerText(), 10);
-  await page.mouse.up();
+  const readSpeed = async () => Number.parseInt(await page.getByTestId("speed").innerText(), 10);
+  await expect.poll(readSpeed, { timeout: 8_000 }).toBeGreaterThanOrEqual(6);
+  const speedWindowStart = await readSpeed();
+  await page.waitForTimeout(800);
+  const speedWithoutTurbo = await readSpeed();
+  const gainWithoutTurbo = speedWithoutTurbo - speedWindowStart;
   const turbo = page.getByTestId("btn-turbo");
-  const turboBox = await turbo.boundingBox();
-  if (!turboBox) throw new Error("Turbo fehlt");
-  await page.mouse.move(cx, cy);
-  await page.mouse.down();
-  await page.mouse.move(cx, cy - box.height * 0.42);
   await turbo.dispatchEvent("pointerdown");
-  await page.waitForTimeout(900);
-  const fillAfter = await turboWidth();
-  const speedAfterTurbo = Number.parseInt(await page.getByTestId("speed").innerText(), 10);
+  await page.waitForTimeout(800);
+  const speedWithTurbo = await readSpeed();
   await turbo.dispatchEvent("pointerup");
   expect(
-    fillAfter < fillBefore - 1 || speedAfterTurbo > speedBeforeTurbo,
-    `Turbo ohne messbare Wirkung: ${speedBeforeTurbo}->${speedAfterTurbo} km/h, Balken ${fillBefore}->${fillAfter}`,
-  ).toBeTruthy();
+    speedWithTurbo,
+    `Turbo ohne höheren Speed: ohne ${speedWithoutTurbo} km/h, mit ${speedWithTurbo} km/h`,
+  ).toBeGreaterThan(speedWithoutTurbo);
+  expect(
+    speedWithTurbo - speedWithoutTurbo,
+    `Turbo-Zuwachs ${speedWithTurbo - speedWithoutTurbo} km/h liegt nicht über dem Zuwachs ohne Turbo ${gainWithoutTurbo} km/h`,
+  ).toBeGreaterThan(Math.max(0, gainWithoutTurbo));
 
-  await expect
-    .poll(async () => Number.parseInt(await page.getByTestId("speed").innerText(), 10), { timeout: 8_000 })
-    .toBeGreaterThanOrEqual(8);
-  const altBefore = Number.parseInt((await page.getByTestId("altitude").innerText()).replace(/\D+/g, ""), 10);
+  await expect.poll(readSpeed, { timeout: 8_000 }).toBeGreaterThanOrEqual(8);
+  const heightBefore = await page.evaluate(() => {
+    const bike = (window as Window & { __bechenWorld?: { scene: { getObjectByName: (name: string) => { position: { y: number } } | undefined } } })
+      .__bechenWorld?.scene.getObjectByName("bike");
+    if (!bike) throw new Error("Rad fehlt");
+    return bike.position.y;
+  });
   await page.getByTestId("btn-hop").dispatchEvent("click");
   await expect(page.getByTestId("mode")).toHaveText("Sprung", { timeout: 2_000 });
-  const altDuring = Number.parseInt((await page.getByTestId("altitude").innerText()).replace(/\D+/g, ""), 10);
-  expect(altDuring).toBeGreaterThanOrEqual(altBefore);
+  const hopSamples: number[] = [];
+  const hopDeadline = Date.now() + 1_500;
+  let peakY = heightBefore;
+  while (Date.now() < hopDeadline) {
+    const y = await page.evaluate(() => {
+      const bike = (window as Window & { __bechenWorld?: { scene: { getObjectByName: (name: string) => { position: { y: number } } | undefined } } })
+        .__bechenWorld?.scene.getObjectByName("bike");
+      if (!bike) throw new Error("Rad fehlt");
+      return bike.position.y;
+    });
+    hopSamples.push(y);
+    peakY = Math.max(peakY, y);
+    if (peakY > heightBefore + 0.1) break;
+    await page.waitForTimeout(40);
+  }
+  expect(peakY, `Sprung ohne Höhengewinn: vorher ${heightBefore}, Peak ${peakY}, Proben ${hopSamples.map((y) => y.toFixed(3)).join(",")}`).toBeGreaterThan(heightBefore + 0.1);
   await page.mouse.up();
 });
