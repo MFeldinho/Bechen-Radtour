@@ -80,7 +80,9 @@ function handGeometry(): THREE.BufferGeometry {
   return merged;
 }
 
-function shoeGeometry(): THREE.BufferGeometry {
+export const PED_SHOE_LIFT_M = 0.012;
+
+export function shoeGeometry(): THREE.BufferGeometry {
   const sole = new THREE.BoxGeometry(0.13, 0.032, 0.28);
   sole.translate(0, 0.016, 0.035);
   const upper = new THREE.BoxGeometry(0.118, 0.068, 0.22);
@@ -350,7 +352,7 @@ export function createCrowd(count: number): CrowdRig {
         setBone(thighs, slot, hipX, hipY, 0, hipX * 0.98, kneeJointY - 0.05, kneeZ, 1);
         setBone(shins, slot, hipX * 0.98, kneeJointY + 0.05, kneeZ, hipX * 0.96, ankleY + lift, ankleZ, 1);
         setLimb(knees, slot, hipX * 0.98, kneeJointY, kneeZ, 0, 1);
-        setLimb(shoes, slot, hipX * 0.96, 0.012 + lift, ankleZ + 0.02, 0, 1.08);
+        setLimb(shoes, slot, hipX * 0.96, PED_SHOE_LIFT_M + lift, ankleZ + 0.02, 0, 1.08);
       };
       placeLeg(index * 2, -1, swing);
       placeLeg(index * 2 + 1, 1, -swing);

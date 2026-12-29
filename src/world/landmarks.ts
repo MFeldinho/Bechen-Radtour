@@ -10,6 +10,7 @@ export const ROUNDABOUT_ISLAND = { x: 19.68, z: -13.03, radius: 6.6 };
 export const ROUNDABOUT_INNER_R = 6.95;
 export const ROUNDABOUT_OUTER_R = 13.4;
 export const ROUNDABOUT_LANE_R = 10.15;
+export const ROUNDABOUT_ISLAND_LIFT_M = 0.04;
 
 /** Odenthaler Straße vor St. Antonius, OSM-Mittellinie. */
 export const CHURCH_STREET: [number, number][] = [
@@ -177,7 +178,7 @@ function addDonkey(root: THREE.Group, x: number, y: number, z: number, sample: (
     const ang = (i / 16) * Math.PI * 2;
     top = Math.max(top, sample(x + Math.cos(ang) * (ROUNDABOUT_ISLAND.radius - 0.2), z + Math.sin(ang) * (ROUNDABOUT_ISLAND.radius - 0.2)));
   }
-  island.position.set(x, top + 0.05, z);
+  island.position.set(x, top + ROUNDABOUT_ISLAND_LIFT_M, z);
 
   const lawn = new THREE.Mesh(
     new THREE.CylinderGeometry(ROUNDABOUT_ISLAND.radius - 0.15, ROUNDABOUT_ISLAND.radius - 0.15, 0.1, 40),

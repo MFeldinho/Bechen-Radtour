@@ -1,11 +1,21 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { BIN_POST_H, createLitterBin, createParkBench } from "../../src/world/bench";
+import { ROUNDABOUT_ISLAND_LIFT_M } from "../../src/world/landmarks";
+import { PED_SHOE_LIFT_M, shoeGeometry } from "../../src/world/people";
 import { streetSignPoleHeight } from "../../src/world/signs";
+import { WHEEL_CLEARANCE_M } from "../../src/world/surface";
+import { leafTrunkGeometry, pineTrunkGeometry } from "../../src/world/vegetation";
 
 function footGap(root: THREE.Object3D, groundY: number): number {
   const box = new THREE.Box3().setFromObject(root);
   return Math.abs(box.min.y - groundY);
+}
+
+function geometryFootGap(geometry: THREE.BufferGeometry, standY: number, groundY: number): number {
+  geometry.computeBoundingBox();
+  const minY = geometry.boundingBox?.min.y ?? Number.POSITIVE_INFINITY;
+  return Math.abs(standY + minY - groundY);
 }
 
 describe("Props am Boden", () => {
@@ -34,5 +44,24 @@ describe("Props am Boden", () => {
     sign.add(pole);
     sign.updateMatrixWorld(true);
     expect(footGap(sign, 12.1)).toBeLessThan(0.05);
+  });
+
+  it("setzt Laub- und Nadelbaumstämme auf das Gelände", () => {
+    expect(geometryFootGap(leafTrunkGeometry(), 8.4, 8.4)).toBeLessThan(0.05);
+    expect(geometryFootGap(pineTrunkGeometry(), 8.4, 8.4)).toBeLessThan(0.05);
+  });
+
+  it("setzt Passantenschuhe auf die Gehweghöhe", () => {
+    expect(geometryFootGap(shoeGeometry(), 10.5 + PED_SHOE_LIFT_M, 10.5)).toBeLessThan(0.05);
+  });
+
+  it("hält geparkte Autos mit dem Rad auf der Fahrbahn", () => {
+    expect(WHEEL_CLEARANCE_M).toBeGreaterThanOrEqual(0);
+    expect(WHEEL_CLEARANCE_M).toBeLessThan(0.05);
+  });
+
+  it("legt die Kreisel-Insel höchstens 5 cm über das Gelände", () => {
+    expect(ROUNDABOUT_ISLAND_LIFT_M).toBeGreaterThanOrEqual(0);
+    expect(ROUNDABOUT_ISLAND_LIFT_M).toBeLessThan(0.05);
   });
 });

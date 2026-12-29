@@ -354,7 +354,7 @@ function makePineCrown(): THREE.BufferGeometry {
   return mergeParts(parts, "Tannenkrone");
 }
 
-function curvedTrunk(): THREE.BufferGeometry {
+export function leafTrunkGeometry(): THREE.BufferGeometry {
   const geo = new THREE.CylinderGeometry(0.15, 0.3, 3.35, 10, 6);
   geo.translate(0, 1.68, 0);
   const pos = geo.attributes.position;
@@ -367,6 +367,10 @@ function curvedTrunk(): THREE.BufferGeometry {
   }
   geo.computeVertexNormals();
   return geo;
+}
+
+export function pineTrunkGeometry(): THREE.BufferGeometry {
+  return new THREE.CylinderGeometry(0.09, 0.16, 1.35, 8).translate(0, 0.68, 0);
 }
 
 function branchGeometry(): THREE.BufferGeometry {
@@ -421,12 +425,8 @@ export function createVegetation(
   const swayUniforms: { uTime: { value: number } }[] = [];
 
   const bark = new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 0.9, metalness: 0.02 });
-  const leafTrunks = new THREE.InstancedMesh(curvedTrunk(), bark, Math.max(1, leaves.length));
-  const pineTrunks = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.09, 0.16, 1.35, 8).translate(0, 0.68, 0),
-    bark,
-    Math.max(1, pines.length),
-  );
+  const leafTrunks = new THREE.InstancedMesh(leafTrunkGeometry(), bark, Math.max(1, leaves.length));
+  const pineTrunks = new THREE.InstancedMesh(pineTrunkGeometry(), bark, Math.max(1, pines.length));
   const branches = new THREE.InstancedMesh(branchGeometry(), bark, Math.max(1, leaves.length));
 
   const leafMats = LEAF_COLORS.map((tint) => foliageMaterial(tint, 0.04));

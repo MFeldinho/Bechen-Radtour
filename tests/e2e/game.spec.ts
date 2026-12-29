@@ -343,7 +343,8 @@ test("hält Kreisel, Gleitschirm und Props am Boden", async ({ page }, testInfo)
 });
 
 test("vergleicht die festen QA-Ansichten", async ({ page }, testInfo) => {
-  // Kreisel-Schlieren kamen von Z-Fighting zwischen Fahrbahn, Linien und Decals auf derselben Höhe.
+  // Jeder v14-Fehler hat eine eigene Ansicht: Kreisel-Fahrt gegen Schweben und Schlieren,
+  // Kreisel-Flug gegen Schlieren, Gleitschirm nach dem Flug, Tonne für Props am Boden.
   test.skip(testInfo.project.name !== "desktop", "nur Desktop");
   await page.setViewportSize({ width: 1280, height: 720 });
   await waitForQa(page);

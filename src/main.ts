@@ -40,6 +40,13 @@ if (!app) {
 app.innerHTML = `<div id="scene" data-testid="scene"></div><div id="hudRoot"></div>`;
 
 const qaMode = new URLSearchParams(window.location.search).get("qa") === "1";
+if (qaMode) {
+  let seed = 1;
+  Math.random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+}
 const audio = new GameAudio();
 audio.setMuted(loadMuted());
 const startScreen = createStartScreen(app, () => audio.unlock());
