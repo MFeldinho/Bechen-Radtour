@@ -75,15 +75,18 @@ describe("Radkollision", () => {
     state.z = 0;
     state.headingDeg = 90;
     state.speedMps = 65 / 3.6;
+    state.turbo = true;
     state.height = 11.05;
-    const next = stepRide(state, emptyInput(), 0.05, 10);
+    const turbo = emptyInput();
+    turbo.turbo = true;
+    const next = stepRide(state, turbo, 0.05, 10);
     expect(next.x).toBeGreaterThan(2.25);
     const stopped = resolveRideCollision(state, next, wall);
     expect(stopped.x).toBeLessThan(2);
     expect(wall(stopped.x, stopped.height, stopped.z)).toBe(false);
 
     state.x = 2.35;
-    const hedgeNext = stepRide({ ...state, x: 2.35, headingDeg: 90, speedMps: 65 / 3.6 }, emptyInput(), 0.05, 10);
+    const hedgeNext = stepRide({ ...state, x: 2.35, headingDeg: 90, speedMps: 65 / 3.6, turbo: true }, turbo, 0.05, 10);
     expect(hedgeNext.x).toBeGreaterThan(3.23);
     const hedgeStopped = resolveRideCollision({ ...state, x: 2.35 }, hedgeNext, hedge);
     expect(hedge(hedgeStopped.x, hedgeStopped.height, hedgeStopped.z)).toBe(false);
@@ -103,9 +106,11 @@ describe("Radkollision", () => {
     expect(slid.x).toBeLessThan(2);
     expect(Math.abs(slid.z - state.z)).toBeGreaterThan(0.01);
 
+    state.x = 1.86;
     state.headingDeg = 90;
     state.speedMps = 6;
     const hit = resolveRideCollision(state, stepRide(state, emptyInput(), 0.05, 10), wall);
+    expect(hit.x).toBeLessThan(2);
     const back = emptyInput();
     back.throttle = -1;
     const freed = stepRide(hit, back, 0.05, 10);

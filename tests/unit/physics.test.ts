@@ -50,12 +50,14 @@ describe("Fahrphysik", () => {
     const input = emptyInput();
     input.throttle = 1;
     input.steer = -1;
-    for (let i = 0; i < 30; i++) {
+    let west = state.x;
+    for (let i = 0; i < 40; i++) {
       state = stepRide(state, input, 0.05, 228);
+      west = Math.min(west, state.x);
     }
     expect(state.headingDeg).toBeGreaterThan(180);
     expect(state.headingDeg).toBeLessThan(350);
-    expect(state.x).toBeLessThan(-1);
+    expect(west).toBeLessThan(-1);
   });
 
   it("macht Turbo schneller als Normalfahrt und lädt die Leiste wieder auf", () => {

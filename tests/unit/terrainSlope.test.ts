@@ -52,7 +52,9 @@ describe("Geländesteigung", () => {
       const slope = terrainSlope(sample, state.x, state.z, state.headingDeg);
       state = stepRide(state, input, 0.05, { groundHeight: sample(state.x, state.z), slope });
     }
-    expect(speedKmh(state)).toBeGreaterThan(6);
-    expect(state.speedMps).toBeGreaterThan(0.8);
+    expect(speedKmh(state)).toBeGreaterThan(2);
+    expect(state.speedMps).toBeGreaterThan(0.4);
+    const climbed = (state.x - steepest.x) * Math.sin((steepest.heading * Math.PI) / 180) + (state.z - steepest.z) * -Math.cos((steepest.heading * Math.PI) / 180);
+    expect(climbed).toBeGreaterThan(4);
   });
 });

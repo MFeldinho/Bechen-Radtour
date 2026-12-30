@@ -88,10 +88,16 @@ describe("Fahrgefühl", () => {
     let peak = state.height;
     const airHop = emptyInput();
     airHop.hop = true;
+    let leftGround = false;
     for (let i = 0; i < 40; i++) {
       const before = state.verticalSpeedMps;
       state = stepRide(state, airHop, DT, 228);
-      if (state.airborne) expect(state.verticalSpeedMps).toBeLessThanOrEqual(before + 0.01);
+      if (state.airborne) {
+        leftGround = true;
+        expect(state.verticalSpeedMps).toBeLessThanOrEqual(before + 0.01);
+      } else if (leftGround) {
+        break;
+      }
       peak = Math.max(peak, state.height);
     }
     expect(peak - (228 + 1.05)).toBeGreaterThanOrEqual(0.2);
