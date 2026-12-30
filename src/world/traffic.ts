@@ -3,6 +3,7 @@ import type { RideState } from "../game/physics";
 import type { RoadFeature } from "../game/worldData";
 import { CAR_COLORS, carSpec, createPlateMesh } from "./cars";
 import { brakeLightsOn } from "./carLights";
+import { carBodyMatrix, carPitch, carPlateMatrix, carWheelMatrix } from "./carPose";
 import { loadCarModels } from "./carModels";
 import { ROUNDABOUT_ISLAND, ROUNDABOUT_LANE_R, ROUNDABOUT_OUTER_R } from "./landmarks";
 import { createCrowd } from "./people";
@@ -33,8 +34,6 @@ interface PathPoint {
   yaw: number;
   half: number;
 }
-
-const dummy = new THREE.Object3D();
 
 function yawOf(dx: number, dz: number): number {
   const len = Math.hypot(dx, dz) || 1;
@@ -104,33 +103,14 @@ function villagePaths(roads: RoadFeature[]): PathPoint[][] {
     .filter((path) => path.length > 8);
 }
 
-function carSize(kind: number): { length: number; width: number; height: number } {
-  const spec = carSpec(kind);
-  return { length: spec.length, width: spec.width, height: spec.height };
-}
-
-function setMatrix(
-  mesh: THREE.InstancedMesh,
-  index: number,
-  x: number,
-  y: number,
-  z: number,
-  yaw: number,
-  pitch = 0,
-  scale = 1,
-  roll = 0,
-): void {
-  dummy.position.set(x, y, z);
-  dummy.rotation.set(pitch, yaw, roll);
-  dummy.scale.setScalar(scale);
-  dummy.updateMatrix();
-  mesh.setMatrixAt(index, dummy.matrix);
-}
-
 export async function createTraffic(
   roads: RoadFeature[],
   sample: (x: number, z: number) => number,
   posts: readonly { x: number; z: number }[] = [],
+  options: {
+    parkedSample?: (x: number, z: number) => number;
+    spotFree?: (x: number, z: number) => boolean;
+  } = {},
 ): Promise<TrafficRig> {
   const models = await loadCarModels();
   const group = new THREE.Group();
@@ -187,7 +167,8 @@ export async function createTraffic(
   };
 
   const stitched = paths.map(stitchPath);
-  const sim = createTrafficSim(roads);
+  const sim = createTrafficSim(roads, { spotFree: options.spotFree });
+  const parkedSample = options.parkedSample ?? sample;
   const carCount = sim.drivingCount();
   const parkedCount = sim.parkedCount();
   const cyclistCount = 0;
@@ -195,17 +176,12 @@ export async function createTraffic(
 
   const paintMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.28, roughness: 0.38 });
   const restMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.12, roughness: 0.42 });
-  const brakeMat = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    emissive: 0xff2a22,
-    emissiveIntensity: 0.2,
-    metalness: 0.1,
-    roughness: 0.35,
-  });
+  const brakeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const carMeshes = models.bodies.map((body, kind) => {
     const mesh = new THREE.InstancedMesh(body.paint, paintMat, carCount + parkedCount);
     mesh.name = `car-body-${kind}`;
     mesh.castShadow = true;
+    mesh.frustumCulled = false;
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array((carCount + parkedCount) * 3), 3);
     group.add(mesh);
     return mesh;
@@ -214,6 +190,7 @@ export async function createTraffic(
     const mesh = new THREE.InstancedMesh(body.rest, restMat, carCount + parkedCount);
     mesh.name = `car-rest-${kind}`;
     mesh.castShadow = false;
+    mesh.frustumCulled = false;
     group.add(mesh);
     return mesh;
   });
@@ -221,11 +198,11 @@ export async function createTraffic(
     const mesh = new THREE.InstancedMesh(body.brake, brakeMat, carCount + parkedCount);
     mesh.name = `car-brake-${kind}`;
     mesh.castShadow = false;
+    mesh.frustumCulled = false;
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array((carCount + parkedCount) * 3), 3);
     group.add(mesh);
     return mesh;
   });
-  const wheelRadius = 0.272;
   const wheels = new THREE.InstancedMesh(
     models.wheel,
     new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.2, roughness: 0.55 }),
@@ -233,13 +210,15 @@ export async function createTraffic(
   );
   wheels.name = "car-wheel";
   wheels.castShadow = false;
+  wheels.frustumCulled = false;
   group.add(wheels);
   const plate = createPlateMesh((carCount + parkedCount) * 2);
   plate.name = "car-plate";
   plate.castShadow = false;
+  plate.frustumCulled = false;
   group.add(plate);
-  const brakeHot = new THREE.Color(0xfff1ea);
-  const brakeDim = new THREE.Color(0x6a2420);
+  const brakeHot = new THREE.Color(1, 0.92, 0.82);
+  const brakeDim = new THREE.Color(0.18, 0.02, 0.02);
 
   interface Car {
     path: PathPoint[];
@@ -323,18 +302,18 @@ export async function createTraffic(
       const right = rightOf(car.yaw);
       const forward = { x: -Math.sin(car.yaw), z: -Math.cos(car.yaw) };
       const halfW = spec.halfTrack;
-      const axle = spec.axle;
+      const groundAt = car.parked ? parkedSample : sample;
       const contact = [0, 0, 0, 0];
       for (let w = 0; w < 4; w++) {
         const side = w < 2 ? -halfW : halfW;
-        const along = w % 2 === 0 ? axle : -axle;
-        contact[w] = sample(car.x + right.x * side + forward.x * along, car.z + right.z * side + forward.z * along) + WHEEL_CLEARANCE_M;
+        const along = w % 2 === 0 ? spec.axleFront : -spec.axleRear;
+        contact[w] = groundAt(car.x + right.x * side + forward.x * along, car.z + right.z * side + forward.z * along) + WHEEL_CLEARANCE_M;
       }
       const frontY = (contact[0]! + contact[2]!) * 0.5;
       const rearY = (contact[1]! + contact[3]!) * 0.5;
       const leftY = (contact[0]! + contact[1]!) * 0.5;
       const rightY = (contact[2]! + contact[3]!) * 0.5;
-      car.pitch = -Math.atan2(frontY - rearY, spec.axle * 2);
+      car.pitch = carPitch(frontY, rearY, spec.axleFront + spec.axleRear);
       car.roll = Math.atan2(rightY - leftY, spec.halfTrack * 2);
       const hidden = Math.hypot(car.x - playerX, car.z - playerZ) > 230 || (hideDriving && !car.parked);
       const y = (contact[0]! + contact[1]! + contact[2]! + contact[3]!) * 0.25;
@@ -344,31 +323,18 @@ export async function createTraffic(
       const mesh = carMeshes[car.kind]!;
       const slot = kindCounts[car.kind]!;
       kindCounts[car.kind] = slot + 1;
-      const size = carSize(car.kind);
-      setMatrix(mesh, slot, car.x, y, car.z, car.yaw, car.pitch, 1, car.roll);
+      const body = carBodyMatrix(car.x, y, car.z, car.yaw, car.pitch, car.roll);
+      mesh.setMatrixAt(slot, body);
       mesh.setColorAt(slot, car.color);
-      setMatrix(restMeshes[car.kind]!, slot, car.x, y, car.z, car.yaw, car.pitch, 1, car.roll);
-      setMatrix(brakeMeshes[car.kind]!, slot, car.x, y, car.z, car.yaw, car.pitch, 1, car.roll);
+      restMeshes[car.kind]!.setMatrixAt(slot, body);
+      brakeMeshes[car.kind]!.setMatrixAt(slot, body);
       brakeMeshes[car.kind]!.setColorAt(slot, car.brake > 0.2 ? brakeHot : brakeDim);
-      const wheelScale = spec.wheelRadius / wheelRadius;
       for (let w = 0; w < 4; w++) {
-        const side = w < 2 ? -halfW : halfW;
-        const along = w % 2 === 0 ? axle : -axle;
-        dummy.position.set(
-          car.x + right.x * side + forward.x * along,
-          contact[w]! + spec.wheelRadius,
-          car.z + right.z * side + forward.z * along,
-        );
-        dummy.rotation.set(car.pitch + car.spin, car.yaw, car.roll);
-        dummy.scale.setScalar(wheelScale);
-        dummy.updateMatrix();
-        wheels.setMatrixAt(wheelSlot, dummy.matrix);
+        wheels.setMatrixAt(wheelSlot, carWheelMatrix(body, spec, w, car.spin));
         wheelSlot += 1;
       }
-      const plateY = y + 0.36;
-      const plateOut = size.length * 0.5 + 0.012;
-      setMatrix(plate, plateSlot, car.x + forward.x * plateOut, plateY, car.z + forward.z * plateOut, car.yaw, 0, 1);
-      setMatrix(plate, plateSlot + 1, car.x - forward.x * plateOut, plateY, car.z - forward.z * plateOut, car.yaw + Math.PI, 0, 1);
+      plate.setMatrixAt(plateSlot, carPlateMatrix(body, spec, false));
+      plate.setMatrixAt(plateSlot + 1, carPlateMatrix(body, spec, true));
       plateSlot += 2;
     });
     carMeshes.forEach((mesh, kind) => {

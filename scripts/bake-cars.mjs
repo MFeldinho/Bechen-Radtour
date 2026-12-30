@@ -8,18 +8,35 @@ const sourceDir = resolve(root, "scripts/car-sources");
 const outDir = resolve(root, "public/assets/cars");
 
 const MODELS = [
-  { file: "NormalCar2", out: "normal-car-2.glb", length: 4.3 },
-  { file: "NormalCar1", out: "normal-car-1.glb", length: 4.3 },
-  { file: "SUV", out: "suv.glb", length: 4.4 },
+  { file: "NormalCar2", out: "normal-car-2.glb", length: 4.3, height: 1.45 },
+  { file: "NormalCar1", out: "normal-car-1.glb", length: 4.3, height: 1.45 },
+  { file: "SUV", out: "suv.glb", length: 4.4, height: 1.65 },
 ];
 
+const TARGET_WIDTH = 1.82;
+const TARGET_WHEEL_DIAMETER = 0.66;
+
+function srgbChannel(value) {
+  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+}
+
+function srgb(hex) {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return [srgbChannel(((n >> 16) & 255) / 255), srgbChannel(((n >> 8) & 255) / 255), srgbChannel((n & 255) / 255)];
+}
+
 const REST_COLOR = {
-  Windows: [0.16, 0.24, 0.32],
-  Black: [0.04, 0.04, 0.045],
-  Grey: [0.42, 0.43, 0.45],
-  Headlights: [0.86, 0.82, 0.68],
-  TailLights: [0.28, 0.05, 0.05],
-  "Material.007": [0.55, 0.56, 0.58],
+  Windows: srgb("#2c3a48"),
+  Black: srgb("#0a0a0b"),
+  Grey: srgb("#6b6e72"),
+  Headlights: srgb("#dbd1ad"),
+  TailLights: srgb("#47100f"),
+  "Material.007": srgb("#8c8f94"),
+};
+
+const WHEEL_COLOR = {
+  Black: srgb("#121214"),
+  Grey: srgb("#c7c8ca"),
 };
 
 function parseObj(text) {
@@ -94,124 +111,160 @@ function emptyMesh(name) {
   return { name, positions: [], normals: [], colors: [] };
 }
 
-function transformPoint(p, scale, stretch, shift) {
-  return [p[0] * scale + shift[0], p[1] * scale + shift[1], p[2] * scale * stretch + shift[2]];
+function bodyWidthWithoutMirrors(points) {
+  const abs = points.map((p) => Math.abs(p[0])).sort((a, b) => a - b);
+  const cut = abs[Math.min(abs.length - 1, Math.floor(abs.length * 0.985))] ?? abs[abs.length - 1];
+  return cut * 2;
+}
+
+function transformPoint(p, scaleX, scaleY, scaleZ, shift) {
+  return [p[0] * scaleX + shift[0], p[1] * scaleY + shift[1], p[2] * scaleZ + shift[2]];
+}
+
+function groupPoints(groups, rotated) {
+  const pts = [];
+  for (const group of groups) {
+    for (const face of group.faces) for (const index of face) pts.push(rotated[index]);
+  }
+  return pts;
 }
 
 function bakeModel(spec) {
   const parsed = parseObj(readFileSync(resolve(sourceDir, `${spec.file}.obj`), "utf8"));
-  // Quelle zeigt mit der Front nach +z. Für das Spiel nach -z drehen.
   const rotated = parsed.positions.map((p) => [-p[0], p[1], -p[2]]);
   const bodyPoints = [];
-  const allPoints = [];
+  const wheelGroups = [];
   for (const group of parsed.groups) {
-    for (const face of group.faces) {
-      for (const index of face) {
-        allPoints.push(rotated[index]);
-        if (!isWheel(group.name)) bodyPoints.push(rotated[index]);
-      }
-    }
+    if (isWheel(group.name)) wheelGroups.push(group);
+    else for (const face of group.faces) for (const index of face) bodyPoints.push(rotated[index]);
   }
   const body = boundsOf(bodyPoints);
-  const whole = boundsOf(allPoints);
-  const width = whole.max[0] - whole.min[0];
-  const scale = 1.8 / width;
-  const scaledLength = (whole.max[2] - whole.min[2]) * scale;
-  const stretch = spec.length / scaledLength;
+  const width = bodyWidthWithoutMirrors(bodyPoints);
+  const scale = TARGET_WIDTH / width;
+  const scaleZ = spec.length / ((body.max[2] - body.min[2]) * scale);
+  const wheelPts = groupPoints(wheelGroups, rotated);
+  const wheelBox = boundsOf(wheelPts);
+  const sourceRadius = ((wheelBox.max[1] - wheelBox.min[1]) * 0.5) * scale;
+  const wheelScale = (TARGET_WHEEL_DIAMETER * 0.5) / sourceRadius;
+  const wheelRadius = sourceRadius * wheelScale;
+
+  const centers = [];
+  const sides = [
+    wheelPts.filter((p) => p[0] < 0 && p[2] < 0),
+    wheelPts.filter((p) => p[0] < 0 && p[2] >= 0),
+    wheelPts.filter((p) => p[0] >= 0 && p[2] < 0),
+    wheelPts.filter((p) => p[0] >= 0 && p[2] >= 0),
+  ];
+  for (const pts of sides) {
+    if (!pts.length) continue;
+    const box = boundsOf(pts);
+    centers.push({
+      x: ((box.min[0] + box.max[0]) * 0.5) * scale,
+      y: ((box.min[1] + box.max[1]) * 0.5) * scale,
+      z: ((box.min[2] + box.max[2]) * 0.5) * scale * scaleZ,
+      front: (box.min[2] + box.max[2]) * 0.5 < 0,
+    });
+  }
+  const frontAxle = Math.abs(centers.filter((c) => c.front).reduce((s, c) => s + c.z, 0) / Math.max(1, centers.filter((c) => c.front).length));
+  const rearAxle = Math.abs(centers.filter((c) => !c.front).reduce((s, c) => s + c.z, 0) / Math.max(1, centers.filter((c) => !c.front).length));
+  const halfTrack = centers.reduce((s, c) => s + Math.abs(c.x), 0) / Math.max(1, centers.length);
+  const axleY = centers.reduce((s, c) => s + c.y, 0) / Math.max(1, centers.length);
+  const roof = body.max[1] * scale;
+  const scaleY = (spec.height - wheelRadius) / Math.max(0.2, roof - axleY);
+
   const shift = [
-    -(whole.min[0] + whole.max[0]) * 0.5 * scale,
-    -whole.min[1] * scale,
-    -(whole.min[2] + whole.max[2]) * 0.5 * scale * stretch,
+    -((body.min[0] + body.max[0]) * 0.5) * scale,
+    wheelRadius - axleY * scaleY,
+    -((body.min[2] + body.max[2]) * 0.5) * scale * scaleZ,
   ];
 
   const paint = emptyMesh("paint");
   const rest = emptyMesh("rest");
   const brake = emptyMesh("brake");
-  const wheelGroups = [];
+  const platePts = { front: [], rear: [] };
   for (const group of parsed.groups) {
-    if (isWheel(group.name)) {
-      wheelGroups.push(group);
-      continue;
-    }
+    if (isWheel(group.name)) continue;
     const paintLike = !REST_COLOR[group.material] && group.material !== "TailLights";
     const target = group.material === "TailLights" ? brake : paintLike ? paint : rest;
-    const color = target === paint ? [1, 1, 1] : target === brake ? [0.45, 0.04, 0.04] : REST_COLOR[group.material] ?? [0.5, 0.5, 0.5];
+    const color = target === paint ? [1, 1, 1] : target === brake ? [1, 1, 1] : REST_COLOR[group.material] ?? [0.5, 0.5, 0.5];
     for (const face of group.faces) {
-      const pts = face.map((index) => transformPoint(rotated[index], scale, stretch, shift));
+      const pts = face.map((index) => transformPoint(rotated[index], scale, scale * scaleY, scale * scaleZ, shift));
       addTri(target, pts[0], pts[1], pts[2], color);
+      if (group.material === "Grey") {
+        for (const p of pts) {
+          if (Math.abs(p[0]) < 0.42 && p[1] > 0.15 && p[1] < 0.85) {
+            if (p[2] < -spec.length * 0.35) platePts.front.push(p);
+            if (p[2] > spec.length * 0.35) platePts.rear.push(p);
+          }
+        }
+      }
     }
   }
 
-  const wheelPoints = [];
-  const front = wheelGroups.find((group) => /FrontLeft/i.test(group.name)) ?? wheelGroups[0];
-  for (const face of front.faces) for (const index of face) wheelPoints.push(rotated[index]);
-  const wheelBox = boundsOf(wheelPoints);
-  const wheelCenter = [
-    (wheelBox.min[0] + wheelBox.max[0]) * 0.5,
-    (wheelBox.min[1] + wheelBox.max[1]) * 0.5,
-    (wheelBox.min[2] + wheelBox.max[2]) * 0.5,
-  ];
-  const wheelRadius = ((wheelBox.max[1] - wheelBox.min[1]) * 0.5) * scale;
-  const wheelWidth = (wheelBox.max[0] - wheelBox.min[0]) * scale;
-
-  const centers = wheelGroups.map((group) => {
-    const pts = [];
-    for (const face of group.faces) for (const index of face) pts.push(rotated[index]);
+  const plateOf = (pts, front) => {
+    if (!pts.length) return { y: 0.36, z: front ? -spec.length * 0.5 : spec.length * 0.5 };
     const box = boundsOf(pts);
-    const c = transformPoint(
-      [(box.min[0] + box.max[0]) * 0.5, (box.min[1] + box.max[1]) * 0.5, (box.min[2] + box.max[2]) * 0.5],
-      scale,
-      stretch,
-      shift,
-    );
-    return c;
-  });
-  const axle = Math.max(...centers.map((c) => Math.abs(c[2])));
-  const halfTrack = Math.max(...centers.map((c) => Math.abs(c[0])));
-  const height = (whole.max[1] - whole.min[1]) * scale;
-  const length = spec.length;
-  const bakedWidth = width * scale;
+    return {
+      y: round((box.min[1] + box.max[1]) * 0.5),
+      z: round(front ? box.min[2] : box.max[2]),
+    };
+  };
+
+  const leftFrontGroups = wheelGroups.filter((group) => /FrontLeft/i.test(group.name));
+  const wheelSourceGroups = leftFrontGroups.length ? leftFrontGroups : wheelGroups;
+  const leftPts = groupPoints(wheelSourceGroups, rotated);
+  const leftBox = boundsOf(leftPts);
+  const wheelCenter = [
+    (leftBox.min[0] + leftBox.max[0]) * 0.5,
+    (leftBox.min[1] + leftBox.max[1]) * 0.5,
+    (leftBox.min[2] + leftBox.max[2]) * 0.5,
+  ];
+
+  const bakedBody = boundsOf(
+    [...paint.positions, ...rest.positions, ...brake.positions].length
+      ? Array.from({ length: (paint.positions.length + rest.positions.length + brake.positions.length) / 3 }, (_, i) => {
+          const all = paint.positions.concat(rest.positions, brake.positions);
+          return [all[i * 3], all[i * 3 + 1], all[i * 3 + 2]];
+        })
+      : bodyPoints,
+  );
 
   return {
     paint,
     rest,
     brake,
-    wheelSource: { group: front, rotated, wheelCenter, scale },
+    wheelSource: { groups: wheelSourceGroups, rotated, wheelCenter, scale: scale * wheelScale },
     spec: {
-      length: round(length),
-      width: round(bakedWidth),
-      height: round(height),
+      length: round(spec.length),
+      width: round(width * scale),
+      height: round(bakedBody.max[1]),
       wheelRadius: round(wheelRadius),
-      wheelWidth: round(wheelWidth),
-      axle: round(axle),
+      wheelWidth: round((leftBox.max[0] - leftBox.min[0]) * scale * wheelScale),
+      axle: round((frontAxle + rearAxle) * 0.5),
+      axleFront: round(frontAxle),
+      axleRear: round(rearAxle),
       halfTrack: round(halfTrack),
+      plateFront: plateOf(platePts.front, true),
+      plateRear: plateOf(platePts.rear, false),
+      bodyMinY: round(bakedBody.min[1]),
+      bodyMaxY: round(bakedBody.max[1]),
+      rawWidth: round(width),
     },
   };
 }
 
 function bakeWheel(source) {
   const mesh = emptyMesh("wheel");
-  const { group, rotated, wheelCenter, scale } = source;
-  for (const face of group.faces) {
-    const pts = face.map((index) => {
-      const p = rotated[index];
-      return [(p[0] - wheelCenter[0]) * scale, (p[1] - wheelCenter[1]) * scale, (p[2] - wheelCenter[2]) * scale];
-    });
-    const radius = Math.hypot(pts[0][1], pts[0][2]);
-    const color = radius > 0.22 ? [0.08, 0.08, 0.09] : [0.78, 0.79, 0.8];
-    addTri(mesh, pts[0], pts[1], pts[2], color);
-  }
-  // Felge über den Abstand zur Achse einfärben, Reifen bleiben dunkel.
-  const box = boundsOf(
-    Array.from({ length: mesh.positions.length / 3 }, (_, i) => [mesh.positions[i * 3], mesh.positions[i * 3 + 1], mesh.positions[i * 3 + 2]]),
-  );
-  const outer = Math.max(Math.abs(box.min[1]), Math.abs(box.max[1]), Math.abs(box.min[2]), Math.abs(box.max[2]));
-  for (let i = 0; i < mesh.positions.length / 3; i++) {
-    const radius = Math.hypot(mesh.positions[i * 3 + 1], mesh.positions[i * 3 + 2]);
-    const rim = radius < outer * 0.62;
-    mesh.colors[i * 3] = rim ? 0.78 : 0.07;
-    mesh.colors[i * 3 + 1] = rim ? 0.79 : 0.07;
-    mesh.colors[i * 3 + 2] = rim ? 0.8 : 0.08;
+  const { groups, rotated, wheelCenter, scale } = source;
+  for (const group of groups) {
+    const color = WHEEL_COLOR[group.material] ?? WHEEL_COLOR.Black;
+    for (const face of group.faces) {
+      const pts = face.map((index) => {
+        const p = rotated[index];
+        return [(p[0] - wheelCenter[0]) * scale, (p[1] - wheelCenter[1]) * scale, (p[2] - wheelCenter[2]) * scale];
+      });
+      addTri(mesh, pts[0], pts[1], pts[2], color);
+    }
   }
   return mesh;
 }
@@ -318,4 +371,7 @@ for (const model of MODELS) {
 }
 writeGlb(resolve(outDir, "wheel.glb"), [wheelMesh]);
 writeFileSync(resolve(outDir, "specs.json"), JSON.stringify(specs, null, 2));
-console.log("wheel tris", wheelMesh.positions.length / 9);
+const wheelBox = boundsOf(
+  Array.from({ length: wheelMesh.positions.length / 3 }, (_, i) => [wheelMesh.positions[i * 3], wheelMesh.positions[i * 3 + 1], wheelMesh.positions[i * 3 + 2]]),
+);
+console.log("wheel tris", wheelMesh.positions.length / 9, "diameter", wheelBox.max[1] - wheelBox.min[1], "x", wheelBox.min[0], wheelBox.max[0]);

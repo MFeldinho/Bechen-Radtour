@@ -605,9 +605,21 @@ export function holdPlayerAgainstCars(
   return moved ? { ...ride, x, z } : ride;
 }
 
+const FENCE_GATE_BLOCKS: readonly [number, number][] = [
+  [-5.7, 80.4],
+  [8.0, 85.2],
+  [-4.7, 89.7],
+  [-13.7, -11.2],
+  [-23.2, -11.1],
+];
+
+function nearFenceOrGate(x: number, z: number): boolean {
+  return FENCE_GATE_BLOCKS.some(([bx, bz]) => Math.hypot(x - bx, z - bz) < 3.1);
+}
+
 export function createTrafficSim(
   roads: RoadFeature[],
-  options: { seed?: number; park?: boolean } = {},
+  options: { seed?: number; park?: boolean; spotFree?: (x: number, z: number) => boolean } = {},
 ) {
   const seed = options.seed ?? TRAFFIC_SEED;
   const rand = mulberry32(seed);
@@ -656,6 +668,19 @@ export function createTrafficSim(
           const corners = carCorners(x, z, yaw, kind);
           if (!corners.every((corner) => parkingBayContains(roads, corner.x, corner.z))) continue;
           if (corners.some((corner) => inZebraMarkingClearZone(corner.x, corner.z))) continue;
+          const probes = [{ x, z }, ...corners];
+          const probeRight = { x: Math.cos(yaw), z: -Math.sin(yaw) };
+          const probeForward = { x: -Math.sin(yaw), z: -Math.cos(yaw) };
+          for (const sx of [-0.5, -0.25, 0, 0.25, 0.5]) {
+            for (const sz of [-0.5, -0.25, 0, 0.25, 0.5]) {
+              probes.push({
+                x: x + probeRight.x * sx * spec.width + probeForward.x * sz * spec.length,
+                z: z + probeRight.z * sx * spec.width + probeForward.z * sz * spec.length,
+              });
+            }
+          }
+          if (probes.some((point) => nearFenceOrGate(point.x, point.z))) continue;
+          if (options.spotFree && probes.some((point) => !options.spotFree!(point.x, point.z))) continue;
           spots.push({ x, z, yaw, kind });
           void spec;
         }

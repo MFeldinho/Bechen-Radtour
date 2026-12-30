@@ -20,8 +20,8 @@ const data = JSON.parse(readFileSync("public/assets/bechen/bechen-osm-utm.json",
 function terrainSampler() {
   const meta = JSON.parse(readFileSync("public/assets/bechen/bechen-dgm1-grid-513.json", "utf8")) as Dgm1Meta;
   const raw = gunzipSync(readFileSync("public/assets/bechen/bechen-dgm1-grid-513.bin.gz"));
-  const grid = decodeDgm1(raw, meta);
-  return (x: number, z: number) => sampleDgm1(grid, meta, x, z);
+  const grid = decodeDgm1(meta, raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
+  return (x: number, z: number) => sampleDgm1(grid, x, z);
 }
 
 const BLOCKED = [
@@ -65,7 +65,24 @@ describe("Geparkte Autos", () => {
   it("lässt gemeldete und belegte Plätze frei", () => {
     const houses = buildBuildingIndex(data.buildings);
     const sim = createTrafficSim(data.roads, {
-      spotFree: (x, z) => !insideBuilding(x, z, houses.index, houses.buildings),
+      spotFree: (x, z) => {
+        if (insideBuilding(x, z, houses.index, houses.buildings)) return false;
+        for (const id of houses.index.query(x, z, 8)) {
+          const building = houses.buildings[id];
+          if (!building) continue;
+          const pts = building.pts;
+          for (let i = 0; i < pts.length; i++) {
+            const a = pts[i]!;
+            const b = pts[(i + 1) % pts.length]!;
+            const dx = b[0] - a[0];
+            const dz = b[1] - a[1];
+            const len2 = dx * dx + dz * dz || 1;
+            const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / len2));
+            if (Math.hypot(x - (a[0] + dx * t), z - (a[1] + dz * t)) < 0.35) return false;
+          }
+        }
+        return true;
+      },
     });
     const parked = sim.cars.filter((car) => car.parked);
     for (const [x, z] of BLOCKED) {
