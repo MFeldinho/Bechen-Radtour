@@ -48,11 +48,11 @@ describe("Geländesteigung", () => {
     state.headingDeg = steepest.heading;
     const input = emptyInput();
     input.throttle = 1;
-    for (let i = 0; i < 160; i++) {
+    for (let i = 0; i < 480; i++) {
       const slope = terrainSlope(sample, state.x, state.z, state.headingDeg);
-      state = stepRide(state, input, 0.05, { groundHeight: sample(state.x, state.z), slope });
+      state = stepRide(state, input, 1 / 60, { groundHeight: sample(state.x, state.z), slope });
     }
-    expect(speedKmh(state)).toBeGreaterThan(2);
+    expect(speedKmh(state)).toBeGreaterThanOrEqual(8);
     expect(state.speedMps).toBeGreaterThan(0.4);
     const climbed = (state.x - steepest.x) * Math.sin((steepest.heading * Math.PI) / 180) + (state.z - steepest.z) * -Math.cos((steepest.heading * Math.PI) / 180);
     expect(climbed).toBeGreaterThan(4);

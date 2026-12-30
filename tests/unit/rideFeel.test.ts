@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MAX_GROUND_KMH } from "../../src/game/constants";
 import { createRideState, emptyInput, speedKmh, stepRide, type RideState } from "../../src/game/physics";
 
-const DT = 0.05;
+const DT = 1 / 60;
 
 function ride(seconds: number, patch: Partial<ReturnType<typeof emptyInput>>, start?: Partial<RideState>, slope = 0): RideState {
   let state = createRideState(228);
@@ -33,8 +33,10 @@ function turnRate(speedKmhValue: number): number {
   const input = emptyInput();
   input.throttle = 1;
   input.steer = 1;
+  input.turbo = speedKmhValue > 36;
   const before = state.headingDeg;
-  for (let i = 0; i < 10; i++) {
+  const steps = Math.round(0.5 / DT);
+  for (let i = 0; i < steps; i++) {
     state = stepRide(state, input, DT, 228);
     state.speedMps = speed;
   }
@@ -49,19 +51,39 @@ describe("Fahrgefühl", () => {
     expect(to35).toBeLessThanOrEqual(5);
   });
 
-  it("dreht bei 60 km/h langsamer als bei 15 km/h und schafft 90 Grad bei 30 km/h ohne Bremsen", () => {
+  it("lenkt bei 15, 30, 35 und 60 km/h mit den neuen Raten und bleibt bei 30 km/h eng", () => {
     const slow = turnRate(15);
+    const mid = turnRate(30);
+    const cruise = turnRate(35);
     const fast = turnRate(60);
+    expect(slow).toBeGreaterThan(80);
+    expect(slow).toBeLessThan(90);
+    expect(mid).toBeGreaterThan(68);
+    expect(mid).toBeLessThan(76);
+    expect(cruise).toBeGreaterThan(62);
+    expect(cruise).toBeLessThan(70);
+    expect(fast).toBeGreaterThan(44);
+    expect(fast).toBeLessThan(52);
     expect(fast).toBeLessThan(slow * 0.75);
+    expect(turnRate(22)).toBeLessThan(slow);
+    expect(turnRate(22)).toBeGreaterThan(mid);
+
+    const speed = 30 / 3.6;
     let state = createRideState(228);
-    state.speedMps = 30 / 3.6;
+    state.speedMps = speed;
     state.headingDeg = 0;
+    state.x = 0;
+    state.z = 0;
     const input = emptyInput();
     input.throttle = 1;
     input.steer = 1;
+    const radius = speed / ((mid * Math.PI) / 180);
+    expect(radius).toBeLessThanOrEqual(7);
+
     let turned = false;
-    for (let i = 0; i < 80; i++) {
+    for (let i = 0; i < 240; i++) {
       state = stepRide(state, input, DT, 228);
+      state.speedMps = speed;
       expect(state.speedMps).toBeGreaterThan(30 / 3.6 - 1.2);
       if (state.headingDeg >= 90) {
         turned = true;
@@ -89,7 +111,7 @@ describe("Fahrgefühl", () => {
     const airHop = emptyInput();
     airHop.hop = true;
     let leftGround = false;
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 120; i++) {
       const before = state.verticalSpeedMps;
       state = stepRide(state, airHop, DT, 228);
       if (state.airborne) {
@@ -101,5 +123,16 @@ describe("Fahrgefühl", () => {
       peak = Math.max(peak, state.height);
     }
     expect(peak - (228 + 1.05)).toBeGreaterThanOrEqual(0.2);
+  });
+
+  it("dreht im Stand weiter mit der bisherigen Rate", () => {
+    let state = createRideState(228);
+    state.headingDeg = 0;
+    state.speedMps = 0;
+    const input = emptyInput();
+    input.steer = 1;
+    state = stepRide(state, input, DT, 228);
+    expect(state.headingDeg).toBeGreaterThan(1.3);
+    expect(state.headingDeg).toBeLessThan(1.6);
   });
 });

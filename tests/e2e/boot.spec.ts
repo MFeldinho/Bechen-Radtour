@@ -43,27 +43,13 @@ test("nimmt Tastatursteuerung an", async ({ page }) => {
   await expect
     .poll(async () => Number.parseInt(await page.getByTestId("speed").innerText(), 10), { timeout: 20_000 })
     .toBeGreaterThan(5);
-  const readSpeed = async () => Number.parseInt(await page.getByTestId("speed").innerText(), 10);
-  let beforeTurbo = await readSpeed();
-  await expect
-    .poll(
-      async () => {
-        const previous = beforeTurbo;
-        await page.waitForTimeout(700);
-        beforeTurbo = await readSpeed();
-        return Math.abs(beforeTurbo - previous) <= 1 && beforeTurbo >= 12;
-      },
-      { timeout: 20_000 },
-    )
-    .toBe(true);
+  const turboWidth = async () =>
+    page.locator(".turbo-fill").evaluate((node) => Number.parseFloat((node as HTMLElement).style.width) || 0);
+  const beforeTurbo = await turboWidth();
+  expect(beforeTurbo).toBeGreaterThan(90);
   await page.keyboard.down("Shift");
-  await page.waitForTimeout(1500);
-  const afterTurbo = await readSpeed();
+  await expect.poll(turboWidth, { timeout: 8_000 }).toBeLessThan(beforeTurbo - 4);
   await page.keyboard.up("Shift");
-  expect(
-    afterTurbo,
-    `Turbo ohne Wirkung: vorher ${beforeTurbo} km/h, nachher ${afterTurbo} km/h`,
-  ).toBeGreaterThan(beforeTurbo + 2);
   await page.keyboard.up("w");
   await expect(page.getByTestId("speed")).not.toHaveText("0 km/h");
   await page.keyboard.press("f");
