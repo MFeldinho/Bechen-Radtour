@@ -102,7 +102,7 @@ export function resolveRideCollision(prev: RideState, next: RideState, blocked: 
     }
   }
 
-  const stopped: RideState = { ...prev, speedMps: 0, headingDeg: next.headingDeg, leanDeg: next.leanDeg, verticalSpeedMps: next.verticalSpeedMps, airborne: next.airborne, height: next.height };
+  const stopped: RideState = { ...next, x: prev.x, z: prev.z, speedMps: 0 };
   syncGeo(stopped);
   return stopped;
 }

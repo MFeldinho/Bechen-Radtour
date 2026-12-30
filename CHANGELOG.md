@@ -40,6 +40,7 @@ Physik und Fahrgefühl.
 - Ohne Eingabe bleibt das Rad stehen, mit Gas rollt es bergauf nicht rückwärts und hält auf steilen Wegen mindestens 8 km/h
 - An Wänden und Stämmen gleitet das Rad entlang der Wandnormalen weiter
 - Rad und Kamera prüfen dieselben LoD2-Dachdreiecke; Carports, Überdachungen und Brücken bleiben frei
+- Ein Stopp an der Wand behält den Turbo, kurze Tasten bleiben bis zum Rechenschritt gemerkt, und das Rad blockiert an Gebäuden unabhängig von der Dachhöhe
 
 ## Offene Releases
 

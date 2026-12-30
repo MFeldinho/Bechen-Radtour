@@ -94,7 +94,7 @@ export function createBikeBlocked(source: CameraObstacleSource): (x: number, y: 
   source.hedges.forEach((hedge, id) => hedgeIndex.insert(hedge.x, hedge.z, id));
 
   return (x, y, z) => {
-    if (source.insideBuilding(x, z) && y < source.buildingTop(x, z) + 0.2) return true;
+    if (source.insideBuilding(x, z)) return true;
     for (const id of treeIndex.query(x, z, 4)) {
       const tree = source.trees[id];
       if (!tree) continue;

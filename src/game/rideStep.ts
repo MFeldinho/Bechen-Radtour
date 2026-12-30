@@ -44,5 +44,8 @@ export function advanceRide(
     return placeOnGround(next, free.x, free.z, ground);
   }
 
-  return resolveRideCollision(prev, next, blocked, dt);
+  const resolved = resolveRideCollision(prev, next, blocked, dt);
+  if (!blocked(resolved.x, resolved.height, resolved.z)) return resolved;
+  const free = landOnFreePoint(resolved.x, resolved.z, blocked, ground);
+  return placeOnGround(resolved, free.x, free.z, ground);
 }

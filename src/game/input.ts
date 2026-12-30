@@ -4,20 +4,41 @@ const BLOCKED_KEYS = new Set([" ", "arrowup", "arrowdown", "arrowleft", "arrowri
 
 export class InputController {
   private keys = new Set<string>();
-  private flyLatch = false;
-  private hopLatch = false;
-  private resetLatch = false;
+  private flyHeld = false;
+  private hopHeld = false;
+  private resetHeld = false;
+  private flyPending = false;
+  private hopPending = false;
+  private resetPending = false;
+  private touchFlyHeld = false;
+  private touchHopHeld = false;
   touchThrottle = 0;
   touchSteer = 0;
   touchTurbo = false;
   touchClimb = 0;
-  touchFly = false;
-  touchHop = false;
   touchReset = false;
 
   constructor() {
     window.addEventListener("keydown", this.onKeyDown, { capture: true });
     window.addEventListener("keyup", this.onKeyUp, { capture: true });
+  }
+
+  get touchFly(): boolean {
+    return this.touchFlyHeld;
+  }
+
+  set touchFly(active: boolean) {
+    if (active && !this.touchFlyHeld) this.flyPending = true;
+    this.touchFlyHeld = active;
+  }
+
+  get touchHop(): boolean {
+    return this.touchHopHeld;
+  }
+
+  set touchHop(active: boolean) {
+    if (active && !this.touchHopHeld) this.hopPending = true;
+    this.touchHopHeld = active;
   }
 
   dispose(): void {
@@ -34,6 +55,7 @@ export class InputController {
     if (event.code === "Space") {
       this.keys.add(" ");
     }
+    this.armEdges();
   };
 
   private onKeyUp = (event: KeyboardEvent): void => {
@@ -41,7 +63,24 @@ export class InputController {
     if (event.code === "Space") {
       this.keys.delete(" ");
     }
+    this.flyHeld = this.keys.has("f");
+    this.hopHeld = this.keys.has(" ");
+    this.resetHeld = this.keys.has("r");
   };
+
+  private armEdges(): void {
+    const flyPressed = this.keys.has("f");
+    if (flyPressed && !this.flyHeld) this.flyPending = true;
+    this.flyHeld = flyPressed;
+
+    const hopPressed = this.keys.has(" ");
+    if (hopPressed && !this.hopHeld) this.hopPending = true;
+    this.hopHeld = hopPressed;
+
+    const resetPressed = this.keys.has("r");
+    if (resetPressed && !this.resetHeld) this.resetPending = true;
+    this.resetHeld = resetPressed;
+  }
 
   sample(): RideInput {
     const input = emptyInput();
@@ -54,18 +93,17 @@ export class InputController {
     input.turbo = this.keys.has("shift") || this.touchTurbo;
     input.climb = (this.keys.has("e") ? 1 : 0) + (this.keys.has("q") ? -1 : 0) + this.touchClimb;
 
-    const flyPressed = this.keys.has("f") || this.touchFly;
-    input.toggleFly = flyPressed && !this.flyLatch;
-    this.flyLatch = flyPressed;
+    if (this.touchReset) {
+      this.resetPending = true;
+      this.touchReset = false;
+    }
 
-    const hopPressed = this.keys.has(" ") || this.touchHop;
-    input.hop = hopPressed && !this.hopLatch;
-    this.hopLatch = hopPressed;
-
-    const resetPressed = this.keys.has("r") || this.touchReset;
-    input.reset = resetPressed && !this.resetLatch;
-    this.resetLatch = resetPressed;
-    this.touchReset = false;
+    input.toggleFly = this.flyPending;
+    input.hop = this.hopPending;
+    input.reset = this.resetPending;
+    this.flyPending = false;
+    this.hopPending = false;
+    this.resetPending = false;
     return input;
   }
 }

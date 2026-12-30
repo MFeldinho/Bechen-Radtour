@@ -164,15 +164,11 @@ async function boot(): Promise<void> {
     },
     onFly: () => {
       input.touchFly = true;
-      window.setTimeout(() => {
-        input.touchFly = false;
-      }, 80);
+      input.touchFly = false;
     },
     onHop: () => {
       input.touchHop = true;
-      window.setTimeout(() => {
-        input.touchHop = false;
-      }, 80);
+      input.touchHop = false;
     },
     onClimb: (value) => {
       input.touchClimb = value;
@@ -796,16 +792,13 @@ async function boot(): Promise<void> {
     lastTime = now;
     const frameDt = Math.min(rawDt, 0.05);
     accumulator += frameDt;
-    const controls = input.sample();
     while (accumulator >= FIXED_DT) {
+      const controls = input.sample();
       const groundHeight = groundNow();
       const slope = terrainSlope(world.terrainSample, ride.x, ride.z, ride.headingDeg);
       ride = advanceRide(ride, controls, FIXED_DT, { groundHeight, slope, ramps: undefined }, bikeBlocked, world.sample);
       ride = world.traffic.bumpPlayer(ride);
       accumulator -= FIXED_DT;
-      controls.toggleFly = false;
-      controls.hop = false;
-      controls.reset = false;
     }
     bike.root.visible = !cameraRig.inspect;
     bike.update(ride, now / 1000, world.sample);

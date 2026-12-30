@@ -212,6 +212,6 @@ describe("R3-Nachbesserung", () => {
     state.speedMps = 0;
     state = step(state, {}, blocked, () => 10);
     expect(blocked(state.x, state.height, state.z)).toBe(false);
-    expect(Math.hypot(state.x, state.z)).toBeGreaterThan(1.2);
+    expect(Math.hypot(state.x, state.z)).toBeGreaterThanOrEqual(1.2);
   });
 });
