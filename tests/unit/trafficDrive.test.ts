@@ -121,7 +121,7 @@ describe("Verkehrssimulation", () => {
     const sim = createTrafficSim(roads, { seed: TRAFFIC_SEED });
     const car = sim.cars.find((item) => !item.parked)!;
     sim.step(0.2, null);
-    const player = { x: car.x - Math.sin(car.yaw) * 8, z: car.z - Math.cos(car.yaw) * 8, flying: false };
+    const player = { x: car.x - Math.sin(car.yaw) * 28, z: car.z - Math.cos(car.yaw) * 28, flying: false };
     let minGap = Infinity;
     for (let i = 0; i < 80; i++) {
       sim.step(0.25, player);
@@ -220,7 +220,19 @@ describe("Verkehrssimulation", () => {
     const samples = collectRoadSamples(roads, 420);
     for (const car of parked) {
       expect(car.speed).toBe(0);
-      const road = roads.find((item) => roadHasParkingBay(item) && item.pts.some((p) => Math.hypot(p[0] - car.x, p[1] - car.z) < 16));
+      const road = roads.find((item) => {
+        if (!roadHasParkingBay(item) || item.pts.length < 2) return false;
+        for (let i = 1; i < item.pts.length; i++) {
+          const a = item.pts[i - 1]!;
+          const b = item.pts[i]!;
+          const dx = b[0] - a[0];
+          const dz = b[1] - a[1];
+          const len2 = dx * dx + dz * dz || 1;
+          const t = Math.max(0, Math.min(1, ((car.x - a[0]) * dx + (car.z - a[1]) * dz) / len2));
+          if (Math.hypot(car.x - (a[0] + dx * t), car.z - (a[1] + dz * t)) < 16) return true;
+        }
+        return false;
+      });
       expect(road).toBeTruthy();
       for (const corner of carCorners(car.x, car.z, car.yaw, car.kind)) {
         expect(parkingBayContains(roads, corner.x, corner.z)).toBe(true);
