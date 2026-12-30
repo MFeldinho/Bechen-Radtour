@@ -12,6 +12,7 @@ const dir = { x: 0, z: 0 };
 export class ChaseCamera {
   private current = new THREE.Vector3();
   private look = new THREE.Vector3();
+  private followHeading = 0;
   private initialized = false;
   fov = 56;
   lookLift = 0;
@@ -22,6 +23,7 @@ export class ChaseCamera {
 
   snap(): void {
     this.initialized = false;
+    this.followHeading = 0;
   }
 
   update(
@@ -37,12 +39,21 @@ export class ChaseCamera {
       camera.updateProjectionMatrix();
       return;
     }
-    const rad = (state.headingDeg * Math.PI) / 180;
+    const stepHint = Math.min(0.05, Math.max(0.008, dt));
+    if (!this.initialized) this.followHeading = state.headingDeg;
+    else {
+      let delta = state.headingDeg - this.followHeading;
+      while (delta > 180) delta -= 360;
+      while (delta < -180) delta += 360;
+      const turn = state.mode === "fly" ? 22 : 48;
+      this.followHeading += delta * (1 - Math.exp(-turn * stepHint));
+    }
+    const rad = (this.followHeading * Math.PI) / 180;
     dir.x = Math.sin(rad);
     dir.z = -Math.cos(rad);
     const portrait = camera.aspect < 0.85;
     const speed = Math.abs(state.speedMps);
-    const speedZoom = Math.min(2.6, speed * 0.09);
+    const speedZoom = Math.min(2.8, speed * 0.11);
     const back = this.wheels
       ? 3.7
       : this.close
@@ -68,6 +79,14 @@ export class ChaseCamera {
       const alpha = 1 - Math.exp(-stiffness * step);
       this.current.lerp(desired, alpha);
       this.look.lerp(lookTarget, 1 - Math.exp(-(stiffness + 2) * step));
+      const ox = this.current.x - state.x;
+      const oz = this.current.z - state.z;
+      const dist = Math.hypot(ox, oz) || 1;
+      const wantX = -dir.x * dist + dir.z * side;
+      const wantZ = -dir.z * dist - dir.x * side;
+      const yawAlpha = 1 - Math.exp(-(state.mode === "fly" ? 16 : 28) * step);
+      this.current.x = state.x + ox + (wantX - ox) * yawAlpha;
+      this.current.z = state.z + oz + (wantZ - oz) * yawAlpha;
       origin.set(state.x, state.height, state.z);
       offset.copy(this.current).sub(origin);
       const maxBack = state.mode === "fly" ? 11.2 : 7.4;

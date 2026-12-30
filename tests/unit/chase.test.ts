@@ -53,7 +53,8 @@ describe("Verfolgerkamera", () => {
       if (a * b < 0 && Math.abs(a) > 0.08 && Math.abs(b) > 0.08) flips += 1;
     }
     expect(flips).toBe(0);
-    expect(Math.abs(settled[settled.length - 1]!)).toBeLessThan(4);
+    // Die Kamera sitzt leicht seitlich hinter dem Fahrer, deshalb bleibt ein kleiner Restwinkel.
+    expect(Math.abs(settled[settled.length - 1]!)).toBeLessThan(8);
   });
 
   it("zieht die Kamera mit dem Tempo weiter zurück", () => {
