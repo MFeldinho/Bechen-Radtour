@@ -1,4 +1,5 @@
-import { fetchBuffer, fetchJson } from "./assets";
+import { fetchJson } from "./assets";
+import { loadLod2Glb } from "./lod2Cache";
 
 const FREE_LABELS = new Set(["Carport", "Überdachung", "Brücke"]);
 const ROOF_GROUPS = ["roofs_red", "roofs_slate", "roofs_flat"] as const;
@@ -199,7 +200,7 @@ export async function loadLod2Footprint(
 ): Promise<Lod2Footprint> {
   const [meta, glb] = await Promise.all([
     fetchJson<Lod2Meta>("bechen-lod2-meta.json"),
-    fetchBuffer("bechen-lod2.glb"),
+    loadLod2Glb(),
   ]);
   return createLod2Footprint(meta, glb, liftAt, ground);
 }
