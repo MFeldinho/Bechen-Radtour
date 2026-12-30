@@ -33,24 +33,22 @@ export interface CameraObstacleSource {
   donkey: CameraDonkey | null;
 }
 
+function toLocal(yaw: number, dx: number, dz: number): { lx: number; lz: number } {
+  // Inverse of Three.js rotateY(yaw): lx = dx·cos − dz·sin, lz = dx·sin + dz·cos.
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  return { lx: dx * c - dz * s, lz: dx * s + dz * c };
+}
+
 function inHedge(hedge: CameraHedge, x: number, z: number): boolean {
-  const dx = x - hedge.x;
-  const dz = z - hedge.z;
-  const c = Math.cos(-hedge.yaw);
-  const s = Math.sin(-hedge.yaw);
-  const lx = dx * c - dz * s;
-  const lz = dx * s + dz * c;
+  const { lx, lz } = toLocal(hedge.yaw, x - hedge.x, z - hedge.z);
   return Math.abs(lx) <= hedge.width * 0.5 + 0.18 && Math.abs(lz) <= hedge.length * 0.5 + 0.18;
 }
 
 function inDonkey(donkey: CameraDonkey, x: number, z: number): boolean {
-  const dx = x - donkey.x;
-  const dz = z - donkey.z;
-  const c = Math.cos(-donkey.yaw);
-  const s = Math.sin(-donkey.yaw);
-  const lx = dx * c - dz * s;
-  const lz = dx * s + dz * c;
-  return Math.abs(lx) <= donkey.halfWidth && Math.abs(lz) <= donkey.halfLength;
+  const { lx, lz } = toLocal(donkey.yaw, x - donkey.x, z - donkey.z);
+  // Die Statue liegt mit der Länge auf der lokalen x-Achse.
+  return Math.abs(lx) <= donkey.halfLength && Math.abs(lz) <= donkey.halfWidth;
 }
 
 export function createCameraBlocked(source: CameraObstacleSource): (x: number, y: number, z: number) => boolean {

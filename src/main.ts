@@ -91,7 +91,7 @@ async function boot(): Promise<void> {
     ...(((village?.userData.coreHedges as { x: number; z: number; yaw: number; width: number; length: number }[] | undefined) ?? [])),
   ];
   const donkeyData = world.scene.getObjectByName("landmarks")?.userData.donkey as
-    | { origin: { x: number; z: number }; yaw: number; maxLength: number; maxWidth: number; maxHeight: number }
+    | { origin: { x: number; z: number }; yaw: number; halfLength: number; halfWidth: number; height: number }
     | undefined;
   cameraRig.blocked = createCameraBlocked({
     insideBuilding: buildingTops.inside,
@@ -104,9 +104,9 @@ async function boot(): Promise<void> {
           x: donkeyData.origin.x,
           z: donkeyData.origin.z,
           yaw: donkeyData.yaw,
-          halfLength: donkeyData.maxLength * 0.5,
-          halfWidth: donkeyData.maxWidth * 0.5,
-          height: donkeyData.maxHeight,
+          halfLength: donkeyData.halfLength,
+          halfWidth: donkeyData.halfWidth,
+          height: donkeyData.height,
         }
       : null,
   });
