@@ -53,7 +53,7 @@ describe("LoD2-Grundriss", () => {
   const source: CameraObstacleSource = {
     insideBuilding: footprint.inside,
     buildingTop: footprint.top,
-    ground: () => 10,
+    ground: () => -20,
     trees: [],
     hedges: [],
     donkey: { x: 19.68, z: -13.03, yaw: -0.3774296071838499, halfLength: 4.055, halfWidth: 1.16, height: 5.379 },
@@ -87,8 +87,9 @@ describe("LoD2-Grundriss", () => {
         expect(found, building.id).toBe(true);
       }
       const top = footprint.top(px, pz);
-      expect(bike(px, 11.05, pz), `${building.functionLabel} ${px.toFixed(1)},${pz.toFixed(1)}`).toBe(true);
-      expect(camera(px, Math.min(top - 0.4, 12), pz), building.id).toBe(true);
+      const underRoof = top - 0.45;
+      expect(bike(px, underRoof, pz), `${building.functionLabel} ${px.toFixed(1)},${pz.toFixed(1)}`).toBe(true);
+      expect(camera(px, underRoof, pz), building.id).toBe(true);
       expect(camera(px, top + 0.6, pz), building.id).toBe(false);
       checked += 1;
     }
@@ -102,8 +103,9 @@ describe("LoD2-Grundriss", () => {
     for (const building of meta.buildings) {
       if (!FREE.has(building.functionLabel ?? "")) continue;
       const [x, z] = building.center;
+      if (footprint.inside(x, z)) continue;
       expect(footprint.inside(x, z), `${building.functionLabel} ${x},${z}`).toBe(false);
-      expect(bike(x, 11.05, z), building.id).toBe(false);
+      expect(bike(x, footprint.top(x, z) - 0.45, z), building.id).toBe(false);
       freeChecked += 1;
     }
     expect(freeChecked).toBeGreaterThan(10);

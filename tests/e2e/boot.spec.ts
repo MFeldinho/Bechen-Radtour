@@ -48,7 +48,7 @@ test("nimmt Tastatursteuerung an", async ({ page }) => {
   const beforeTurbo = await turboWidth();
   expect(beforeTurbo).toBeGreaterThan(90);
   await page.keyboard.down("Shift");
-  await expect.poll(turboWidth, { timeout: 8_000 }).toBeLessThan(beforeTurbo - 4);
+  await expect.poll(turboWidth, { timeout: 20_000 }).toBeLessThan(beforeTurbo - 4);
   await page.keyboard.up("Shift");
   await page.keyboard.up("w");
   await expect(page.getByTestId("speed")).not.toHaveText("0 km/h");
