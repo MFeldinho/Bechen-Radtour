@@ -10,7 +10,11 @@ import {
   RIDER_LOWER_ARM_M,
   RIDER_SHOULDER_LOCAL_L,
   RIDER_SHOULDER_LOCAL_R,
+  RIDER_SHIN_M,
+  RIDER_THIGH_M,
   RIDER_UPPER_ARM_M,
+  riderHip,
+  sampleRiderLegs,
   torsoPoint,
 } from "./riderPose";
 
@@ -514,8 +518,8 @@ export function createBike(): BikeRig {
     if (node instanceof THREE.Mesh) node.castShadow = true;
   });
 
-  const thighLen = 0.38;
-  const shinLen = 0.36;
+  const thighLen = RIDER_THIGH_M;
+  const shinLen = RIDER_SHIN_M;
   const upperArmLen = RIDER_UPPER_ARM_M;
   const lowerArmLen = RIDER_LOWER_ARM_M;
   const thighs = pairMesh(
@@ -581,8 +585,6 @@ export function createBike(): BikeRig {
 
   const hipL = new THREE.Vector3();
   const hipR = new THREE.Vector3();
-  const pedalPosL = new THREE.Vector3();
-  const pedalPosR = new THREE.Vector3();
   const shoulderL = new THREE.Vector3();
   const shoulderR = new THREE.Vector3();
   const gripPosL = new THREE.Vector3(RIDER_GRIP_L.x, RIDER_GRIP_L.y, RIDER_GRIP_L.z);
@@ -625,28 +627,22 @@ export function createBike(): BikeRig {
       const sprint = state.sprintBlend;
       const hop = state.hopBlend;
       const sway = sprint * Math.sin(state.crankAngle * 2) * 0.045;
-      const hipY = 1.03 + sprint * 0.14 + hop * 0.12;
-      const hipZ = 0.16 - sprint * 0.07 - hop * 0.03;
+      const hip = riderHip(sprint, hop);
+      const hipY = hip.y;
+      const hipZ = hip.z;
       const torsoPitch = -Math.atan2(0.21, 0.32) - sprint * 0.2 - hop * 0.12 + state.leanDeg * 0.004;
       hips.position.set(sway, hipY, hipZ);
       torsoRig.position.set(sway * 0.6, hipY + 0.02, hipZ - 0.01);
       torsoRig.rotation.x = torsoPitch;
       headRig.position.set(0, hipY + 0.52, hipZ - 0.36);
 
-      pedalL.getWorldPosition(pedalPosL);
-      pedalR.getWorldPosition(pedalPosR);
-      lean.worldToLocal(pedalPosL);
-      lean.worldToLocal(pedalPosR);
-      hipL.set(-0.09 + sway, hipY - 0.02, hipZ);
-      hipR.set(0.09 + sway, hipY - 0.02, hipZ);
-      poleL.set(-0.12, hipY - 0.2, hipZ - 0.25);
-      const leftLeg = solveTwoBone(hipL, pedalPosL, thighLen, shinLen, poleL);
-      leftKnee.copy(leftLeg.knee);
-      leftAnkle.copy(leftLeg.ankle);
-      poleR.set(0.12, hipY - 0.2, hipZ - 0.25);
-      const rightLeg = solveTwoBone(hipR, pedalPosR, thighLen, shinLen, poleR);
-      rightKnee.copy(rightLeg.knee);
-      rightAnkle.copy(rightLeg.ankle);
+      const legs = sampleRiderLegs(state.crankAngle, sprint, hop);
+      hipL.set(legs.left.hip.x, legs.left.hip.y, legs.left.hip.z);
+      hipR.set(legs.right.hip.x, legs.right.hip.y, legs.right.hip.z);
+      leftKnee.set(legs.left.knee.x, legs.left.knee.y, legs.left.knee.z);
+      leftAnkle.set(legs.left.foot.x, legs.left.foot.y, legs.left.foot.z);
+      rightKnee.set(legs.right.knee.x, legs.right.knee.y, legs.right.knee.z);
+      rightAnkle.set(legs.right.foot.x, legs.right.foot.y, legs.right.foot.z);
       placeLimb(thighs.left, hipL, leftKnee);
       placeLimb(shins.left, leftKnee, leftAnkle);
       knees.left.position.copy(leftKnee);

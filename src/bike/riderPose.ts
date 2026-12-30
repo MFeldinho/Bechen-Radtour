@@ -44,8 +44,8 @@ export function riderHandOnGrip(shoulder: RiderPoint, grip: RiderPoint): { hand:
   };
 }
 
-export const RIDER_THIGH_M = 0.38;
-export const RIDER_SHIN_M = 0.36;
+export const RIDER_THIGH_M = 0.54;
+export const RIDER_SHIN_M = 0.52;
 const CRANK_Y = 0.33;
 const CRANK_Z = 0.02;
 const PEDAL_DROP = 0.17;
@@ -105,17 +105,24 @@ function solveLeg(hip: RiderPoint, pedal: RiderPoint, pole: RiderPoint): { knee:
   };
 }
 
-/** Current leg pose, including the short reach used before the R2 fix. */
+export function riderHip(sprint: number, hop: number): { y: number; z: number } {
+  return {
+    y: 1.03 + sprint * 0.14 + hop * 0.12,
+    z: 0.16 - sprint * 0.07 - hop * 0.03,
+  };
+}
+
 export function sampleRiderLegs(crank: number, sprint: number, hop: number): { left: RiderLegPose; right: RiderLegPose } {
   const sway = sprint * Math.sin(crank * 2) * 0.045;
-  const hipY = 1.03 + sprint * 0.14 + hop * 0.12;
-  const hipZ = 0.16 - sprint * 0.07 - hop * 0.03;
+  const hip = riderHip(sprint, hop);
   const leftPedal = pedalAt(-1, crank);
   const rightPedal = pedalAt(1, crank);
-  const leftHip = { x: -0.09 + sway, y: hipY - 0.02, z: hipZ };
-  const rightHip = { x: 0.09 + sway, y: hipY - 0.02, z: hipZ };
-  const left = solveLeg(leftHip, leftPedal, { x: -0.12, y: hipY - 0.2, z: hipZ - 0.25 });
-  const right = solveLeg(rightHip, rightPedal, { x: 0.12, y: hipY - 0.2, z: hipZ - 0.25 });
+  const leftHip = { x: -0.09 + sway, y: hip.y - 0.02, z: hip.z };
+  const rightHip = { x: 0.09 + sway, y: hip.y - 0.02, z: hip.z };
+  const left = solveLeg(leftHip, leftPedal, { x: (leftHip.x + leftPedal.x) * 0.5, y: hip.y - 0.16, z: leftPedal.z - 0.12 });
+  const right = solveLeg(rightHip, rightPedal, { x: (rightHip.x + rightPedal.x) * 0.5, y: hip.y - 0.16, z: rightPedal.z - 0.12 });
+  left.knee.x = Math.min(Math.max(leftHip.x, leftPedal.x), Math.max(Math.min(leftHip.x, leftPedal.x), left.knee.x));
+  right.knee.x = Math.min(Math.max(rightHip.x, rightPedal.x), Math.max(Math.min(rightHip.x, rightPedal.x), right.knee.x));
   return {
     left: { hip: leftHip, knee: left.knee, foot: left.foot, pedal: leftPedal },
     right: { hip: rightHip, knee: right.knee, foot: right.foot, pedal: rightPedal },
