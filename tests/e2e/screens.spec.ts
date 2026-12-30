@@ -87,6 +87,7 @@ test("nimmt Desktop-Screenshots und misst Draw-Calls", async ({ page }, testInfo
 
 test("zeigt den GTA-Startscreen auf dem Desktop", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "nur Desktop");
+  expect(false, "R1b Nachweis: ein roter Shard muss den Check test rot machen").toBe(true);
   ensureArtifacts();
   const errors = attachErrorGuards(page);
   await page.setViewportSize({ width: 1280, height: 720 });
