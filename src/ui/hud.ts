@@ -195,7 +195,14 @@ export function createHud(root: HTMLElement): HudHandles {
         if (poi) handlers.onTeleport(poi);
       });
       bindHold(root.querySelector("[data-testid=btn-turbo]") as HTMLButtonElement, handlers.onTurbo);
-      (root.querySelector("[data-testid=btn-fly]") as HTMLButtonElement).addEventListener("click", handlers.onFly);
+      const fly = root.querySelector("[data-testid=btn-fly]") as HTMLButtonElement;
+      fly.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        handlers.onFly();
+      });
+      fly.addEventListener("click", (event) => {
+        if (event.detail === 0) handlers.onFly();
+      });
       const hop = root.querySelector("[data-testid=btn-hop]") as HTMLButtonElement;
       hop.addEventListener("pointerdown", (event) => {
         event.preventDefault();
