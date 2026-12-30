@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { RoadFeature } from "../../src/game/worldData";
 import { carSpec } from "../../src/world/carSize";
 import { createTrafficSim } from "../../src/world/trafficSim";
-import { brakeLightsOn } from "../../src/world/carLights";
+import { BRAKE_DIM, BRAKE_HOT, brakeLightsOn } from "../../src/world/carLights";
 
 const roads = (JSON.parse(readFileSync("public/assets/bechen/bechen-osm-utm.json", "utf8")) as { roads: RoadFeature[] }).roads;
 
@@ -118,5 +118,16 @@ describe("Automodelle", () => {
     expect(brakeLightsOn({ parked: false, braking: false, speed: 0 })).toBe(true);
     expect(brakeLightsOn({ parked: false, braking: false, speed: 6 })).toBe(false);
     expect(brakeLightsOn({ parked: true, braking: false, speed: 0 })).toBe(false);
+  });
+
+  it("lässt das Bremslicht klar rot und heller als im Ruhezustand leuchten", () => {
+    expect(BRAKE_HOT.r).toBeGreaterThan(BRAKE_HOT.g + 0.45);
+    expect(BRAKE_HOT.r).toBeGreaterThan(BRAKE_HOT.b + 0.45);
+    const hot = BRAKE_HOT.r + BRAKE_HOT.g + BRAKE_HOT.b;
+    const dim = BRAKE_DIM.r + BRAKE_DIM.g + BRAKE_DIM.b;
+    expect(hot).toBeGreaterThan(dim + 0.6);
+    const source = readFileSync("src/world/traffic.ts", "utf8");
+    expect(source).toContain("BRAKE_HOT");
+    expect(source).toContain("BRAKE_DIM");
   });
 });

@@ -32,4 +32,14 @@ describe("Auto-Pose", () => {
       expect(after.clone().sub(before).dot(forward)).toBeLessThan(-0.01);
     }
   });
+
+  it("rollt alle vier Räder vorwärts, der obere Punkt wandert nach -z", () => {
+    const spec = carSpec(1);
+    const body = carBodyMatrix(0, 1, 0, 0, 0, 0);
+    for (let wheel = 0; wheel < 4; wheel++) {
+      const before = new THREE.Vector3(0, spec.wheelRadius, 0).applyMatrix4(carWheelMatrix(body, spec, wheel, 0.2));
+      const after = new THREE.Vector3(0, spec.wheelRadius, 0).applyMatrix4(carWheelMatrix(body, spec, wheel, 0.7));
+      expect(after.z).toBeLessThan(before.z - 0.01);
+    }
+  });
 });
