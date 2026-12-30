@@ -30,7 +30,7 @@ describe("Straßenoberfläche und Radkontakt", () => {
 
   it("legt Autoräder mit lokalem Boden bei y=0 auf die Fahrbahn", () => {
     const spec = carSpec(0);
-    expect(spec.wheelRadius).toBeGreaterThan(0.28);
+    expect(spec.wheelRadius).toBeGreaterThan(0.24);
     const surface = 10.21;
     const origin = surface + WHEEL_CLEARANCE_M;
     const wheelBottom = origin + spec.wheelRadius - spec.wheelRadius;

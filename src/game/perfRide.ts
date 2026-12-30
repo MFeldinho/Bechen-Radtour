@@ -32,6 +32,10 @@ export function perfOverlayWanted(search: string): boolean {
   return params(search).get("perf") === "1";
 }
 
+export function perfTrafficWanted(search: string): boolean {
+  return perfOverlayWanted(search) && params(search).get("verkehr") === "1";
+}
+
 export function perfRideBlocksSave(search: string): boolean {
   return perfOverlayWanted(search);
 }

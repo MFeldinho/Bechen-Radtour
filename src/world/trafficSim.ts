@@ -643,7 +643,7 @@ export function createTrafficSim(
         const right = { x: Math.cos(yaw), z: -Math.sin(yaw) };
         for (const side of [-1, 1]) {
           if (spots.length >= 28) break;
-          const kind = spots.length % 4;
+          const kind = spots.length % 3;
           const spec = carSpec(kind);
           const off = half + 1.78 + 1.14;
           const x = mx + right.x * side * off;
@@ -688,7 +688,7 @@ export function createTrafficSim(
   for (let i = 0; i < drivingTarget; i++) {
     const route = built[i % Math.max(1, built.length)];
     if (!route) break;
-    const kind = i % 4;
+    const kind = i % 3;
     const spec = carSpec(kind);
     let s = 8 + rand() * Math.max(24, route.length - 48);
     let pose = pointOn(route, Math.min(route.length - 4, s));

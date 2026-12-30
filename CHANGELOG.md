@@ -87,6 +87,16 @@ Fahrverhalten im Verkehr.
 - Der Start liegt in der Fahrspur der Kölner Straße; Autos halten vor dem Spieler und schieben ihn nicht weg
 - Die Kirchenhaltestelle steht wieder auf der Position von main
 
+## R5b
+
+Automodelle.
+
+- Die Kastenautos sind durch NormalCar1, NormalCar2 und SUV aus dem Quaternius Realistic Car Pack ersetzt
+- Lackfarben bleiben ruhig, Scheiben sind dunkel blaugrau, und die Felgen heben sich vom Reifen ab
+- Bremslichter sitzen auf den Rückleuchten und leuchten beim Bremsen und Warten
+- GL-Kennzeichen sitzen vorn und hinten in echter Größe an der Stoßstange
+- `?perf=1&verkehr=1` zeigt die Messfahrt mit sichtbarem Verkehr
+
 ## Offene Releases
 
 - R3

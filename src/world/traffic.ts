@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import type { RideState } from "../game/physics";
 import type { RoadFeature } from "../game/worldData";
-import { CAR_COLORS, carSpec, createCarKit, createPlateMesh, createWheelMeshes } from "./cars";
+import { CAR_COLORS, carSpec, createPlateMesh } from "./cars";
+import { brakeLightsOn } from "./carLights";
+import { loadCarModels } from "./carModels";
 import { ROUNDABOUT_ISLAND, ROUNDABOUT_LANE_R, ROUNDABOUT_OUTER_R } from "./landmarks";
 import { createCrowd } from "./people";
 import { BENCH_BODY_CLEAR_M, nearBenchSpot, sidewalkWalkLane } from "./bench";
@@ -33,8 +35,6 @@ interface PathPoint {
 }
 
 const dummy = new THREE.Object3D();
-const brakeHot = new THREE.Color(0xff2a22);
-const brakeDim = new THREE.Color(0x7a1414);
 
 function yawOf(dx: number, dz: number): number {
   const len = Math.hypot(dx, dz) || 1;
@@ -127,11 +127,12 @@ function setMatrix(
   mesh.setMatrixAt(index, dummy.matrix);
 }
 
-export function createTraffic(
+export async function createTraffic(
   roads: RoadFeature[],
   sample: (x: number, z: number) => number,
   posts: readonly { x: number; z: number }[] = [],
-): TrafficRig {
+): Promise<TrafficRig> {
+  const models = await loadCarModels();
   const group = new THREE.Group();
   const paths = villagePaths(roads);
   const roadSamples = collectRoadSamples(roads, 420);
@@ -192,40 +193,53 @@ export function createTraffic(
   const cyclistCount = 0;
   const pedCount = 30;
 
-  const kits = [0, 1, 2, 3].map((kind) => createCarKit(kind));
-  const carMeshes = kits.map((kit) => {
-    const mesh = new THREE.InstancedMesh(kit.body, kit.paint, carCount + parkedCount);
+  const paintMat = new THREE.MeshStandardMaterial({ color: 0xffffff, metalness: 0.28, roughness: 0.38 });
+  const restMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.12, roughness: 0.42 });
+  const brakeMat = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    emissive: 0xff2a22,
+    emissiveIntensity: 0.2,
+    metalness: 0.1,
+    roughness: 0.35,
+  });
+  const carMeshes = models.bodies.map((body, kind) => {
+    const mesh = new THREE.InstancedMesh(body.paint, paintMat, carCount + parkedCount);
+    mesh.name = `car-body-${kind}`;
     mesh.castShadow = true;
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array((carCount + parkedCount) * 3), 3);
     group.add(mesh);
     return mesh;
   });
-  const glassMeshes = kits.map((kit) => {
-    const mesh = new THREE.InstancedMesh(kit.glass, kit.glassMat, carCount + parkedCount);
+  const restMeshes = models.bodies.map((body, kind) => {
+    const mesh = new THREE.InstancedMesh(body.rest, restMat, carCount + parkedCount);
+    mesh.name = `car-rest-${kind}`;
+    mesh.castShadow = false;
     group.add(mesh);
     return mesh;
   });
-  const extraMeshes = kits.map((kit) => {
-    const mesh = new THREE.InstancedMesh(kit.extras, kit.extraMat, carCount + parkedCount);
+  const brakeMeshes = models.bodies.map((body, kind) => {
+    const mesh = new THREE.InstancedMesh(body.brake, brakeMat, carCount + parkedCount);
+    mesh.name = `car-brake-${kind}`;
+    mesh.castShadow = false;
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array((carCount + parkedCount) * 3), 3);
     group.add(mesh);
     return mesh;
   });
-  const { tires: wheels, rims } = createWheelMeshes((carCount + parkedCount) * 4);
-  group.add(wheels, rims);
+  const wheelRadius = 0.272;
+  const wheels = new THREE.InstancedMesh(
+    models.wheel,
+    new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.2, roughness: 0.55 }),
+    (carCount + parkedCount) * 4,
+  );
+  wheels.name = "car-wheel";
+  wheels.castShadow = false;
+  group.add(wheels);
   const plate = createPlateMesh((carCount + parkedCount) * 2);
+  plate.name = "car-plate";
+  plate.castShadow = false;
   group.add(plate);
-  const lampMesh = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.24, 0.1, 0.06),
-    new THREE.MeshStandardMaterial({ color: 0xf4f0d8, emissive: 0xfff2c4, emissiveIntensity: 0.35 }),
-    (carCount + parkedCount) * 2,
-  );
-  const tailMesh = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.22, 0.09, 0.05),
-    new THREE.MeshStandardMaterial({ color: 0x8a1515, emissive: 0x6a0808, emissiveIntensity: 0.55 }),
-    (carCount + parkedCount) * 2,
-  );
-  tailMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array((carCount + parkedCount) * 6), 3);
-  group.add(lampMesh, tailMesh);
+  const brakeHot = new THREE.Color(0xfff1ea);
+  const brakeDim = new THREE.Color(0x6a2420);
 
   interface Car {
     path: PathPoint[];
@@ -291,7 +305,9 @@ export function createTraffic(
   const update = (time: number, dt: number, playerX: number, playerZ: number, flying = false) => {
     const step = Math.min(0.1, Math.max(0.001, dt));
     sim.step(step, { x: playerX, z: playerZ, flying });
-    const kindCounts = [0, 0, 0, 0];
+    const kindCounts = [0, 0, 0];
+    let wheelSlot = 0;
+    let plateSlot = 0;
     cars.forEach((car, index) => {
       const agent = sim.cars[index];
       if (agent) {
@@ -300,8 +316,8 @@ export function createTraffic(
         car.yaw = agent.yaw;
         car.speed = agent.speed;
         car.parked = agent.parked;
-        car.brake = agent.braking && !agent.parked ? 1 : 0;
-        car.spin += agent.speed * step * 1.8;
+        car.brake = brakeLightsOn({ parked: agent.parked, braking: agent.braking, speed: agent.speed }) ? 1 : 0;
+        car.spin += (agent.speed * step) / Math.max(0.05, carSpec(car.kind).wheelRadius);
       }
       const spec = carSpec(car.kind);
       const right = rightOf(car.yaw);
@@ -320,20 +336,21 @@ export function createTraffic(
       const rightY = (contact[2]! + contact[3]!) * 0.5;
       car.pitch = -Math.atan2(frontY - rearY, spec.axle * 2);
       car.roll = Math.atan2(rightY - leftY, spec.halfTrack * 2);
-      const far = Math.hypot(car.x - playerX, car.z - playerZ) > 230 || (hideDriving && !car.parked);
+      const hidden = Math.hypot(car.x - playerX, car.z - playerZ) > 230 || (hideDriving && !car.parked);
+      const y = (contact[0]! + contact[1]! + contact[2]! + contact[3]!) * 0.25;
+      car.groundY = y - WHEEL_CLEARANCE_M;
+      car.y = y;
+      if (hidden) return;
       const mesh = carMeshes[car.kind]!;
       const slot = kindCounts[car.kind]!;
       kindCounts[car.kind] = slot + 1;
-      const y = (contact[0]! + contact[1]! + contact[2]! + contact[3]!) * 0.25;
-      car.groundY = y - WHEEL_CLEARANCE_M;
-      const scale = far ? 0.001 : 1;
       const size = carSize(car.kind);
-      setMatrix(mesh, slot, car.x, y, car.z, car.yaw, car.pitch, scale, car.roll);
-      mesh.getMatrixAt(slot, dummy.matrix);
-      car.y = dummy.matrix.elements[13] ?? y;
+      setMatrix(mesh, slot, car.x, y, car.z, car.yaw, car.pitch, 1, car.roll);
       mesh.setColorAt(slot, car.color);
-      setMatrix(glassMeshes[car.kind]!, slot, car.x, y, car.z, car.yaw, car.pitch, scale, car.roll);
-      setMatrix(extraMeshes[car.kind]!, slot, car.x, y, car.z, car.yaw, car.pitch, scale, car.roll);
+      setMatrix(restMeshes[car.kind]!, slot, car.x, y, car.z, car.yaw, car.pitch, 1, car.roll);
+      setMatrix(brakeMeshes[car.kind]!, slot, car.x, y, car.z, car.yaw, car.pitch, 1, car.roll);
+      brakeMeshes[car.kind]!.setColorAt(slot, car.brake > 0.2 ? brakeHot : brakeDim);
+      const wheelScale = spec.wheelRadius / wheelRadius;
       for (let w = 0; w < 4; w++) {
         const side = w < 2 ? -halfW : halfW;
         const along = w % 2 === 0 ? axle : -axle;
@@ -343,46 +360,33 @@ export function createTraffic(
           car.z + right.z * side + forward.z * along,
         );
         dummy.rotation.set(car.pitch + car.spin, car.yaw, car.roll);
-        dummy.scale.set(spec.wheelWidth * scale, spec.wheelRadius * scale, spec.wheelRadius * scale);
+        dummy.scale.setScalar(wheelScale);
         dummy.updateMatrix();
-        wheels.setMatrixAt(index * 4 + w, dummy.matrix);
-        rims.setMatrixAt(index * 4 + w, dummy.matrix);
+        wheels.setMatrixAt(wheelSlot, dummy.matrix);
+        wheelSlot += 1;
       }
-      setMatrix(plate, index * 2, car.x + forward.x * (size.length * 0.512), y + 0.4, car.z + forward.z * (size.length * 0.512), car.yaw, 0, scale);
-      setMatrix(
-        plate,
-        index * 2 + 1,
-        car.x - forward.x * (size.length * 0.512),
-        y + 0.4,
-        car.z - forward.z * (size.length * 0.512),
-        car.yaw + Math.PI,
-        0,
-        scale,
-      );
-      for (let s = 0; s < 2; s++) {
-        const side = s === 0 ? -0.55 : 0.55;
-        setMatrix(lampMesh, index * 2 + s, car.x + right.x * side + forward.x * (size.length * 0.48), y + 0.58, car.z + right.z * side + forward.z * (size.length * 0.48), car.yaw, 0, scale);
-        setMatrix(tailMesh, index * 2 + s, car.x + right.x * side - forward.x * (size.length * 0.48), y + 0.58, car.z + right.z * side - forward.z * (size.length * 0.48), car.yaw, 0, scale);
-        tailMesh.setColorAt(index * 2 + s, car.brake > 0.2 ? brakeHot : brakeDim);
-      }
+      const plateY = y + 0.36;
+      const plateOut = size.length * 0.5 + 0.012;
+      setMatrix(plate, plateSlot, car.x + forward.x * plateOut, plateY, car.z + forward.z * plateOut, car.yaw, 0, 1);
+      setMatrix(plate, plateSlot + 1, car.x - forward.x * plateOut, plateY, car.z - forward.z * plateOut, car.yaw + Math.PI, 0, 1);
+      plateSlot += 2;
     });
     carMeshes.forEach((mesh, kind) => {
       mesh.count = kindCounts[kind]!;
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      const glass = glassMeshes[kind]!;
-      glass.count = kindCounts[kind]!;
-      glass.instanceMatrix.needsUpdate = true;
-      const extra = extraMeshes[kind]!;
-      extra.count = kindCounts[kind]!;
-      extra.instanceMatrix.needsUpdate = true;
+      const rest = restMeshes[kind]!;
+      rest.count = kindCounts[kind]!;
+      rest.instanceMatrix.needsUpdate = true;
+      const brake = brakeMeshes[kind]!;
+      brake.count = kindCounts[kind]!;
+      brake.instanceMatrix.needsUpdate = true;
+      if (brake.instanceColor) brake.instanceColor.needsUpdate = true;
     });
+    wheels.count = wheelSlot;
     wheels.instanceMatrix.needsUpdate = true;
-    rims.instanceMatrix.needsUpdate = true;
+    plate.count = plateSlot;
     plate.instanceMatrix.needsUpdate = true;
-    lampMesh.instanceMatrix.needsUpdate = true;
-    tailMesh.instanceMatrix.needsUpdate = true;
-    if (tailMesh.instanceColor) tailMesh.instanceColor.needsUpdate = true;
 
     pedestrians.forEach((ped, i) => {
       if (!ped.stand) ped.dist += ped.speed * step * 0.7;
