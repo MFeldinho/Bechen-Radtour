@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { attachErrorGuards, test, waitUntilReady } from "./helpers";
+import { attachErrorGuards, pauseDrawAndTraffic, test, waitUntilReady } from "./helpers";
 
 test("startet die App und zeigt das HUD", async ({ page }) => {
   const errors = attachErrorGuards(page);
@@ -29,6 +29,7 @@ test("setzt Checkpoints zurück", async ({ page }) => {
 test("nimmt Tastatursteuerung an", async ({ page }) => {
   await page.goto("/");
   await waitUntilReady(page);
+  await pauseDrawAndTraffic(page);
   await page.keyboard.down("w");
   await expect(page.getByTestId("speed")).not.toHaveText("0 km/h");
   await expect
@@ -40,21 +41,15 @@ test("nimmt Tastatursteuerung an", async ({ page }) => {
   await expect
     .poll(async () => Number.parseInt(await page.getByTestId("speed").innerText(), 10), { timeout: 20_000 })
     .toBeGreaterThan(5);
-  const beforeTurbo = Number.parseInt(await page.getByTestId("speed").innerText(), 10);
+  const turboWidth = async () =>
+    page.locator(".turbo-fill").evaluate((node) => Number.parseFloat((node as HTMLElement).style.width) || 0);
+  const beforeTurbo = await turboWidth();
+  expect(beforeTurbo).toBeGreaterThan(90);
   await page.keyboard.down("Shift");
-  await page.waitForTimeout(700);
-  const afterTurbo = Number.parseInt(await page.getByTestId("speed").innerText(), 10);
+  await expect.poll(turboWidth, { timeout: 20_000 }).toBeLessThan(beforeTurbo - 4);
   await page.keyboard.up("Shift");
-  expect(afterTurbo, `Turbo mit gehaltenem W: vorher ${beforeTurbo} km/h, nachher ${afterTurbo} km/h`).toBeGreaterThan(beforeTurbo);
   await page.keyboard.up("w");
   await expect(page.getByTestId("speed")).not.toHaveText("0 km/h");
   await page.keyboard.press("f");
-  await expect
-    .poll(async () => page.getByTestId("mode").innerText(), { timeout: 5_000 })
-    .toBe("Flug")
-    .catch(() => undefined);
-  if ((await page.getByTestId("mode").innerText()) !== "Flug") {
-    await page.keyboard.press("f");
-  }
-  await expect(page.getByTestId("mode")).toHaveText("Flug");
+  await expect(page.getByTestId("mode")).toHaveText("Flug", { timeout: 5_000 });
 });

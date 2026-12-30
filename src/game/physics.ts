@@ -64,12 +64,13 @@ const BRAKE = 15.2;
 const DRAG = 0.92;
 const COAST_DRAG = 0.38;
 const STEER_RATE = 86;
+const GRADE_FORCE = 46;
 const FLY_CLIMB = 16;
+const CLIMB_ASSIST = 34;
 const TURBO_DRAIN = 0.28;
 const TURBO_RECHARGE = 0.16;
 const GRAVITY = 18.5;
 const LAUNCH_SPEED = 5.4;
-const HOP_SPEED = 1.4;
 
 export function createRideState(groundHeight = FALLBACK_GROUND_M): RideState {
   const x = START_OFFSET_X;
@@ -137,10 +138,38 @@ function applyTurbo(state: RideState, input: RideInput, dt: number): void {
   }
 }
 
+function driveAccel(speedMps: number, maxSpeed: number, turbo: boolean): number {
+  const ratio = Math.min(1, Math.max(0, speedMps) / Math.max(maxSpeed, 0.1));
+  const accel = 11.6 * (1 - ratio) ** 1.55 + 0.55;
+  return turbo ? accel * 1.72 : accel;
+}
+
+function steerRateDeg(speedMps: number): number {
+  if (Math.abs(speedMps) < 0.2) return STEER_RATE;
+  const kmh = Math.abs(speedMps) * 3.6;
+  const knots: [number, number][] = [
+    [0, STEER_RATE],
+    [15, 85],
+    [30, 72],
+    [35, 66],
+    [60, 48],
+    [90, 40],
+  ];
+  for (let i = 1; i < knots.length; i++) {
+    const [leftKmh, leftRate] = knots[i - 1]!;
+    const [rightKmh, rightRate] = knots[i]!;
+    if (kmh <= rightKmh) {
+      const t = (kmh - leftKmh) / Math.max(1e-6, rightKmh - leftKmh);
+      return leftRate + (rightRate - leftRate) * t;
+    }
+  }
+  return knots[knots.length - 1]![1];
+}
+
 function stepGroundDrive(state: RideState, throttle: number, steer: number, dt: number, slope = 0): void {
   const maxSpeed = state.turbo ? MAX_GROUND_TURBO : MAX_GROUND;
   if (throttle > 0) {
-    state.speedMps += ACCEL * throttle * (state.turbo ? 1.85 : 1) * dt;
+    state.speedMps += driveAccel(state.speedMps, maxSpeed, state.turbo) * throttle * dt;
   } else if (throttle < 0) {
     if (state.speedMps > 0.4) {
       state.speedMps -= BRAKE * dt;
@@ -150,19 +179,30 @@ function stepGroundDrive(state: RideState, throttle: number, steer: number, dt: 
   } else {
     const dragRate = Math.abs(state.speedMps) > 2.4 ? COAST_DRAG : DRAG;
     const drag = dragRate * dt * Math.sign(state.speedMps || 1);
-    if (Math.abs(state.speedMps) <= Math.abs(drag) && Math.abs(slope) < 0.02) {
+    if (Math.abs(state.speedMps) <= Math.abs(drag) || Math.abs(state.speedMps) < 0.2) {
       state.speedMps = 0;
     } else {
       state.speedMps -= drag;
     }
   }
-  state.speedMps -= slope * 11.4 * dt;
+  if (throttle === 0 && Math.abs(state.speedMps) < 0.2) {
+    state.speedMps = 0;
+  } else {
+    state.speedMps -= slope * GRADE_FORCE * dt;
+    if (throttle > 0 && slope > 0) {
+      const crawl = throttle * (2.2 + slope * 6);
+      if (state.speedMps < crawl) {
+        state.speedMps += throttle * slope * CLIMB_ASSIST * dt;
+      }
+      if (state.speedMps < 0) state.speedMps = 0;
+    }
+  }
   const downhillCap = slope < -0.04 ? Math.min(MAX_GROUND_TURBO, maxSpeed + Math.min(8, -slope * 28)) : maxSpeed;
   state.speedMps = Math.max(MAX_REVERSE, Math.min(downhillCap, state.speedMps));
   const standing = Math.abs(state.speedMps) < 0.2;
   const speedFactor = standing ? 1 : Math.min(1, Math.abs(state.speedMps) / 3.2);
   const direction = standing ? 1 : Math.sign(state.speedMps || 1);
-  state.headingDeg = wrapHeading(state.headingDeg + steer * STEER_RATE * speedFactor * direction * dt);
+  state.headingDeg = wrapHeading(state.headingDeg + steer * steerRateDeg(state.speedMps) * speedFactor * direction * dt);
   const leanTarget = -steer * (8 + Math.min(28, Math.abs(state.speedMps) * 1.85)) * speedFactor;
   state.leanDeg += (leanTarget - state.leanDeg) * Math.min(1, 6.4 * dt);
 }
@@ -256,10 +296,10 @@ export function stepRide(
     state.pitchDeg += (0 - state.pitchDeg) * Math.min(1, 6 * clampedDt);
     state.flyBlend += (0 - state.flyBlend) * Math.min(1, 5 * clampedDt);
 
-    if (input.hop && state.speedMps >= HOP_SPEED) {
+    if (input.hop && !state.airborne) {
       state.airborne = true;
       state.airTime = 0;
-      state.verticalSpeedMps = 4.8 + Math.min(2.4, state.speedMps * 0.14);
+      state.verticalSpeedMps = 4.8 + Math.min(2.4, Math.max(0, state.speedMps) * 0.14);
       state.pitchDeg = -16;
       state.hopBlend = 1;
       state.height = groundHeight + GROUND_CLEARANCE_M + 0.04;

@@ -37,6 +37,22 @@ export function attachErrorGuards(page: import("@playwright/test").Page): string
   return errors;
 }
 
+export async function pauseDrawAndTraffic(page: import("@playwright/test").Page): Promise<void> {
+  await page.evaluate(() => {
+    const world = (
+      window as Window & {
+        __bechenWorld?: {
+          renderer: { render: () => void };
+          traffic: { bumpPlayer: (ride: unknown) => unknown };
+        };
+      }
+    ).__bechenWorld;
+    if (!world) throw new Error("Welt fehlt");
+    world.renderer.render = () => {};
+    world.traffic.bumpPlayer = (ride) => ride;
+  });
+}
+
 export async function waitUntilReady(page: import("@playwright/test").Page, dismissStart = true): Promise<void> {
   await expect(page.getByTestId("hud")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("game-canvas")).toBeVisible({ timeout: 90_000 });

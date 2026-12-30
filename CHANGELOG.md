@@ -28,9 +28,22 @@ Steuerung und Kamera.
 - Das Touch-HUD im Querformat bleibt kompakt, und die Hinweise nennen Turbo
 - Die Fahrerbeine erreichen die Pedale, auch im Wiegetritt und beim Sprung
 
+## R3
+
+Physik und Fahrgefühl.
+
+- Das Rad zieht kräftig an und wird nach oben zäher, die Lenkung wird mit dem Tempo langsamer
+- Steigungen kommen aus dem Gelände über etwa 8 m, nicht von Bordstein- und Straßenkanten
+- Das Rad kollidiert mit Häusern, Hecken, Baumstämmen und der Eselstatue, auch auf der gefahrenen Strecke
+- Im Stand reicht ein Hüpfer von mindestens 20 cm, per Leertaste und Touch
+- Zurücksetzen bringt das Rad ohne Streckenprüfung an den Start, und die Landung setzt vor der Kollision auf einen freien Punkt
+- Ohne Eingabe bleibt das Rad stehen, mit Gas rollt es bergauf nicht rückwärts und hält auf steilen Wegen mindestens 8 km/h
+- An Wänden und Stämmen gleitet das Rad entlang der Wandnormalen weiter
+- Rad und Kamera prüfen dieselben LoD2-Dachdreiecke; Carports, Überdachungen und Brücken bleiben frei
+- Ein Stopp an der Wand behält den Turbo, kurze Tasten bleiben bis zum Rechenschritt gemerkt, und das Rad blockiert an Gebäuden unabhängig von der Dachhöhe
+
 ## Offene Releases
 
-- R2
 - R3
 - R7
 - R4

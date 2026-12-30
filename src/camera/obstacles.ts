@@ -40,9 +40,15 @@ function toLocal(yaw: number, dx: number, dz: number): { lx: number; lz: number 
   return { lx: dx * c - dz * s, lz: dx * s + dz * c };
 }
 
-function inHedge(hedge: CameraHedge, x: number, z: number): boolean {
+function inHedge(hedge: CameraHedge, x: number, z: number, pad = 0.18): boolean {
   const { lx, lz } = toLocal(hedge.yaw, x - hedge.x, z - hedge.z);
-  return Math.abs(lx) <= hedge.width * 0.5 + 0.18 && Math.abs(lz) <= hedge.length * 0.5 + 0.18;
+  return Math.abs(lx) <= hedge.width * 0.5 + pad && Math.abs(lz) <= hedge.length * 0.5 + pad;
+}
+
+function trunkRadius(tree: CameraTree): number {
+  if (tree.kind === "bush") return 0.28 * tree.scale;
+  if (tree.kind === "pine") return 0.2 * tree.scale;
+  return 0.22 * tree.scale;
 }
 
 function inDonkey(donkey: CameraDonkey, x: number, z: number): boolean {
@@ -73,6 +79,32 @@ export function createCameraBlocked(source: CameraObstacleSource): (x: number, y
       const hedge = source.hedges[id];
       if (!hedge) continue;
       if (inHedge(hedge, x, z) && y < source.ground(hedge.x, hedge.z) + 1.25) return true;
+    }
+    const donkey = source.donkey;
+    if (donkey && inDonkey(donkey, x, z) && y < source.ground(donkey.x, donkey.z) + donkey.height) return true;
+    return false;
+  };
+}
+
+/** Bike collision uses the same obstacle data, but trunks instead of crowns and tighter hedges. */
+export function createBikeBlocked(source: CameraObstacleSource): (x: number, y: number, z: number) => boolean {
+  const treeIndex = new SpatialIndex(16);
+  source.trees.forEach((tree, id) => treeIndex.insert(tree.x, tree.z, id));
+  const hedgeIndex = new SpatialIndex(16);
+  source.hedges.forEach((hedge, id) => hedgeIndex.insert(hedge.x, hedge.z, id));
+
+  return (x, y, z) => {
+    if (source.insideBuilding(x, z)) return true;
+    for (const id of treeIndex.query(x, z, 4)) {
+      const tree = source.trees[id];
+      if (!tree) continue;
+      const height = (tree.kind === "bush" ? 1.35 : 5.4) * tree.scale;
+      if (Math.hypot(tree.x - x, tree.z - z) < trunkRadius(tree) && y < source.ground(tree.x, tree.z) + height) return true;
+    }
+    for (const id of hedgeIndex.query(x, z, 6)) {
+      const hedge = source.hedges[id];
+      if (!hedge) continue;
+      if (inHedge(hedge, x, z, 0.04) && y < source.ground(hedge.x, hedge.z) + 1.25) return true;
     }
     const donkey = source.donkey;
     if (donkey && inDonkey(donkey, x, z) && y < source.ground(donkey.x, donkey.z) + donkey.height) return true;
