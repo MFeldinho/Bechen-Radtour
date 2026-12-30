@@ -299,6 +299,80 @@ describe("Verkehrssimulation", () => {
     }
   });
 
+  it("fährt jede Strecke im Kreisel gegen den Uhrzeigersinn", () => {
+    const sim = createTrafficSim(roads, { seed: TRAFFIC_SEED, park: false });
+    expect(sim.routes).toHaveLength(6);
+    for (const route of sim.routes) {
+      let signed = 0;
+      let prev: number | null = null;
+      for (let s = route.ringStart; s <= route.ringEnd; s += 1) {
+        const point = route.pointAt(s);
+        const angle = Math.atan2(point.z - ROUNDABOUT_ISLAND.z, point.x - ROUNDABOUT_ISLAND.x);
+        if (prev !== null) signed += wrapPi(angle - prev);
+        prev = angle;
+      }
+      expect(signed).toBeLessThan(-0.4);
+    }
+  });
+
+  it("hält weder 2,8 m rechts noch 3,4 m links der Spurmitte an", () => {
+    for (const side of [2.8, -3.4]) {
+      const sim = createTrafficSim(roads, { seed: TRAFFIC_SEED, park: false });
+      const car = sim.cars.find((item) => !item.parked && item.routeId === 0)!;
+      sim.placeOnRoute(car, 0, 36, 10);
+      const pose = sim.routes[0]!.pointAt(58);
+      const right = { x: Math.cos(pose.yaw), z: -Math.sin(pose.yaw) };
+      const player = { x: pose.x + right.x * side, z: pose.z + right.z * side, flying: false };
+      let moved = 0;
+      for (let i = 0; i < 60; i++) {
+        const x = car.x;
+        const z = car.z;
+        sim.step(1 / 30, player);
+        moved += Math.hypot(car.x - x, car.z - z);
+      }
+      expect(moved).toBeGreaterThan(12);
+      expect(car.speed).toBeGreaterThan(4);
+    }
+  });
+
+  it("fährt nach dem Kreisel wieder etwa 45 km/h", () => {
+    const sim = createTrafficSim(roads, { seed: TRAFFIC_SEED, park: false });
+    const car = sim.cars.find((item) => !item.parked && item.routeId === 0)!;
+    const route = sim.routes[0]!;
+    for (const other of sim.cars) {
+      if (other.parked || other === car) continue;
+      const otherRoute = sim.routes[other.routeId]!;
+      sim.placeOnRoute(other, other.routeId, Math.max(2, otherRoute.length - 8), 0);
+    }
+    sim.placeOnRoute(car, 0, route.ringEnd + 36, 25 / 3.6);
+    for (let i = 0; i < 90; i++) sim.step(1 / 30, null);
+    expect(car.s).toBeGreaterThan(route.ringEnd + 20);
+    expect(car.speed).toBeGreaterThan(11);
+  });
+
+  it("setzt Autos erst mindestens 150 m vom Spieler entfernt neu ein", () => {
+    const sim = createTrafficSim(roads, { seed: TRAFFIC_SEED, park: false });
+    const car = sim.cars.find((item) => !item.parked && item.routeId === 0)!;
+    const route = sim.routes[0]!;
+    sim.placeOnRoute(car, 0, route.length - 1.2, 8);
+    const end = route.pointAt(route.length);
+    const player = { x: end.x + 100, z: end.z, flying: false };
+    expect(Math.hypot(end.x - player.x, end.z - player.z)).toBeLessThan(150);
+    for (let i = 0; i < 20; i++) sim.step(1 / 30, player);
+    expect(car.respawns).toBe(0);
+    expect(car.s).toBeGreaterThan(route.length - 2);
+  });
+
+  it("verteilt die Startplätze weiterer Startwerte weiter als 4 m", () => {
+    const first = createTrafficSim(roads, { seed: 2, park: false });
+    const second = createTrafficSim(roads, { seed: 707, park: false });
+    const a = first.cars.filter((car) => !car.parked);
+    const b = second.cars.filter((car) => !car.parked);
+    expect(a).toHaveLength(b.length);
+    const spread = a.some((car, index) => Math.abs(car.s - b[index]!.s) > 4);
+    expect(spread).toBe(true);
+  });
+
   it("führt alle sechs Strecken mit Bögen von mindestens 6 m in den Kreisel", () => {
     const sim = createTrafficSim(roads, { seed: TRAFFIC_SEED, park: false });
     expect(sim.routes).toHaveLength(6);
