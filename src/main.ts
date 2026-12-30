@@ -744,6 +744,9 @@ async function boot(): Promise<void> {
       drawCalls() {
         return world.renderer.info.render.calls;
       },
+      hideDrivingCars() {
+        world.traffic.hideDrivingCars();
+      },
       measureRide(frames = 90) {
         const samples: number[] = [];
         let calls = 0;

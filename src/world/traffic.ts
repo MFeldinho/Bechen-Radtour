@@ -21,6 +21,7 @@ export interface TrafficRig {
   nearestPedestrian: (x: number, z: number, clearM?: number) => { x: number; y: number; z: number; yaw: number } | null;
   listPedestrians: () => { x: number; y: number; z: number; yaw: number }[];
   listCars: () => { x: number; y: number; groundY: number; z: number; yaw: number; kind: number; speedMps: number; parked: boolean }[];
+  hideDrivingCars: () => void;
   counts: { cars: number; parked: number; cyclists: number; pedestrians: number };
 }
 
@@ -243,6 +244,7 @@ export function createTraffic(
     brake: number;
     spin: number;
   }
+  let hideDriving = false;
   const cars: Car[] = [];
   sim.cars.forEach((agent, i) => {
     cars.push({
@@ -318,7 +320,7 @@ export function createTraffic(
       const rightY = (contact[2]! + contact[3]!) * 0.5;
       car.pitch = -Math.atan2(frontY - rearY, spec.axle * 2);
       car.roll = Math.atan2(rightY - leftY, spec.halfTrack * 2);
-      const far = Math.hypot(car.x - playerX, car.z - playerZ) > 230;
+      const far = Math.hypot(car.x - playerX, car.z - playerZ) > 230 || (hideDriving && !car.parked);
       const mesh = carMeshes[car.kind]!;
       const slot = kindCounts[car.kind]!;
       kindCounts[car.kind] = slot + 1;
@@ -529,6 +531,9 @@ export function createTraffic(
     },
     listPedestrians() {
       return pedestrianPose.filter((pose): pose is { x: number; y: number; z: number; yaw: number } => Boolean(pose));
+    },
+    hideDrivingCars() {
+      hideDriving = true;
     },
     listCars() {
       return cars.map((car) => ({
