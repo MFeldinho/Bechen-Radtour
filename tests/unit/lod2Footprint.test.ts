@@ -89,6 +89,7 @@ describe("LoD2-Grundriss", () => {
       const top = footprint.top(px, pz);
       const underRoof = top - 0.45;
       expect(bike(px, underRoof, pz), `${building.functionLabel} ${px.toFixed(1)},${pz.toFixed(1)}`).toBe(true);
+      expect(bike(px, top + 0.6, pz), `${building.id} über dem Dach`).toBe(true);
       expect(camera(px, underRoof, pz), building.id).toBe(true);
       expect(camera(px, top + 0.6, pz), building.id).toBe(false);
       checked += 1;
@@ -96,6 +97,8 @@ describe("LoD2-Grundriss", () => {
     expect(checked).toBeGreaterThan(400);
     expect(bike(-34.6, 11.05, 27.1)).toBe(true);
     expect(bike(79.7, 11.05, -47.8)).toBe(true);
+    expect(footprint.inside(292, -44)).toBe(true);
+    expect(bike(292, 12, -44)).toBe(true);
   });
 
   it("lässt Carports, Überdachungen und Brücken frei", () => {

@@ -187,4 +187,31 @@ describe("R3-Nachbesserung", () => {
     expect(graze.z).toBeLessThan(startGrazeZ - 1.5);
     expect(graze.speedMps).toBeGreaterThan(5);
   });
+
+  it("lässt die Turboleiste an einer Wand weiter sinken", () => {
+    const wall = createBikeBlocked(source({ insideBuilding: (x) => x >= 2 }));
+    let state = createRideState(10);
+    state.x = 1.7;
+    state.z = 0;
+    state.headingDeg = 90;
+    state.speedMps = 6;
+    state.height = 11.05;
+    state.turboCharge = 1;
+    for (let i = 0; i < 20; i++) state = step(state, { throttle: 1, turbo: true }, wall, () => 10);
+    expect(wall(state.x, state.height, state.z)).toBe(false);
+    expect(state.x).toBeLessThan(2);
+    expect(state.turboCharge).toBeLessThan(0.92);
+  });
+
+  it("setzt ein feststeckendes Rad auf den nächsten freien Punkt", () => {
+    const blocked = createBikeBlocked(source({ insideBuilding: (x, z) => Math.abs(x) < 1.2 && Math.abs(z) < 1.2 }));
+    let state = createRideState(10);
+    state.x = 0;
+    state.z = 0;
+    state.height = 11.05;
+    state.speedMps = 0;
+    state = step(state, {}, blocked, () => 10);
+    expect(blocked(state.x, state.height, state.z)).toBe(false);
+    expect(Math.hypot(state.x, state.z)).toBeGreaterThan(1.2);
+  });
 });
