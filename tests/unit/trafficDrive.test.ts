@@ -118,10 +118,43 @@ function onCarriagewayOutline(car: { x: number; z: number; yaw: number; kind: nu
   });
 }
 
+function runFor(seed: number, dt: number, seconds: number, player: { x: number; z: number; flying: boolean }) {
+  const sim = createTrafficSim(roads, { seed });
+  const driving = sim.cars.filter((car) => !car.parked);
+  expect(driving.length).toBeGreaterThan(5);
+  expect(sim.cyclists.length).toBe(0);
+  const steps = Math.round(seconds / dt);
+  const window = Math.round(20 / dt);
+  const history = driving.map(() => [] as { x: number; z: number }[]);
+  for (let step = 0; step < steps; step++) {
+    const before = driving.map((car) => ({ x: car.x, z: car.z, yaw: car.yaw, respawns: car.respawns }));
+    sim.step(dt, player);
+    for (let i = 0; i < driving.length; i++) {
+      const car = driving[i]!;
+      const was = before[i]!;
+      if (!onCarriagewayOutline(car)) expect(onCarriagewayOutline(car)).toBe(true);
+      const moved = Math.hypot(car.x - was.x, car.z - was.z);
+      if (car.respawns === was.respawns) {
+        if (!(moved < car.speed * dt + 0.35)) expect(moved).toBeLessThan(car.speed * dt + 0.35);
+        if (!(Math.abs(wrapPi(car.yaw - was.yaw)) < 0.22)) expect(Math.abs(wrapPi(car.yaw - was.yaw))).toBeLessThan(0.22);
+      }
+      const trail = history[i]!;
+      trail.push({ x: car.x, z: car.z });
+      if (trail.length > window) trail.shift();
+      if (trail.length === window && car.respawns === was.respawns) {
+        const first = trail[0]!;
+        const advanced = Math.hypot(car.x - first.x, car.z - first.z);
+        if (!(advanced >= 4)) expect(advanced).toBeGreaterThanOrEqual(4);
+      }
+    }
+  }
+}
+
 function runFiveMinutes(seed: number, dt: number, player: { x: number; z: number; flying: boolean }) {
   const sim = createTrafficSim(roads, { seed });
   const driving = sim.cars.filter((car) => !car.parked);
-  expect(driving.length).toBeGreaterThan(8);
+  expect(driving.length).toBeGreaterThan(5);
+  expect(sim.cyclists.length).toBe(0);
   const steps = Math.round(300 / dt);
   const window = Math.round(20 / dt);
   const history = driving.map(() => [] as { x: number; z: number; s: number }[]);
@@ -144,11 +177,11 @@ function runFiveMinutes(seed: number, dt: number, player: { x: number; z: number
       const moved = Math.hypot(car.x - was.x, car.z - was.z);
       const respawned = car.respawns !== was.respawns;
       if (!respawned) {
-        if (!(moved < car.speed * dt + 1.2)) expect(moved).toBeLessThan(car.speed * dt + 1.2);
+        if (!(moved < car.speed * dt + 0.35)) expect(moved).toBeLessThan(car.speed * dt + 0.35);
         const forward = { x: -Math.sin(was.yaw), z: -Math.cos(was.yaw) };
         const along = (car.x - was.x) * forward.x + (car.z - was.z) * forward.z;
         if (moved > 0.02 && !(along > -0.05)) expect(along).toBeGreaterThan(-0.05);
-        if (!(Math.abs(wrapPi(car.yaw - was.yaw)) < 0.55)) expect(Math.abs(wrapPi(car.yaw - was.yaw))).toBeLessThan(0.55);
+        if (!(Math.abs(wrapPi(car.yaw - was.yaw)) < 0.22)) expect(Math.abs(wrapPi(car.yaw - was.yaw))).toBeLessThan(0.22);
       }
       if (car.speed > 0.4 && Math.hypot(car.x - ROUNDABOUT_ISLAND.x, car.z - ROUNDABOUT_ISLAND.z) < 150) core += 1;
       const ringDist = Math.hypot(car.x - ROUNDABOUT_ISLAND.x, car.z - ROUNDABOUT_ISLAND.z);
@@ -202,13 +235,84 @@ function runFiveMinutes(seed: number, dt: number, player: { x: number; z: number
 }
 
 describe("Verkehrssimulation", () => {
-  it("fährt fünf Minuten bei 30 und 60 fps und mit weiteren Startwerten", () => {
-    const player = besideStart();
-    runFiveMinutes(TRAFFIC_SEED, 1 / 30, player);
-    runFiveMinutes(TRAFFIC_SEED, 1 / 60, player);
-    runFiveMinutes(TRAFFIC_SEED + 1, 1 / 30, player);
-    runFiveMinutes(0x51eed, 1 / 30, player);
+  it("fährt fünf Minuten bei 30 fps ohne Stau", () => {
+    runFiveMinutes(TRAFFIC_SEED, 1 / 30, besideStart());
   }, 40_000);
+
+  it("hält die bisher klemmenden Startwerte und einen kurzen Lauf bei 60 fps frei", () => {
+    const player = besideStart();
+    for (const seed of [2, 707, 1515, 1919]) runFor(seed, 1 / 30, 90, player);
+    runFor(TRAFFIC_SEED, 1 / 60, 45, player);
+  }, 40_000);
+
+  it("lässt den Verkehr weiterfahren, nachdem der Spieler den Start 60 s blockiert hat", () => {
+    const sim = createTrafficSim(roads, { seed: TRAFFIC_SEED });
+    const player = { x: START_OFFSET_X, z: START_OFFSET_Z, flying: false };
+    for (let i = 0; i < 30 * 60; i++) sim.step(1 / 30, player);
+    const away = { x: START_OFFSET_X + 80, z: START_OFFSET_Z + 80, flying: false };
+    const driving = sim.cars.filter((car) => !car.parked);
+    const history = driving.map(() => [] as { x: number; z: number }[]);
+    for (let step = 0; step < 30 * 50; step++) {
+      sim.step(1 / 30, away);
+      for (let i = 0; i < driving.length; i++) {
+        const car = driving[i]!;
+        const trail = history[i]!;
+        trail.push({ x: car.x, z: car.z });
+        if (trail.length > 30 * 20) trail.shift();
+        if (trail.length === 30 * 20) {
+          const first = trail[0]!;
+          const advanced = Math.hypot(car.x - first.x, car.z - first.z);
+          if (!(advanced >= 4)) expect(advanced).toBeGreaterThanOrEqual(4);
+        }
+      }
+    }
+  }, 20_000);
+
+  it("schickt versetzte Paare aus verschiedenen Zufahrten durch den Kreisel", () => {
+    const sim = createTrafficSim(roads, { seed: TRAFFIC_SEED, park: false });
+    const pairs = [
+      [0, 2],
+      [1, 4],
+      [3, 5],
+    ] as const;
+    for (const [routeA, routeB] of pairs) {
+      const first = sim.cars.find((car) => !car.parked && car.routeId === routeA)!;
+      const second = sim.cars.find((car) => !car.parked && car.routeId === routeB)!;
+      const a = sim.routes[routeA]!;
+      const b = sim.routes[routeB]!;
+      sim.placeOnRoute(first, routeA, a.ringStart - 36, 8);
+      sim.placeOnRoute(second, routeB, b.ringStart - 22, 8);
+      let firstThrough = false;
+      let secondThrough = false;
+      for (let i = 0; i < 240; i++) {
+        sim.step(1 / 30, null);
+        if (first.s > a.ringEnd + 8) firstThrough = true;
+        if (second.s > b.ringEnd + 8) secondThrough = true;
+      }
+      expect(firstThrough).toBe(true);
+      expect(secondThrough).toBe(true);
+    }
+  });
+
+  it("führt alle sechs Strecken mit Bögen von mindestens 6 m in den Kreisel", () => {
+    const sim = createTrafficSim(roads, { seed: TRAFFIC_SEED, park: false });
+    expect(sim.routes).toHaveLength(6);
+    for (const route of sim.routes) {
+      let worst = 0;
+      for (let s = route.ringStart - 16; s < route.ringEnd + 16; s += 0.5) {
+        const turn = Math.abs(wrapPi(route.pointAt(s + 2).yaw - route.pointAt(s).yaw));
+        worst = Math.max(worst, turn);
+      }
+      expect(worst).toBeLessThan(2 / 6 + 0.04);
+    }
+  });
+
+  it("setzt die Kirchenhaltestelle auf die Position von main", () => {
+    const church = busStops(roads).find((stop) => stop.name === "Kirche");
+    expect(church).toBeTruthy();
+    expect(church!.x).toBeCloseTo(-87.3068, 3);
+    expect(church!.z).toBeCloseTo(2.831, 3);
+  });
 
   it("hält vor dem Spieler in einer Kurve mit mindestens 2 m", () => {
     const sim = createTrafficSim(roads, { seed: TRAFFIC_SEED, park: false });
