@@ -16,8 +16,8 @@ async function readCounts(page: import("@playwright/test").Page, search: string)
 
 test("zeichnet im Handy-Profil weniger Dreiecke bei höchstens 140 Draw-Calls", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "Zählwerte einmal auf Desktop");
-  const previous = await readCounts(page, "?perf=1&profil=alt");
-  const next = await readCounts(page, "?perf=1&profil=handy");
+  const previous = await readCounts(page, "?perf=1&t=10&profil=alt");
+  const next = await readCounts(page, "?perf=1&t=10&profil=handy");
   expect(previous.calls).toBeLessThanOrEqual(140);
   expect(next.calls).toBeLessThanOrEqual(140);
   expect(next.triangles).toBeLessThanOrEqual(previous.triangles * 0.6);

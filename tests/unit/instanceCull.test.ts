@@ -6,13 +6,14 @@ describe("Instanzschnitt", () => {
   const items = [
     { x: 0, z: 0 },
     { x: 40, z: 0 },
-    { x: 180, z: 0 },
-    { x: 0, z: -220 },
+    { x: 700, z: 0 },
+    { x: 0, z: -900 },
   ];
 
-  it("zeichnet nur Instanzen im Umkreis und lässt die volle Liste für die Kollision", () => {
+  it("zeichnet Bäume bis 800 m und lässt die volle Liste für die Kollision", () => {
+    expect(cullRadiusM(false, 2)).toBe(800);
     const visible = visibleInstances(items, 0, 0, cullRadiusM(false, 2));
-    expect(visible).toHaveLength(2);
+    expect(visible).toHaveLength(3);
     expect(items).toHaveLength(4);
 
     const source: CameraObstacleSource = {
@@ -28,9 +29,8 @@ describe("Instanzschnitt", () => {
     expect(blocked(180, 11.1, 0.1)).toBe(true);
   });
 
-  it("nimmt im Flug einen größeren Umkreis", () => {
-    expect(cullRadiusM(true, 18)).toBeGreaterThan(cullRadiusM(false, 2));
-    const flying = visibleInstances(items, 0, 0, cullRadiusM(true, 18));
-    expect(flying.length).toBeGreaterThan(visibleInstances(items, 0, 0, cullRadiusM(false, 2)).length);
+  it("nimmt im Flug denselben Umkreis von 800 m", () => {
+    expect(cullRadiusM(true, 18)).toBe(800);
+    expect(cullRadiusM(true, 18)).toBe(cullRadiusM(false, 2));
   });
 });

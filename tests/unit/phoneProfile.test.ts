@@ -9,6 +9,7 @@ describe("Handy-Profil", () => {
 
   it("bleibt im QA-Modus aus und lässt sich per Parameter erzwingen", () => {
     expect(phoneProfileActive({ coarsePointer: true, qa: true, search: "" })).toBe(false);
+    expect(phoneProfileActive({ coarsePointer: false, qa: true, search: "?qa=1&profil=handy" })).toBe(true);
     expect(phoneProfileActive({ coarsePointer: false, qa: false, search: "?profil=handy" })).toBe(true);
     expect(phoneProfileActive({ coarsePointer: true, qa: false, search: "?profil=alt" })).toBe(false);
   });
