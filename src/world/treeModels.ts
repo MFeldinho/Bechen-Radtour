@@ -39,6 +39,10 @@ export function sourceTreeGeometry(kind: TreeKind, lod: LodName): THREE.BufferGe
   return geometry;
 }
 
+function treeAsset(path: string): string {
+  return `${import.meta.env.BASE_URL}assets/trees/${path}`;
+}
+
 export async function loadTreeModels(): Promise<void> {
   if (treeGeometryReady()) return;
   const kinds: TreeKind[] = ["leaf", "pine", "bush"];
@@ -46,7 +50,7 @@ export async function loadTreeModels(): Promise<void> {
   await Promise.all(
     kinds.flatMap((kind) =>
       lods.map(async (lod) => {
-        const response = await fetch(`/assets/trees/${kind}-${lod}.glb`);
+        const response = await fetch(treeAsset(`${kind}-${lod}.glb`));
         if (!response.ok) throw new Error(`Baummodell ${kind}-${lod} fehlt`);
         const geometry = await parseGlb(await response.arrayBuffer());
         if (lod === "fern") {
@@ -63,7 +67,7 @@ export async function loadTreeModels(): Promise<void> {
 }
 
 export async function loadTreeAtlas(): Promise<THREE.Texture> {
-  const texture = await new THREE.TextureLoader().loadAsync("/assets/trees/atlas.png");
+  const texture = await new THREE.TextureLoader().loadAsync(treeAsset("atlas.png"));
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.flipY = false;
   texture.needsUpdate = true;

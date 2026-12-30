@@ -54,6 +54,7 @@ Vegetation.
 - Gartenbäume bleiben in der Höhe nahe am Stand auf main und werden gleichmäßig skaliert
 - Die ferne Stufe ist eine vorab erzeugte gekreuzte Fläche, der Wechsel liegt zwischen 80 und 100 m
 - Auf dem Handy blendet nur noch die Vegetation Bäume jenseits von 800 m aus, damit die Detailstufen erhalten bleiben
+- Baumdateien laden unter dem Pages-Unterpfad, Büsche sind grün, und die Waldbaumhöhe folgt dem Stand auf main
 
 ## R7
 

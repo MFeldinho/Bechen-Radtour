@@ -343,16 +343,11 @@ export function treeModelSize(kind: TreeKind, lod: LodName): { height: number; w
 }
 
 const MAIN_GARDEN = { height: 2.1379, width: 1.3551 };
-const PREVIOUS_SIZE = {
-  leaf: { height: 6.434046268463135, width: 6.338085889816284 },
-  pine: { height: 6.876120090484619, width: 3.8292853832244873 },
-  bush: { height: 1.6779295265674592, width: 2.5064570903778076 },
-};
+const MAIN_HEIGHT = { leaf: 5.837110996246338, pine: 6.783999919891357, bush: 1.2002830505371094 };
 
 export function treeFitScale(kind: TreeKind): number {
   const size = treeModelSize(kind, "nah");
-  const previous = PREVIOUS_SIZE[kind];
-  return Math.min(previous.height / size.height, previous.width / size.width);
+  return MAIN_HEIGHT[kind] / size.height;
 }
 
 export function gardenTreeScales(scale: number): { xz: number; y: number } {
@@ -402,7 +397,7 @@ export async function createVegetation(
     new THREE.MeshStandardMaterial({
       map: atlas,
       alphaTest: 0.35,
-      roughness: 0.82,
+      roughness: 1,
       metalness: 0,
       side: THREE.DoubleSide,
     }),

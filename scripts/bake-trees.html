@@ -1,0 +1,400 @@
+<!doctype html>
+<html>
+  <body>
+    <script type="module">
+      import * as THREE from "/node_modules/three/build/three.module.js";
+      import { GLTFLoader } from "/node_modules/three/examples/jsm/loaders/GLTFLoader.js";
+      import { GLTFExporter } from "/node_modules/three/examples/jsm/exporters/GLTFExporter.js";
+      import { MeshoptDecoder } from "/node_modules/three/examples/jsm/libs/meshopt_decoder.module.js";
+
+      const loader = new GLTFLoader();
+      loader.setMeshoptDecoder(MeshoptDecoder);
+      const MAIN_LEAF_HEIGHT = 5.837110996246338;
+      const LEAF_COLLISION_RADIUS = 0.22;
+
+      function floatAttr(geometry, name, itemSize) {
+        const attribute = geometry.getAttribute(name);
+        if (!attribute) return null;
+        const values = new Float32Array(attribute.count * itemSize);
+        for (let i = 0; i < attribute.count; i++) {
+          values[i * itemSize] = attribute.getX(i);
+          if (itemSize > 1) values[i * itemSize + 1] = attribute.getY(i);
+          if (itemSize > 2) values[i * itemSize + 2] = attribute.getZ(i);
+        }
+        return new THREE.BufferAttribute(values, itemSize);
+      }
+
+      function bakeMesh(mesh) {
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", floatAttr(mesh.geometry, "position", 3));
+        const normal = floatAttr(mesh.geometry, "normal", 3);
+        const uv = floatAttr(mesh.geometry, "uv", 2);
+        if (normal) geometry.setAttribute("normal", normal);
+        if (uv) geometry.setAttribute("uv", uv);
+        if (mesh.geometry.index) geometry.setIndex(mesh.geometry.index.clone());
+        geometry.applyMatrix4(mesh.matrixWorld);
+        return geometry;
+      }
+
+      async function loadParts(url) {
+        const gltf = await loader.loadAsync(url);
+        gltf.scene.updateMatrixWorld(true);
+        const parts = [];
+        gltf.scene.traverse((node) => {
+          if (!node.isMesh) return;
+          const material = Array.isArray(node.material) ? node.material[0] : node.material;
+          parts.push({
+            geometry: bakeMesh(node),
+            material,
+            foliage: /leaf|leaves|bush/i.test(material.name || ""),
+          });
+        });
+        const box = new THREE.Box3();
+        for (const part of parts) {
+          part.geometry.computeBoundingBox();
+          box.union(part.geometry.boundingBox);
+        }
+        const lift = -box.min.y;
+        for (const part of parts) part.geometry.translate(0, lift, 0);
+        return { parts, height: box.max.y - box.min.y };
+      }
+
+      function textureCanvas(texture) {
+        const image = texture.image;
+        const canvas = document.createElement("canvas");
+        canvas.width = image.width;
+        canvas.height = image.height;
+        canvas.getContext("2d").drawImage(image, 0, 0);
+        return canvas;
+      }
+
+      function recolor(canvas, mode) {
+        const ctx = canvas.getContext("2d");
+        const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const px = data.data;
+        for (let i = 0; i < px.length; i += 4) {
+          if (px[i + 3] < 8) continue;
+          let r = px[i] / 255;
+          let g = px[i + 1] / 255;
+          let b = px[i + 2] / 255;
+          if (mode === "bark") {
+            const y = 0.28 * r + 0.55 * g + 0.17 * b;
+            r = y * 0.92 + 0.08;
+            g = y * 0.82 + 0.06;
+            b = y * 0.7 + 0.05;
+          } else if (mode === "leaf" || mode === "bush") {
+            if (mode === "bush" && r > g) {
+              const swapped = r;
+              r = g * 0.72;
+              g = Math.min(1, swapped * 0.92 + 0.04);
+            }
+            g = Math.min(1, g * 0.92 + 0.02);
+            r = r * 0.78;
+            b = Math.min(1, b * 1.05 + 0.02);
+          } else if (mode === "pine") {
+            r = r * 0.62;
+            g = g * 0.78;
+            b = Math.min(1, b * 1.15 + 0.04);
+          }
+          px[i] = Math.round(r * 255);
+          px[i + 1] = Math.round(g * 255);
+          px[i + 2] = Math.round(b * 255);
+        }
+        ctx.putImageData(data, 0, 0);
+        return canvas;
+      }
+
+      function drawInto(atlas, canvas, x, y, w, h) {
+        const ctx = atlas.getContext("2d");
+        ctx.clearRect(x, y, w, h);
+        ctx.drawImage(canvas, x, y, w, h);
+      }
+
+      function bleed(canvas) {
+        const ctx = canvas.getContext("2d");
+        const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const px = image.data;
+        const w = canvas.width;
+        const h = canvas.height;
+        for (let pass = 0; pass < 12; pass++) {
+          const next = new Uint8ClampedArray(px);
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              const i = (y * w + x) * 4;
+              if (px[i + 3] >= 8) continue;
+              let r = 0, g = 0, b = 0, n = 0;
+              for (let oy = -1; oy <= 1; oy++) {
+                for (let ox = -1; ox <= 1; ox++) {
+                  const nx = x + ox;
+                  const ny = y + oy;
+                  if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                  const j = (ny * w + nx) * 4;
+                  if (px[j + 3] < 8 && px[j] + px[j + 1] + px[j + 2] === 0) continue;
+                  if (px[j + 3] < 8 && pass === 0) continue;
+                  r += px[j];
+                  g += px[j + 1];
+                  b += px[j + 2];
+                  n += 1;
+                }
+              }
+              if (!n) continue;
+              next[i] = Math.round(r / n);
+              next[i + 1] = Math.round(g / n);
+              next[i + 2] = Math.round(b / n);
+              next[i + 3] = 0;
+            }
+          }
+          px.set(next);
+        }
+        ctx.putImageData(image, 0, 0);
+        return canvas;
+      }
+
+      function opaqueBounds(canvas) {
+        const px = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+        let minX = canvas.width, minY = canvas.height, maxX = 0, maxY = 0;
+        for (let y = 0; y < canvas.height; y++) {
+          for (let x = 0; x < canvas.width; x++) {
+            if (px[(y * canvas.width + x) * 4 + 3] < 24) continue;
+            minX = Math.min(minX, x);
+            minY = Math.min(minY, y);
+            maxX = Math.max(maxX, x);
+            maxY = Math.max(maxY, y);
+          }
+        }
+        return { minX, minY, maxX, maxY };
+      }
+
+      function renderBillboard(geometry, atlasTexture, width, height) {
+        const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+        const pxW = 256;
+        const pxH = 512;
+        const margin = 1.18;
+        const viewW = width * margin;
+        const viewH = height * margin;
+        renderer.setSize(pxW, pxH, false);
+        renderer.setClearColor(0x000000, 0);
+        const scene = new THREE.Scene();
+        const material = new THREE.MeshBasicMaterial({ map: atlasTexture, alphaTest: 0.35, side: THREE.DoubleSide });
+        scene.add(new THREE.Mesh(geometry, material));
+        const camera = new THREE.OrthographicCamera(-viewW / 2, viewW / 2, viewH / 2, -viewH / 2, 0.01, Math.max(viewW, viewH) * 4);
+        camera.position.set(0, height / 2, Math.max(viewW, viewH) * 2);
+        camera.lookAt(0, height / 2, 0);
+        renderer.render(scene, camera);
+        const canvas = document.createElement("canvas");
+        canvas.width = pxW;
+        canvas.height = pxH;
+        canvas.getContext("2d").drawImage(renderer.domElement, 0, 0);
+        renderer.dispose();
+        material.dispose();
+        return { canvas: bleed(canvas), viewW, viewH, modelH: height };
+      }
+
+      function remapUv(geometry, x, y, w, h, atlasSize) {
+        const uv = geometry.getAttribute("uv");
+        for (let i = 0; i < uv.count; i++) {
+          const u = ((uv.getX(i) % 1) + 1) % 1;
+          const v = ((uv.getY(i) % 1) + 1) % 1;
+          uv.setXY(i, (x + u * w) / atlasSize, (y + (1 - v) * h) / atlasSize);
+        }
+        uv.needsUpdate = true;
+      }
+
+      function mergeParts(parts) {
+        const positions = [];
+        const normals = [];
+        const uvs = [];
+        const foliage = [];
+        for (const part of parts) {
+          const geometry = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry;
+          const pos = geometry.getAttribute("position");
+          const nor = geometry.getAttribute("normal");
+          const uv = geometry.getAttribute("uv");
+          for (let i = 0; i < pos.count; i++) {
+            positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+            normals.push(nor.getX(i), nor.getY(i), nor.getZ(i));
+            uvs.push(uv.getX(i), uv.getY(i));
+            const marks = geometry.getAttribute("foliage");
+            foliage.push(marks ? marks.getX(i) : part.foliage ? 1 : 0);
+          }
+        }
+        const merged = new THREE.BufferGeometry();
+        merged.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+        merged.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+        merged.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+        merged.setAttribute("foliage", new THREE.Float32BufferAttribute(foliage, 1));
+        return merged;
+      }
+
+      function slimLeafTrunk(parts, height) {
+        const fit = MAIN_LEAF_HEIGHT / height;
+        const target = LEAF_COLLISION_RADIUS / fit;
+        let radius = 0;
+        for (const part of parts) {
+          if (part.foliage) continue;
+          const pos = part.geometry.getAttribute("position");
+          for (let i = 0; i < pos.count; i++) {
+            if (pos.getY(i) < 0.3 || pos.getY(i) > 1.2) continue;
+            radius = Math.max(radius, Math.hypot(pos.getX(i), pos.getZ(i)));
+          }
+        }
+        if (radius <= target) return radius;
+        const scale = target / radius;
+        for (const part of parts) {
+          if (part.foliage) continue;
+          const pos = part.geometry.getAttribute("position");
+          for (let i = 0; i < pos.count; i++) {
+            if (pos.getY(i) > 2.8) continue;
+            const r = Math.hypot(pos.getX(i), pos.getZ(i));
+            if (r > radius * 1.35) continue;
+            pos.setX(i, pos.getX(i) * scale);
+            pos.setZ(i, pos.getZ(i) * scale);
+          }
+          pos.needsUpdate = true;
+        }
+        return target;
+      }
+
+      function foliageMin(geometry) {
+        const pos = geometry.getAttribute("position");
+        const foliage = geometry.getAttribute("foliage");
+        let min = Infinity;
+        for (let i = 0; i < pos.count; i++) {
+          if (foliage.getX(i) > 0.5) min = Math.min(min, pos.getY(i));
+        }
+        return min;
+      }
+
+      function croppedBillboard(shot, placed, crownY, nearW, nearH) {
+        const bounds = opaqueBounds(shot.canvas);
+        const u0 = (placed.x + (bounds.minX / shot.canvas.width) * placed.w) / 1024;
+        const u1 = (placed.x + ((bounds.maxX + 1) / shot.canvas.width) * placed.w) / 1024;
+        const vTop = (placed.y + (bounds.minY / shot.canvas.height) * placed.h) / 1024;
+        const vBottom = (placed.y + ((bounds.maxY + 1) / shot.canvas.height) * placed.h) / 1024;
+        const yTop = nearH;
+        const yBottom = 0;
+        const halfW = nearW * 0.5;
+        const crown = Math.min(yTop - 0.05, Math.max(yBottom + 0.05, crownY));
+        const crownV = vBottom + (vTop - vBottom) * ((crown - yBottom) / Math.max(0.001, yTop - yBottom));
+        const positions = [];
+        const normals = [];
+        const uvs = [];
+        const foliage = [];
+        for (let arm = 0; arm < 3; arm++) {
+          const angle = (arm * Math.PI) / 3;
+          const dx = Math.cos(angle) * halfW;
+          const dz = Math.sin(angle) * halfW;
+          const nx = Math.sin(angle);
+          const nz = -Math.cos(angle);
+          const corners = [
+            [-dx, yBottom, -dz, u0, vBottom, 0],
+            [dx, yBottom, dz, u1, vBottom, 0],
+            [dx, crown, dz, u1, crownV, 0],
+            [-dx, yBottom, -dz, u0, vBottom, 0],
+            [dx, crown, dz, u1, crownV, 0],
+            [-dx, crown, -dz, u0, crownV, 0],
+            [-dx, crown, -dz, u0, crownV, 1],
+            [dx, crown, dz, u1, crownV, 1],
+            [dx, yTop, dz, u1, vTop, 1],
+            [-dx, crown, -dz, u0, crownV, 1],
+            [dx, yTop, dz, u1, vTop, 1],
+            [-dx, yTop, -dz, u0, vTop, 1],
+          ];
+          for (const [x, y, z, u, v, leaf] of corners) {
+            positions.push(x, y, z);
+            normals.push(nx, 0, nz);
+            uvs.push(u, v);
+            foliage.push(leaf);
+          }
+        }
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+        geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+        geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+        geometry.setAttribute("foliage", new THREE.Float32BufferAttribute(foliage, 1));
+        return geometry;
+      }
+
+      async function exportGlb(geometry) {
+        const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial());
+        const result = await new GLTFExporter().parseAsync(mesh, { binary: true });
+        const bytes = new Uint8Array(result);
+        let binary = "";
+        for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+        return btoa(binary);
+      }
+
+      const regions = {
+        bark: { x: 0, y: 0, w: 256, h: 1024 },
+        leaf: { x: 256, y: 0, w: 256, h: 256 },
+        pine: { x: 512, y: 0, w: 256, h: 256 },
+        bush: { x: 768, y: 0, w: 256, h: 256 },
+      };
+      const billboards = {
+        leaf: { x: 256, y: 256, w: 256, h: 512 },
+        pine: { x: 512, y: 256, w: 256, h: 512 },
+        bush: { x: 768, y: 256, w: 256, h: 256 },
+      };
+
+      const sources = {
+        leaf: await loadParts("/scripts/tree-sources/common-tree-5.glb"),
+        pine: await loadParts("/scripts/tree-sources/pine-5.glb"),
+        bush: await loadParts("/scripts/tree-sources/bush-common.glb"),
+      };
+      slimLeafTrunk(sources.leaf.parts, sources.leaf.height);
+
+      const atlas = document.createElement("canvas");
+      atlas.width = 1024;
+      atlas.height = 1024;
+      atlas.getContext("2d").clearRect(0, 0, 1024, 1024);
+
+      function firstMap(parts, foliage) {
+        const part = parts.find((item) => item.foliage === foliage && item.material.map);
+        return part ? textureCanvas(part.material.map) : null;
+      }
+
+      drawInto(atlas, recolor(firstMap(sources.leaf.parts, false) || firstMap(sources.pine.parts, false), "bark"), 0, 0, 256, 1024);
+      drawInto(atlas, recolor(firstMap(sources.leaf.parts, true), "leaf"), 256, 0, 256, 256);
+      drawInto(atlas, recolor(firstMap(sources.pine.parts, true), "pine"), 512, 0, 256, 256);
+      drawInto(atlas, recolor(firstMap(sources.bush.parts, true), "bush"), 768, 0, 256, 256);
+
+      const atlasTexture = new THREE.CanvasTexture(atlas);
+      atlasTexture.flipY = false;
+      atlasTexture.colorSpace = THREE.SRGBColorSpace;
+      atlasTexture.needsUpdate = true;
+
+      const files = {};
+      const info = {};
+      for (const kind of ["leaf", "pine", "bush"]) {
+        const source = sources[kind];
+        for (const part of source.parts) {
+          const region = part.foliage ? regions[kind] : regions.bark;
+          remapUv(part.geometry, region.x, region.y, region.w, region.h, 1024);
+        }
+        const near = mergeParts(source.parts);
+        near.computeBoundingBox();
+        const nearCrown = foliageMin(near);
+        const nearW = Math.max(near.boundingBox.max.x - near.boundingBox.min.x, near.boundingBox.max.z - near.boundingBox.min.z);
+        const nearH = near.boundingBox.max.y - Math.min(0, near.boundingBox.min.y);
+        const shot = renderBillboard(near, atlasTexture, nearW, nearH);
+        const board = billboards[kind];
+        const placed = { x: board.x + 16, y: board.y + 16, w: board.w - 32, h: board.h - 32 };
+        drawInto(atlas, shot.canvas, placed.x, placed.y, placed.w, placed.h);
+        atlasTexture.needsUpdate = true;
+        const far = croppedBillboard(shot, placed, kind === "bush" ? 0.08 : Math.max(0.2, nearCrown), nearW, nearH);
+        far.computeBoundingBox();
+        info[`${kind}-nah`] = { triangles: near.getAttribute("position").count / 3, height: nearH, width: nearW };
+        info[`${kind}-fern`] = {
+          triangles: far.getAttribute("position").count / 3,
+          height: far.boundingBox.max.y - Math.min(0, far.boundingBox.min.y),
+          width: Math.max(far.boundingBox.max.x - far.boundingBox.min.x, far.boundingBox.max.z - far.boundingBox.min.z),
+          minY: far.boundingBox.min.y,
+        };
+        files[`${kind}-nah`] = await exportGlb(near);
+        files[`${kind}-fern`] = await exportGlb(far);
+      }
+
+      window.__bake = { atlas: atlas.toDataURL("image/png"), files, info };
+    </script>
+  </body>
+</html>
