@@ -130,21 +130,39 @@ test("hält jede Baumkrone über einem Stamm und nah am Gelände", async ({ page
       });
       return meshes;
     };
-    const veg = read("vegetation");
-    const crowns = veg.filter((mesh) => mesh.minY > 0.6);
-    const trunks = veg.filter((mesh) => mesh.minY < 0.2 && mesh.minY > -0.2);
+    const veg = world.scene.getObjectByName("vegetation");
+    const trees: { crownMinY: number; trunkMaxY: number; xz: { x: number; y: number; z: number; scale: number }[] }[] = [];
+    veg?.traverse((node: any) => {
+      if (!node.isInstancedMesh || node.name !== "tree" || !node.count) return;
+      const array = node.instanceMatrix.array;
+      const xz = [];
+      for (let i = 0; i < node.count; i++) {
+        const o = i * 16;
+        xz.push({
+          x: array[o + 12] ?? 0,
+          y: array[o + 13] ?? 0,
+          z: array[o + 14] ?? 0,
+          scale: Math.hypot(array[o] ?? 1, array[o + 1] ?? 0, array[o + 2] ?? 0),
+        });
+      }
+      trees.push({
+        crownMinY: node.userData.crownMinY ?? Number.NaN,
+        trunkMaxY: node.userData.trunkMaxY ?? Number.NaN,
+        xz,
+      });
+    });
     let missing = 0;
     let checked = 0;
     let worstGap = 0;
-    for (const crown of crowns) {
-      for (const item of crown.xz) {
+    for (const tree of trees) {
+      if (!(tree.crownMinY <= tree.trunkMaxY + 0.02)) missing += 1;
+      for (const item of tree.xz) {
         checked += 1;
-        const trunk = trunks.some((mesh) => mesh.xz.some((other) => Math.hypot(other.x - item.x, other.z - item.z) < 0.35));
-        if (!trunk) missing += 1;
         const ground = world.terrainSample(item.x, item.z);
-        const bottom = item.y + crown.minY * item.scale;
+        const bottom = item.y + tree.crownMinY * item.scale;
         worstGap = Math.max(worstGap, bottom - ground);
         if (item.y - ground < -0.6 || item.y - ground > 1.2) missing += 1;
+        if (Math.abs(item.y - ground) > 0.6) missing += 1;
       }
     }
     const village = world.scene.getObjectByName("village");
@@ -153,9 +171,8 @@ test("hält jede Baumkrone über einem Stamm und nah am Gelände", async ({ page
       checked += 1;
       const ground = world.terrainSample(tree.x, tree.z);
       if (Math.abs(tree.y - ground) > 0.35) missing += 1;
-      const trunk = trunks.some((mesh) => mesh.xz.some((other) => Math.hypot(other.x - tree.x, other.z - tree.z) < 0.35));
-      const crown = crowns.some((mesh) => mesh.xz.some((other) => Math.hypot(other.x - tree.x, other.z - tree.z) < 0.35));
-      if (!trunk || !crown) missing += 1;
+      const planted = trees.some((mesh) => mesh.xz.some((other) => Math.hypot(other.x - tree.x, other.z - tree.z) < 0.35));
+      if (!planted) missing += 1;
     }
     return { checked, missing, worstGap, coreTrees: coreTrees.length };
   });
