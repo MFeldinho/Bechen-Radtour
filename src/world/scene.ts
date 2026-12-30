@@ -11,6 +11,8 @@ import { createRoads, liftZebraAboveAsphalt } from "./roads";
 import { createSky, type SkyRig } from "./sky";
 import { createTerrain } from "./terrain";
 import { loadWorldTextures } from "./textures";
+import { parkedSurfaceSampler } from "./parkedSurface";
+import { buildBuildingIndex, insideBuilding } from "./spatial";
 import { createSurfaceSampler } from "./surface";
 import { createTraffic, type TrafficRig } from "./traffic";
 import { createVegetation, type VegetationRig } from "./vegetation";
@@ -133,7 +135,45 @@ export async function buildWorld(container: HTMLElement): Promise<GameWorld> {
     ...((village.userData.posts as { x: number; z: number }[] | undefined) ?? []),
     ...(((village.userData.litterBins as { x: number; z: number }[] | undefined) ?? []).map((bin) => ({ x: bin.x, z: bin.z }))),
   ];
-  const traffic = createTraffic(data.roads, surface, furniture);
+  const houses = buildBuildingIndex(data.buildings);
+  const trees = (vegetation.group.userData.trees as { x: number; z: number; scale: number; kind?: "leaf" | "pine" | "bush" }[] | undefined) ?? [];
+  const hedges = [
+    ...(((village.userData.hedges as { x: number; z: number; yaw: number; width: number; length: number }[] | undefined) ?? [])),
+    ...(((village.userData.coreHedges as { x: number; z: number; yaw: number; width: number; length: number }[] | undefined) ?? [])),
+  ];
+  const spotFree = (x: number, z: number) => {
+    if (insideBuilding(x, z, houses.index, houses.buildings)) return false;
+    for (const id of houses.index.query(x, z, 8)) {
+      const building = houses.buildings[id];
+      if (!building) continue;
+      const pts = building.pts;
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i]!;
+        const b = pts[(i + 1) % pts.length]!;
+        const dx = b[0] - a[0];
+        const dz = b[1] - a[1];
+        const len2 = dx * dx + dz * dz || 1;
+        const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / len2));
+        if (Math.hypot(x - (a[0] + dx * t), z - (a[1] + dz * t)) < 0.35) return false;
+      }
+    }
+    for (const tree of trees) {
+      const radius = (tree.kind === "bush" ? 0.28 : tree.kind === "pine" ? 0.2 : 0.22) * tree.scale;
+      if (Math.hypot(tree.x - x, tree.z - z) < radius + 0.35) return false;
+    }
+    for (const hedge of hedges) {
+      const c = Math.cos(hedge.yaw);
+      const s = Math.sin(hedge.yaw);
+      const lx = (x - hedge.x) * c - (z - hedge.z) * s;
+      const lz = (x - hedge.x) * s + (z - hedge.z) * c;
+      if (Math.abs(lx) <= hedge.width * 0.5 + 0.2 && Math.abs(lz) <= hedge.length * 0.5 + 0.2) return false;
+    }
+    return true;
+  };
+  const traffic = await createTraffic(data.roads, surface, furniture, {
+    parkedSample: parkedSurfaceSampler(data.roads, terrain.sample, surface),
+    spotFree,
+  });
   traffic.group.name = "traffic";
   scene.add(traffic.group);
   const ramps = createRamps(terrain.sample);

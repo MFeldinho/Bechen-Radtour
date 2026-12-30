@@ -10,7 +10,7 @@ import { InputController } from "./game/input";
 import { createRideState, type RideState } from "./game/physics";
 import { loadLod2Footprint } from "./game/lod2Footprint";
 import { activeProfileName, readPhoneProfile } from "./game/phoneProfile";
-import { frameStats, perfHoldSecond, perfOverlayWanted, perfRideBlocksSave, rideAlongRoute, showPerfPanel } from "./game/perfRide";
+import { frameStats, perfHoldSecond, perfOverlayWanted, perfRideBlocksSave, perfTrafficWanted, rideAlongRoute, showPerfPanel } from "./game/perfRide";
 import { settleRideLanding } from "./game/rideCollision";
 import { advanceRide } from "./game/rideStep";
 import { terrainSlope } from "./game/terrainSlope";
@@ -120,9 +120,10 @@ async function boot(): Promise<void> {
   cameraRig.blocked = createCameraBlocked(obstacleSource);
   const bikeBlocked = createBikeBlocked(obstacleSource);
   const phoneProfile = readPhoneProfile();
+  const perfTraffic = perfTrafficWanted(window.location.search);
   if (perfMode) {
     startScreen.hideImmediate();
-    world.traffic.group.visible = false;
+    world.traffic.group.visible = perfTraffic;
   }
 
   const groundNow = () => world.sample(ride.x, ride.z);
@@ -838,7 +839,7 @@ async function boot(): Promise<void> {
     }
     bike.root.visible = !cameraRig.inspect;
     bike.update(ride, now / 1000, world.sample);
-    if (!perfMode) world.traffic.update(now / 1000, frameDt || FIXED_DT, ride.x, ride.z, ride.mode === "fly");
+    if (!perfMode || perfTraffic) world.traffic.update(now / 1000, frameDt || FIXED_DT, ride.x, ride.z, ride.mode === "fly");
     if (Math.hypot(ride.x - lastCamX, ride.z - lastCamZ) > 18) {
       cameraRig.snap();
     }

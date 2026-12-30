@@ -1,4 +1,9 @@
-export type CarKind = 0 | 1 | 2 | 3;
+export type CarKind = 0 | 1 | 2;
+
+export interface PlateMount {
+  y: number;
+  z: number;
+}
 
 export interface CarSpec {
   length: number;
@@ -7,16 +12,55 @@ export interface CarSpec {
   wheelRadius: number;
   wheelWidth: number;
   axle: number;
+  axleFront: number;
+  axleRear: number;
   halfTrack: number;
+  plateFront: PlateMount;
+  plateRear: PlateMount;
 }
 
 const SPECS: CarSpec[] = [
-  { length: 4.12, width: 1.74, height: 1.42, wheelRadius: 0.31, wheelWidth: 0.22, axle: 1.22, halfTrack: 0.82 },
-  { length: 4.68, width: 1.82, height: 1.48, wheelRadius: 0.32, wheelWidth: 0.22, axle: 1.38, halfTrack: 0.86 },
-  { length: 4.78, width: 1.9, height: 1.68, wheelRadius: 0.35, wheelWidth: 0.24, axle: 1.42, halfTrack: 0.9 },
-  { length: 5.22, width: 1.96, height: 1.96, wheelRadius: 0.34, wheelWidth: 0.24, axle: 1.58, halfTrack: 0.92 },
+  {
+    length: 4.3,
+    width: 1.82,
+    height: 1.45,
+    wheelRadius: 0.33,
+    wheelWidth: 0.24,
+    axle: 1.296,
+    axleFront: 1.352,
+    axleRear: 1.241,
+    halfTrack: 0.787,
+    plateFront: { y: 0.41, z: -2.088 },
+    plateRear: { y: 0.631, z: 2.093 },
+  },
+  {
+    length: 4.3,
+    width: 1.82,
+    height: 1.45,
+    wheelRadius: 0.33,
+    wheelWidth: 0.24,
+    axle: 1.242,
+    axleFront: 1.218,
+    axleRear: 1.267,
+    halfTrack: 0.736,
+    plateFront: { y: 0.389, z: -2.13 },
+    plateRear: { y: 0.61, z: 2.082 },
+  },
+  {
+    length: 4.4,
+    width: 1.82,
+    height: 1.65,
+    wheelRadius: 0.33,
+    wheelWidth: 0.24,
+    axle: 1.342,
+    axleFront: 1.377,
+    axleRear: 1.308,
+    halfTrack: 0.725,
+    plateFront: { y: 0.448, z: -2.14 },
+    plateRear: { y: 0.666, z: 2.143 },
+  },
 ];
 
 export function carSpec(kind: number): CarSpec {
-  return SPECS[kind % 4]!;
+  return SPECS[((kind % 3) + 3) % 3]!;
 }
