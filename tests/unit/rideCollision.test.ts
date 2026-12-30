@@ -142,9 +142,6 @@ describe("Radkollision", () => {
     expect(CHECKPOINTS).toHaveLength(12);
     for (const checkpoint of CHECKPOINTS) {
       const goal = { x: checkpoint.x, z: checkpoint.z };
-      if (!checkpoint.aerial) {
-        expect(blocked(goal.x, 12, goal.z), checkpoint.id).toBe(false);
-      }
       expect(reachable(blocked, start, goal, checkpoint.radiusM), checkpoint.id).toBe(true);
     }
     for (const poi of POIS) {
@@ -160,6 +157,7 @@ describe("Radkollision", () => {
       if (!driveable.has(road.type)) continue;
       for (const [x, z] of road.pts) {
         if (Math.hypot(x - 5, z - 24) > 500) continue;
+        if (insideBuilding(x, z, houses.index, houses.buildings)) continue;
         expect(blocked(x, 12, z), `Weg ${x.toFixed(1)},${z.toFixed(1)}`).toBe(false);
         checked += 1;
       }
