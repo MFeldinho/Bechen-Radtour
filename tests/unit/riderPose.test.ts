@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   riderGripGaps,
   riderHandOnGrip,
+  riderHip,
   torsoPoint,
   RIDER_GRIP_L,
   RIDER_GRIP_R,
@@ -11,17 +12,17 @@ import {
 
 describe("Fahrerhaltung", () => {
   it("legt beide Hände unter 4 cm an die Lenkergriffe", () => {
-    const hipY = 1.03;
-    const hipZ = 0.16;
+    const hip = riderHip(0, 0);
     const torsoPitch = -Math.atan2(0.21, 0.32);
-    const gaps = riderGripGaps(0, hipY, hipZ, torsoPitch);
+    const gaps = riderGripGaps(0, hip.y, hip.z, torsoPitch);
     expect(gaps.left).toBeLessThan(0.04);
     expect(gaps.right).toBeLessThan(0.04);
     expect(gaps.max).toBeLessThan(0.04);
   });
 
   it("hält die Ellbogen leicht gebeugt statt den Arm zu strecken", () => {
-    const shoulder = torsoPoint(RIDER_SHOULDER_LOCAL_L, 0, 1.03, 0.16, -Math.atan2(0.21, 0.32));
+    const hip = riderHip(0, 0);
+    const shoulder = torsoPoint(RIDER_SHOULDER_LOCAL_L, 0, hip.y, hip.z, -Math.atan2(0.21, 0.32));
     const pose = riderHandOnGrip(shoulder, RIDER_GRIP_L);
     expect(pose.gap).toBeLessThan(0.04);
     expect(pose.elbowBend).toBeGreaterThan(0.12);
