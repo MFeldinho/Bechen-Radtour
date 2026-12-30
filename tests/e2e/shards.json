@@ -1,5 +1,5 @@
 {
   "1": ["boot.spec.ts", "town-sign.spec.ts", "zebra-ride.spec.ts"],
-  "2": ["mobile-ride.spec.ts", "portrait.spec.ts", "hud-landscape.spec.ts", "perf-counts.spec.ts"],
+  "2": ["mobile-ride.spec.ts", "portrait.spec.ts", "hud-landscape.spec.ts", "perf-counts.spec.ts", "car-budget.spec.ts"],
   "3": ["world.spec.ts", "mobile-touch.spec.ts", "screens.spec.ts", "qa-views.spec.ts"]
 }
