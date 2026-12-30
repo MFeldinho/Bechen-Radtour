@@ -66,6 +66,11 @@ test("vergleicht die festen QA-Ansichten", async ({ page }, testInfo) => {
   await page.addStyleTag({
     content: "[data-testid=hud], [data-testid=minimap], [data-testid=touch-controls], [data-testid=menu-toggle] { visibility: hidden !important; }",
   });
+  await page.evaluate(() => {
+    const qa = (window as Window & { __bechenQA?: { hideDrivingCars: () => void } }).__bechenQA;
+    if (!qa) throw new Error("QA-Hilfe fehlt");
+    qa.hideDrivingCars();
+  });
   for (const mode of ["kreisel-fahrt", "kreisel-flug", "esel-oben", "fassade", "gleitschirm", "tonne", "zebrastreifen-start", "kreisel-zufahrt"] as const) {
     await page.evaluate((nextMode) => {
       const qa = (window as Window & { __bechenQA?: { setMode: (mode: string) => void } }).__bechenQA;

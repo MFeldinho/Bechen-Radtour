@@ -2,6 +2,8 @@ import * as THREE from "three";
 import type { RoadFeature } from "../game/worldData";
 import { MeshAccum } from "./geom";
 import { ROUNDABOUT_INNER_R, ROUNDABOUT_ISLAND, ROUNDABOUT_OUTER_R } from "./landmarks";
+import { PARK_BAY_INNER_M, PARK_BAY_WIDTH_M } from "./parkingBay";
+import { isRoundaboutArc } from "./roundaboutArc";
 import { inZebraEdgeClearZone, inZebraMarkingClearZone } from "./zebra";
 import { pbrMaterial, type WorldTextures } from "./textures";
 
@@ -380,8 +382,8 @@ function addParkingBay(
   lift: number,
 ): void {
   const line = densify(pts, 3.2);
-  const inner = width * 0.5 + 1.78;
-  const outer = inner + 2.28;
+  const inner = width * 0.5 + PARK_BAY_INNER_M;
+  const outer = inner + PARK_BAY_WIDTH_M;
   const parkLift = lift + 0.045;
   for (const sign of [-1, 1]) {
     for (let i = 0; i < line.length - 1; i++) {
@@ -510,31 +512,6 @@ function roadLength(pts: [number, number][]): number {
     length += Math.hypot(b[0] - a[0], b[1] - a[1]);
   }
   return length;
-}
-
-function roadTurnDeg(pts: [number, number][]): number {
-  let turn = 0;
-  for (let i = 1; i < pts.length - 1; i++) {
-    const a = pts[i - 1]!;
-    const b = pts[i]!;
-    const c = pts[i + 1]!;
-    const h1 = Math.atan2(b[0] - a[0], b[1] - a[1]);
-    const h2 = Math.atan2(c[0] - b[0], c[1] - b[1]);
-    let delta = h2 - h1;
-    while (delta > Math.PI) delta -= Math.PI * 2;
-    while (delta < -Math.PI) delta += Math.PI * 2;
-    turn += Math.abs(delta);
-  }
-  return (turn * 180) / Math.PI;
-}
-
-function isRoundaboutArc(road: RoadFeature): boolean {
-  if (!["primary", "primary_link", "secondary", "tertiary", "unclassified"].includes(road.type)) {
-    return false;
-  }
-  const length = roadLength(road.pts);
-  if (length < 4 || length > 34) return false;
-  return roadTurnDeg(road.pts) > 25;
 }
 
 function skipDashedCenter(road: RoadFeature): boolean {
@@ -975,5 +952,8 @@ export function roadHasParkingBay(road: RoadFeature): boolean {
   const namedMain = (road.name ?? "").includes("Kölner") || (road.name ?? "").includes("Kreis");
   return roadHasVillageWalk(road) && (namedMain || road.type === "primary" || road.type === "secondary");
 }
+
+export { PARK_BAY_INNER_M, PARK_BAY_WIDTH_M };
+
 
 export const ROAD_SURFACE_LIFT = ASPHALT_SIDE_LIFT;

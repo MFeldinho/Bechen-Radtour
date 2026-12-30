@@ -1,4 +1,7 @@
 import type { RoadFeature } from "../game/worldData";
+import { roadHalfWidth } from "./roadWidth";
+
+export { roadHalfWidth };
 
 const DRIVEABLE = new Set([
   "primary",
@@ -9,24 +12,6 @@ const DRIVEABLE = new Set([
   "unclassified",
   "living_street",
 ]);
-
-export function roadHalfWidth(type: string): number {
-  switch (type) {
-    case "primary":
-    case "primary_link":
-      return 3.6;
-    case "secondary":
-      return 3.2;
-    case "tertiary":
-      return 2.8;
-    case "residential":
-    case "unclassified":
-    case "living_street":
-      return 2.55;
-    default:
-      return 2.0;
-  }
-}
 
 export interface RoadSample {
   x: number;

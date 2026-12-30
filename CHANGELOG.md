@@ -73,6 +73,20 @@ Handy-Performance.
 - Auf Touch-Geräten zeichnet das Handy-Profil nur Bäume im Umkreis von 800 m, die Kollision bleibt vollständig
 - Die LoD2-Kollision nutzt dieselbe GLB wie die Gebäude
 
+## R5
+
+Fahrverhalten im Verkehr.
+
+- Straßennetz und Fahrlogik liegen ohne Three.js in einem eigenen Modul, das Spiel und Test gemeinsam nutzen
+- Acht Autos fahren sechs feste Strecken über die Hauptstraßen und durch den Kreisel gegen den Uhrzeigersinn, auch über die nordöstliche Kölner Straße
+- Ein Straßenstück gilt nur dann als Kreiselring, wenn alle Punkte höchstens 15 m von der Mitte liegen; Zeichnung und Verkehr nutzen dieselbe Prüfung
+- Einfahrt und Ausfahrt folgen Bögen von mindestens 6 m; vor dem Kreisel gilt etwa 25 km/h, auf der Hauptstraße etwa 45 km/h
+- Eine gemeinsame Freigabe lässt jeweils ein Auto in den Kreisel; die Haltelinie liegt direkt vor dem Ring, die Freigabe endet an der Ausfahrt
+- Parkbuchten kommen nur im Ortskern vor, nicht an den Kreiselzufahrten, und lassen Zebrastreifen, Einmündungen und Haltestellen frei
+- Autos halten den Abstand auf der eigenen Strecke und reservieren zusammenlaufende Strecken
+- Der Start liegt in der Fahrspur der Kölner Straße; Autos halten vor dem Spieler und schieben ihn nicht weg
+- Die Kirchenhaltestelle steht wieder auf der Position von main
+
 ## Offene Releases
 
 - R3
