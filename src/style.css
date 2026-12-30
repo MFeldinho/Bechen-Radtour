@@ -480,8 +480,9 @@ h1 { margin: 0; font-size: 1.28rem; letter-spacing: 0.04em; font-weight: 700; }
   .compass, .arrow-hud, .turbo-wrap { display: none; }
   .menu-toggle { top: 4px; right: 8px; min-width: 44px; min-height: 44px; padding: 8px 10px; }
   .wanted {
-    top: 6px;
-    right: 58px;
+    top: 68px;
+    right: 8px;
+    left: auto;
     padding: 2px 6px;
     font-size: 0.68rem;
   }
