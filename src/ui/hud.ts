@@ -1,4 +1,5 @@
 import { CHECKPOINTS } from "../game/checkpoints";
+import { mapStick, stickKnobOffset } from "../game/stick";
 import { POIS, type Poi } from "../game/pois";
 import { relativeToNhn } from "../game/coords";
 import type { RideState } from "../game/physics";
@@ -235,15 +236,13 @@ function bindStick(stick: HTMLElement, onStick: (steer: number, throttle: number
     const rect = stick.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
-    let dx = (event.clientX - cx) / (rect.width / 2);
-    let dy = (event.clientY - cy) / (rect.height / 2);
-    const mag = Math.hypot(dx, dy);
-    if (mag > 1) {
-      dx /= mag;
-      dy /= mag;
-    }
-    knob.style.transform = `translate(${dx * 28}px, ${dy * 28}px)`;
-    onStick(dx, -dy);
+    const dx = (event.clientX - cx) / (rect.width / 2);
+    const dy = (event.clientY - cy) / (rect.height / 2);
+    const travel = Math.max(0, rect.width / 2 - knob.offsetWidth / 2);
+    const offset = stickKnobOffset(dx, dy, travel);
+    knob.style.transform = `translate(${offset.x}px, ${offset.y}px)`;
+    const mapped = mapStick(dx, dy);
+    onStick(mapped.steer, mapped.throttle);
   };
   const end = () => {
     knob.style.transform = "translate(0, 0)";
@@ -258,4 +257,5 @@ function bindStick(stick: HTMLElement, onStick: (steer: number, throttle: number
   });
   stick.addEventListener("pointerup", end);
   stick.addEventListener("pointercancel", end);
+  stick.addEventListener("lostpointercapture", end);
 }
