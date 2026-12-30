@@ -1,0 +1,60 @@
+{
+  "gridN": 257,
+  "width": 257,
+  "height": 257,
+  "data": "bechen-dgm1-grid.bin",
+  "dtype": "uint16",
+  "endianness": "little",
+  "byteLength": 132098,
+  "offset": 138.0,
+  "scale": 0.01,
+  "decode": "elevationM = offset + value * scale; y = elevationM - baseElevation",
+  "baseElevation": 240.0,
+  "verticalDatum": "DHHN2016 (m NHN)",
+  "minX": -2050,
+  "maxX": 2050,
+  "minZ": -2050,
+  "maxZ": 2050,
+  "spacingM": 16.015625,
+  "layout": "index = row * 257 + col; col 0 = west (x=-2050), col 256 = east (x=2050); row 0 = north (z=-2050), row 256 = south (z=2050). Samples are at grid vertices, including both boundaries.",
+  "sampling": "col=(x+2050)/spacingM; row=(z+2050)/spacingM; bilinear interpolation",
+  "source": "https://www.wcs.nrw.de/geobasis/wcs_nw_dgm",
+  "coverage": "nw_dgm",
+  "sourceResolutionM": 1,
+  "requestedBoundsEPSG25832": {
+    "E": [
+      372455,
+      376555
+    ],
+    "N": [
+      5653805,
+      5657905
+    ]
+  },
+  "downloadedBoundsEPSG25832": {
+    "E1": 372454,
+    "E2": 376556,
+    "N1": 5653804,
+    "N2": 5657906
+  },
+  "minElevationM": 138.17,
+  "maxElevationM": 294.42,
+  "circleMinElevationM": 138.87,
+  "circleMaxElevationM": 294.42,
+  "source1mCircleRangeM": [
+    137.93,
+    295.62
+  ],
+  "requestedBounds1mRangeM": [
+    137.61,
+    295.62
+  ],
+  "centerElevationM": 250.238,
+  "quantizationMaxErrorM": 0.005,
+  "resamplingErrorM": {
+    "meanAbsolute": 0.199,
+    "p95Absolute": 0.745,
+    "p99Absolute": 1.53,
+    "maxAbsolute": 5.916
+  }
+}

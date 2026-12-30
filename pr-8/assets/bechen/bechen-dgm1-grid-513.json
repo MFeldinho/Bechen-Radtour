@@ -1,0 +1,33 @@
+{
+  "dtype": "uint16",
+  "endianness": "little",
+  "offset": 138.0,
+  "scale": 0.01,
+  "decode": "elevationM = offset + value * scale; y = elevationM - baseElevation",
+  "baseElevation": 240.0,
+  "verticalDatum": "DHHN2016 (m NHN)",
+  "minX": -2050,
+  "maxX": 2050,
+  "minZ": -2050,
+  "maxZ": 2050,
+  "source": "https://www.wcs.nrw.de/geobasis/wcs_nw_dgm",
+  "coverage": "nw_dgm",
+  "sourceResolutionM": 1,
+  "gridN": 513,
+  "width": 513,
+  "height": 513,
+  "data": "bechen-dgm1-grid-513.bin.gz",
+  "compression": "gzip",
+  "byteLength": 526338,
+  "spacingM": 8.0078125,
+  "layout": "index=row*513+col; row 0=north (z=-2050), col 0=west (x=-2050); vertex samples including boundaries.",
+  "sampling": "col=(x+2050)/spacingM; row=(z+2050)/spacingM; bilinear interpolation",
+  "minElevationM": 138.1,
+  "maxElevationM": 295.57,
+  "resamplingErrorM": {
+    "meanAbsolute": 0.09,
+    "p95Absolute": 0.353,
+    "p99Absolute": 0.767,
+    "maxAbsolute": 3.051
+  }
+}

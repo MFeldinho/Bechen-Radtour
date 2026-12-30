@@ -1,0 +1,211 @@
+{
+  "geometry": {
+    "walls_plaster_warm": {
+      "vertices": 49228,
+      "triangles": 23980,
+      "trianglesInconsistentWithNormals": 0,
+      "maxNormalLengthError": 0.0,
+      "maxUVMetricErrorM": 0.0002
+    },
+    "walls_plaster_cool": {
+      "vertices": 60431,
+      "triangles": 29434,
+      "trianglesInconsistentWithNormals": 0,
+      "maxNormalLengthError": 0.0,
+      "maxUVMetricErrorM": 0.0269
+    },
+    "walls_civic": {
+      "vertices": 2803,
+      "triangles": 1389,
+      "trianglesInconsistentWithNormals": 0,
+      "maxNormalLengthError": 0.0,
+      "maxUVMetricErrorM": 0.0002
+    },
+    "roofs_red": {
+      "vertices": 10165,
+      "triangles": 5523,
+      "trianglesInconsistentWithNormals": 0,
+      "maxNormalLengthError": 0.0,
+      "maxUVMetricErrorM": 0.0002
+    },
+    "roofs_slate": {
+      "vertices": 21775,
+      "triangles": 11585,
+      "trianglesInconsistentWithNormals": 0,
+      "maxNormalLengthError": 0.0,
+      "maxUVMetricErrorM": 0.0002
+    },
+    "roofs_flat": {
+      "vertices": 9314,
+      "triangles": 5628,
+      "trianglesInconsistentWithNormals": 0,
+      "maxNormalLengthError": 0.0,
+      "maxUVMetricErrorM": 0.0002
+    },
+    "foundation": {
+      "vertices": 33698,
+      "triangles": 20742,
+      "trianglesInconsistentWithNormals": 0,
+      "maxNormalLengthError": 0.0,
+      "maxUVMetricErrorM": 0.0002
+    }
+  },
+  "osmBuildingOverlap": {
+    "original": {
+      "osmBuildings": 1876,
+      "meanBestIoU": 0.1024,
+      "medianBestIoU": 0.0132,
+      "overlapping": 999,
+      "iouAbove0.5": 66,
+      "meanBestIoUWithin400m": 0.2655,
+      "meanBestIoUBeyond400m": 0.0525
+    },
+    "reprojected": {
+      "osmBuildings": 1876,
+      "meanBestIoU": 0.7301,
+      "medianBestIoU": 0.9124,
+      "overlapping": 1565,
+      "iouAbove0.5": 1505,
+      "meanBestIoUWithin400m": 0.8765,
+      "meanBestIoUBeyond400m": 0.6853
+    }
+  },
+  "osmRoadBuildingOverlap": {
+    "original": {
+      "samples": 11195,
+      "insideBuildings": 1029,
+      "fractionInsideBuildings": 0.0919
+    },
+    "reprojected": {
+      "samples": 11259,
+      "insideBuildings": 9,
+      "fractionInsideBuildings": 0.0008
+    }
+  },
+  "osmRoundTripMaxErrorM": 0.0007,
+  "referencePoints": [
+    {
+      "name": "Bechener Esel",
+      "x": 0.0,
+      "z": 0.0,
+      "lat": 51.0405166,
+      "lon": 7.2099344,
+      "dgm1AtPointM": 250.238,
+      "gridAtPointM": 250.24,
+      "buildingId": "DENW45AL0000g4C2",
+      "buildingFunction": "Gebäude für Wirtschaft oder Gewerbe",
+      "buildingDistanceM": 21.956,
+      "buildingBaseM": 248.828,
+      "buildingTopM": 252.598,
+      "dgm1AtBuildingCenterM": 249.191,
+      "gridAtBuildingCenterM": 249.099,
+      "baseMinusDgm1AtBuildingCenterM": -0.363,
+      "terrainIntersectionMinusDgm1M": {
+        "min": -0.019,
+        "p05": -0.008,
+        "median": 0.001,
+        "p95": 0.011,
+        "max": 0.014
+      },
+      "foundationDepthM": 0.0
+    },
+    {
+      "name": "Kirche St. Antonius Einsiedler",
+      "x": -117.981,
+      "z": -26.57,
+      "lat": 51.0407296,
+      "lon": 7.2082432,
+      "dgm1AtPointM": 248.525,
+      "gridAtPointM": 248.562,
+      "buildingId": "DENW45AL0001kbEm",
+      "buildingFunction": "Kirche",
+      "buildingDistanceM": 0.0,
+      "buildingBaseM": 247.599,
+      "buildingTopM": 258.784,
+      "dgm1AtBuildingCenterM": 248.525,
+      "gridAtBuildingCenterM": 248.562,
+      "baseMinusDgm1AtBuildingCenterM": -0.926,
+      "terrainIntersectionMinusDgm1M": {
+        "min": -0.061,
+        "p05": -0.02,
+        "median": -0.003,
+        "p95": 0.01,
+        "max": 0.088
+      },
+      "foundationDepthM": 0.0
+    },
+    {
+      "name": "Kölner Straße Süd",
+      "x": 69.192,
+      "z": 701.25,
+      "lat": 51.0342288,
+      "lon": 7.2111637,
+      "dgm1AtPointM": 245.997,
+      "gridAtPointM": 245.821,
+      "buildingId": "DENW45AL0000g4SS",
+      "buildingFunction": "Wohngebäude",
+      "buildingDistanceM": 21.446,
+      "buildingBaseM": 245.903,
+      "buildingTopM": 255.133,
+      "dgm1AtBuildingCenterM": 245.965,
+      "gridAtBuildingCenterM": 246.056,
+      "baseMinusDgm1AtBuildingCenterM": -0.062,
+      "terrainIntersectionMinusDgm1M": {
+        "min": -0.02,
+        "p05": -0.005,
+        "median": 0.001,
+        "p95": 0.009,
+        "max": 0.027
+      },
+      "foundationDepthM": 0.0
+    }
+  ],
+  "allBuildings": {
+    "count": 3299,
+    "uniqueIds": 3299,
+    "maxCenterDistanceM": 2049.251,
+    "terrainIntersectionSamples": 185838,
+    "terrainIntersectionMinusDgm1M": {
+      "min": -0.558,
+      "p05": -0.03,
+      "median": -0.0,
+      "p95": 0.031,
+      "max": 0.475
+    },
+    "terrainIntersectionMeanAbsoluteM": 0.013,
+    "baseMinusDgm1AtCenterM": {
+      "min": -3.316,
+      "p05": -1.649,
+      "median": -0.388,
+      "p95": -0.021,
+      "max": 1.33
+    },
+    "buildingsWithCoarseTerrainGapOver10cm": 1025,
+    "maxCoarseTerrainGapM": 2.934,
+    "buildingsWithRemainingGapOver10cmAfterFoundation": 0,
+    "entirelyBuriedBuildings": 1,
+    "maxFoundationDepthM": 3.284,
+    "bridges": [
+      {
+        "id": "DENWAT01D00067AO",
+        "center": [
+          -1411.836,
+          49.402
+        ],
+        "baseElevationM": 191.947,
+        "terrainCenterM": 172.944
+      },
+      {
+        "id": "DENWAT012at0004w",
+        "center": [
+          678.228,
+          1219.648
+        ],
+        "baseElevationM": 207.128,
+        "terrainCenterM": 195.847
+      }
+    ],
+    "buildingsWithCoarseTerrainAboveBaseOver2m": 66,
+    "buildingsWithCoarseTerrainAboveHalfHeight": 26
+  }
+}
