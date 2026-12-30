@@ -44,8 +44,8 @@ export function riderHandOnGrip(shoulder: RiderPoint, grip: RiderPoint): { hand:
   };
 }
 
-export const RIDER_THIGH_M = 0.54;
-export const RIDER_SHIN_M = 0.52;
+export const RIDER_THIGH_M = 0.45;
+export const RIDER_SHIN_M = 0.45;
 const CRANK_Y = 0.33;
 const CRANK_Z = 0.02;
 const PEDAL_DROP = 0.17;
@@ -107,9 +107,27 @@ function solveLeg(hip: RiderPoint, pedal: RiderPoint, pole: RiderPoint): { knee:
 
 export function riderHip(sprint: number, hop: number): { y: number; z: number } {
   return {
-    y: 1.03 + sprint * 0.14 + hop * 0.12,
-    z: 0.16 - sprint * 0.07 - hop * 0.03,
+    y: 1.03 + sprint * 0.02 + hop * 0.02,
+    z: 0.16 - sprint * 0.02 - hop * 0.01,
   };
+}
+
+export function riderTorsoPitch(sprint: number, hop: number, leanDeg = 0): number {
+  return -Math.atan2(0.21, 0.32) - sprint * 0.2 - hop * 0.12 + leanDeg * 0.004;
+}
+
+function keepOutsideFrame(knee: RiderPoint, hip: RiderPoint, pedal: RiderPoint): void {
+  const side = pedal.x < 0 ? -1 : 1;
+  if (Math.abs(knee.x) >= 0.08) return;
+  const target = side * 0.08;
+  const minX = Math.min(hip.x, pedal.x) - 0.01;
+  const maxX = Math.max(hip.x, pedal.x) + 0.01;
+  if (target >= minX && target <= maxX) {
+    knee.x = target;
+    return;
+  }
+  const limit = Math.abs(pedal.x) + 0.1;
+  knee.x = side * Math.min(limit, Math.max(0.08, Math.abs(knee.x)));
 }
 
 export function sampleRiderLegs(crank: number, sprint: number, hop: number): { left: RiderLegPose; right: RiderLegPose } {
@@ -119,10 +137,12 @@ export function sampleRiderLegs(crank: number, sprint: number, hop: number): { l
   const rightPedal = pedalAt(1, crank);
   const leftHip = { x: -0.09 + sway, y: hip.y - 0.02, z: hip.z };
   const rightHip = { x: 0.09 + sway, y: hip.y - 0.02, z: hip.z };
-  const left = solveLeg(leftHip, leftPedal, { x: (leftHip.x + leftPedal.x) * 0.5, y: hip.y - 0.16, z: leftPedal.z - 0.12 });
-  const right = solveLeg(rightHip, rightPedal, { x: (rightHip.x + rightPedal.x) * 0.5, y: hip.y - 0.16, z: rightPedal.z - 0.12 });
+  const left = solveLeg(leftHip, leftPedal, { x: leftHip.x - 0.05, y: hip.y - 0.16, z: leftPedal.z - 0.12 });
+  const right = solveLeg(rightHip, rightPedal, { x: rightHip.x + 0.05, y: hip.y - 0.16, z: rightPedal.z - 0.12 });
   left.knee.x = Math.min(Math.max(leftHip.x, leftPedal.x), Math.max(Math.min(leftHip.x, leftPedal.x), left.knee.x));
   right.knee.x = Math.min(Math.max(rightHip.x, rightPedal.x), Math.max(Math.min(rightHip.x, rightPedal.x), right.knee.x));
+  keepOutsideFrame(left.knee, leftHip, leftPedal);
+  keepOutsideFrame(right.knee, rightHip, rightPedal);
   return {
     left: { hip: leftHip, knee: left.knee, foot: left.foot, pedal: leftPedal },
     right: { hip: rightHip, knee: right.knee, foot: right.foot, pedal: rightPedal },

@@ -14,6 +14,7 @@ import {
   RIDER_THIGH_M,
   RIDER_UPPER_ARM_M,
   riderHip,
+  riderTorsoPitch,
   sampleRiderLegs,
   torsoPoint,
 } from "./riderPose";
@@ -630,7 +631,7 @@ export function createBike(): BikeRig {
       const hip = riderHip(sprint, hop);
       const hipY = hip.y;
       const hipZ = hip.z;
-      const torsoPitch = -Math.atan2(0.21, 0.32) - sprint * 0.2 - hop * 0.12 + state.leanDeg * 0.004;
+      const torsoPitch = riderTorsoPitch(sprint, hop, state.leanDeg);
       hips.position.set(sway, hipY, hipZ);
       torsoRig.position.set(sway * 0.6, hipY + 0.02, hipZ - 0.01);
       torsoRig.rotation.x = torsoPitch;

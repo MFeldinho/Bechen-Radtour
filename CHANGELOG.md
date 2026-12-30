@@ -42,6 +42,14 @@ Physik und Fahrgefühl.
 - Rad und Kamera prüfen dieselben LoD2-Dachdreiecke; Carports, Überdachungen und Brücken bleiben frei
 - Ein Stopp an der Wand behält den Turbo, kurze Tasten bleiben bis zum Rechenschritt gemerkt, und das Rad blockiert an Gebäuden unabhängig von der Dachhöhe
 
+## R4b
+
+Fahrerbeine.
+
+- Die Beine sind etwa 90 cm lang, der Sattel bleibt auf der bisherigen Höhe
+- Im Sitzen öffnet das Knie am unteren Totpunkt auf 140 bis 150 Grad
+- Turbo und Sprung heben die Hüfte zusammen nur so weit, wie die kürzeren Beine die Pedale noch erreichen
+
 ## R4
 
 Vegetation.
