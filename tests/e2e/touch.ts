@@ -37,8 +37,8 @@ export class CdpTouch {
     const point = this.active.get(id);
     if (!point) return;
     this.active.delete(id);
-    // Chrome erwartet bei touchEnd die noch aufliegenden Punkte, nicht den gelösten.
-    await this.send("touchEnd", [...this.active.values()]);
+    // Chrome löst den Finger, der in touchEnd steht.
+    await this.send("touchEnd", [point]);
   }
 
   async endAll(): Promise<void> {

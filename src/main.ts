@@ -7,8 +7,10 @@ import { CHECKPOINTS, collectNearby, headingToCheckpoint, nextOpenCheckpoint } f
 import { headingBetween, localToLonLat, lonLatToLocal } from "./game/coords";
 import { districtName } from "./game/districts";
 import { InputController } from "./game/input";
-import { createRideState, stepRide, type RideState } from "./game/physics";
-import { resolveRideCollision, settleRideLanding } from "./game/rideCollision";
+import { createRideState, type RideState } from "./game/physics";
+import { loadLod2Footprint } from "./game/lod2Footprint";
+import { settleRideLanding } from "./game/rideCollision";
+import { advanceRide } from "./game/rideStep";
 import { terrainSlope } from "./game/terrainSlope";
 import { scenicRoadPoint } from "./game/teleport";
 import { type Poi } from "./game/pois";
@@ -31,7 +33,6 @@ import { markCheckpointCollected, pulseCheckpoints, resetCheckpointMarkers } fro
 import { collectRoadSamples, nearestRoad } from "./world/roadside";
 import { ASPHALT_MAIN_LIFT } from "./world/roads";
 import { buildWorld } from "./world/scene";
-import { createBuildingTopLookup } from "./camera/buildingTops";
 import { createBikeBlocked, createCameraBlocked } from "./camera/obstacles";
 
 const app = document.querySelector<HTMLDivElement>("#app");
@@ -85,7 +86,7 @@ async function boot(): Promise<void> {
   const minimap = new Minimap(hud.minimapCanvas, data.roads, data.buildings);
   minimap.setCollected(collected);
   const roadSamples = collectRoadSamples(data.roads, 480);
-  const buildingTops = createBuildingTopLookup(data.buildings, world.lod2, world.sample, world.liftAt);
+  const buildingTops = await loadLod2Footprint(world.liftAt, world.sample);
   const village = world.scene.getObjectByName("village");
   const hedges = [
     ...(((village?.userData.hedges as { x: number; z: number; yaw: number; width: number; length: number }[] | undefined) ?? [])),
@@ -799,17 +800,13 @@ async function boot(): Promise<void> {
     while (accumulator >= FIXED_DT) {
       const groundHeight = groundNow();
       const slope = terrainSlope(world.terrainSample, ride.x, ride.z, ride.headingDeg);
-      const previous = ride;
-      ride = stepRide(ride, controls, FIXED_DT, { groundHeight, slope, ramps: undefined });
-      ride = resolveRideCollision(previous, ride, bikeBlocked);
-      ride = settleRideLanding(previous, ride, bikeBlocked, world.sample);
+      ride = advanceRide(ride, controls, FIXED_DT, { groundHeight, slope, ramps: undefined }, bikeBlocked, world.sample);
       ride = world.traffic.bumpPlayer(ride);
       accumulator -= FIXED_DT;
       controls.toggleFly = false;
       controls.hop = false;
       controls.reset = false;
     }
-
     bike.root.visible = !cameraRig.inspect;
     bike.update(ride, now / 1000, world.sample);
     world.traffic.update(now / 1000, frameDt || FIXED_DT, ride.x, ride.z);
