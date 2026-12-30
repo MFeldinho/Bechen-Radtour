@@ -73,7 +73,7 @@ test("vergleicht die festen QA-Ansichten", async ({ page }, testInfo) => {
       qa.setMode(nextMode);
     }, mode);
     await page.waitForFunction(() => document.body.dataset.qaFrame !== "0", null, { timeout: 90_000 });
-    await expect(page).toHaveScreenshot(`qa-${mode}.png`, {
+    await expect.soft(page).toHaveScreenshot(`qa-${mode}.png`, {
       maxDiffPixelRatio:
         mode === "fassade" || mode === "tonne" || mode === "zebrastreifen-start" || mode === "kreisel-zufahrt" ? 0.01 : 0.002,
       animations: "disabled",
@@ -85,7 +85,7 @@ test("vergleicht die festen QA-Ansichten", async ({ page }, testInfo) => {
         if (!qa) throw new Error("QA-Hilfe fehlt");
         return qa.drawCalls();
       });
-      expect(calls).toBeLessThanOrEqual(140);
+      expect.soft(calls).toBeLessThanOrEqual(140);
     }
   }
 });
