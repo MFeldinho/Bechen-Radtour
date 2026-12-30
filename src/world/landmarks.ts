@@ -12,6 +12,8 @@ export const ROUNDABOUT_ISLAND_LIFT_M = 0.04;
 export const DONKEY_SCALE = 2.05;
 export const DONKEY_CAP_LENGTH_M = 4.72;
 export const DONKEY_CAP_WIDTH_M = 2.32;
+/** Bis R6 ausgeblendet: die Ortstafel steht schief. Ein Schalter blendet Tafel, Pfosten und Liste aus. */
+export const SHOW_TOWN_SIGNS = false;
 
 /** Odenthaler Straße vor St. Antonius, OSM-Mittellinie. */
 export const CHURCH_STREET: [number, number][] = [
@@ -864,10 +866,12 @@ export function createLandmarks(
   }
   root.userData.churchBenches = churchBenches;
 
-  const townSigns: { x: number; y: number; z: number; yaw: number }[] = [
-    { x: 11.4, y: surface(11.4, 16.5), z: 16.5, yaw: 0.18 },
-    { x: 34.5, y: surface(34.5, -28.5), z: -28.5, yaw: Math.PI + 0.35 },
-  ];
+  const townSigns: { x: number; y: number; z: number; yaw: number }[] = SHOW_TOWN_SIGNS
+    ? [
+        { x: 11.4, y: surface(11.4, 16.5), z: 16.5, yaw: 0.18 },
+        { x: 34.5, y: surface(34.5, -28.5), z: -28.5, yaw: Math.PI + 0.35 },
+      ]
+    : [];
   for (const spot of townSigns) {
     const sign = makeTownSign();
     sign.position.set(spot.x, spot.y, spot.z);
