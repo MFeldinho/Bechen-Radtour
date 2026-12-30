@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { RideState } from "../game/physics";
 import type { RoadFeature } from "../game/worldData";
 import { CAR_COLORS, carSpec, createPlateMesh } from "./cars";
-import { brakeLightsOn } from "./carLights";
+import { BRAKE_DIM, BRAKE_HOT, brakeLightsOn } from "./carLights";
 import { carBodyMatrix, carPitch, carPlateMatrix, carWheelMatrix } from "./carPose";
 import { loadCarModels } from "./carModels";
 import { ROUNDABOUT_ISLAND, ROUNDABOUT_LANE_R, ROUNDABOUT_OUTER_R } from "./landmarks";
@@ -217,8 +217,8 @@ export async function createTraffic(
   plate.castShadow = false;
   plate.frustumCulled = false;
   group.add(plate);
-  const brakeHot = new THREE.Color(1, 0.92, 0.82);
-  const brakeDim = new THREE.Color(0.18, 0.02, 0.02);
+  const brakeHot = new THREE.Color(BRAKE_HOT.r, BRAKE_HOT.g, BRAKE_HOT.b);
+  const brakeDim = new THREE.Color(BRAKE_DIM.r, BRAKE_DIM.g, BRAKE_DIM.b);
 
   interface Car {
     path: PathPoint[];
@@ -239,13 +239,13 @@ export async function createTraffic(
   }
   let hideDriving = false;
   const cars: Car[] = [];
-  sim.cars.forEach((agent, i) => {
+  sim.cars.forEach((agent) => {
     cars.push({
       path: ring,
       dist: 0,
       speed: agent.speed,
       kind: agent.kind,
-      color: new THREE.Color(CAR_COLORS[i % CAR_COLORS.length]!),
+      color: new THREE.Color(CAR_COLORS[agent.id % CAR_COLORS.length]!),
       parked: agent.parked,
       x: agent.x,
       y: 0,
@@ -257,6 +257,21 @@ export async function createTraffic(
       brake: 0,
       spin: 0,
     });
+  });
+
+  const parkedContacts = cars.map((car) => {
+    if (!car.parked) return null;
+    const spec = carSpec(car.kind);
+    const right = rightOf(car.yaw);
+    const forward = { x: -Math.sin(car.yaw), z: -Math.cos(car.yaw) };
+    const contact = [0, 0, 0, 0];
+    for (let w = 0; w < 4; w++) {
+      const side = w < 2 ? -spec.halfTrack : spec.halfTrack;
+      const along = w % 2 === 0 ? spec.axleFront : -spec.axleRear;
+      contact[w] =
+        parkedSample(car.x + right.x * side + forward.x * along, car.z + right.z * side + forward.z * along) + WHEEL_CLEARANCE_M;
+    }
+    return contact;
   });
 
   const walkPaths = stitched.slice(0, 10);
@@ -302,12 +317,14 @@ export async function createTraffic(
       const right = rightOf(car.yaw);
       const forward = { x: -Math.sin(car.yaw), z: -Math.cos(car.yaw) };
       const halfW = spec.halfTrack;
-      const groundAt = car.parked ? parkedSample : sample;
-      const contact = [0, 0, 0, 0];
-      for (let w = 0; w < 4; w++) {
-        const side = w < 2 ? -halfW : halfW;
-        const along = w % 2 === 0 ? spec.axleFront : -spec.axleRear;
-        contact[w] = groundAt(car.x + right.x * side + forward.x * along, car.z + right.z * side + forward.z * along) + WHEEL_CLEARANCE_M;
+      const cached = car.parked ? parkedContacts[index] : null;
+      const contact = cached ?? [0, 0, 0, 0];
+      if (!cached) {
+        for (let w = 0; w < 4; w++) {
+          const side = w < 2 ? -halfW : halfW;
+          const along = w % 2 === 0 ? spec.axleFront : -spec.axleRear;
+          contact[w] = sample(car.x + right.x * side + forward.x * along, car.z + right.z * side + forward.z * along) + WHEEL_CLEARANCE_M;
+        }
       }
       const frontY = (contact[0]! + contact[2]!) * 0.5;
       const rearY = (contact[1]! + contact[3]!) * 0.5;

@@ -613,6 +613,13 @@ const FENCE_GATE_BLOCKS: readonly [number, number][] = [
   [-23.2, -11.1],
 ];
 
+const DROP_PARKED: readonly [number, number][] = [
+  [-92.0, -7.1],
+  [-100.6, -5.8],
+  [-7.8, 54.2],
+  [-7.5, 70.1],
+];
+
 function nearFenceOrGate(x: number, z: number): boolean {
   return FENCE_GATE_BLOCKS.some(([bx, bz]) => Math.hypot(x - bx, z - bz) < 3.1);
 }
@@ -738,6 +745,12 @@ export function createTrafficSim(
       respawns: 0,
       braking: false,
     });
+  }
+
+  for (let i = cars.length - 1; i >= 0; i--) {
+    const car = cars[i]!;
+    if (!car.parked) continue;
+    if (DROP_PARKED.some(([x, z]) => Math.hypot(car.x - x, car.z - z) < 2.4)) cars.splice(i, 1);
   }
 
   const reserved = new Map<string, number>();

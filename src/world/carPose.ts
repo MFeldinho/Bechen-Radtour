@@ -37,13 +37,13 @@ export function carWheelMatrix(body: THREE.Matrix4, spec: CarSpec, wheel: number
   const side = right ? spec.halfTrack : -spec.halfTrack;
   const along = front ? -axleOf(spec, true) : axleOf(spec, false);
   local.makeTranslation(side, spec.wheelRadius, along);
+  spinM.makeRotationX(-spin);
+  local.multiply(spinM);
   // Die gebackene Felge zeigt nach -x. Rechts um 180° drehen, damit beide Felgen außen liegen.
   if (right) {
     flipM.makeRotationY(Math.PI);
     local.multiply(flipM);
   }
-  spinM.makeRotationX(-spin);
-  local.multiply(spinM);
   return body.clone().multiply(local);
 }
 
