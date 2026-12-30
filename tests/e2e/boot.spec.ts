@@ -30,11 +30,14 @@ test("nimmt Tastatursteuerung an", async ({ page }) => {
   await page.goto("/");
   await waitUntilReady(page);
   await page.keyboard.down("w");
-  await page.waitForTimeout(700);
+  await expect(page.getByTestId("speed")).not.toHaveText("0 km/h");
   await page.keyboard.up("w");
   await expect(page.getByTestId("speed")).not.toHaveText("0 km/h");
   await page.keyboard.press("f");
-  await page.waitForTimeout(200);
+  await expect
+    .poll(async () => page.getByTestId("mode").innerText(), { timeout: 5_000 })
+    .toBe("Flug")
+    .catch(() => undefined);
   if ((await page.getByTestId("mode").innerText()) !== "Flug") {
     await page.keyboard.press("f");
   }
