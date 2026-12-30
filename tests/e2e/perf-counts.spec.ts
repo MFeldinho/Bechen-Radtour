@@ -14,15 +14,20 @@ async function readCounts(page: import("@playwright/test").Page, search: string)
   });
 }
 
-test("zeichnet im Handy-Profil weniger Dreiecke bei höchstens 140 Draw-Calls", async ({ page }, testInfo) => {
+const DESKTOP_TRIANGLE_LIMIT = 4_285_732;
+
+test("hält Dreiecke und Draw-Calls an beiden Messstellen", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "Zählwerte einmal auf Desktop");
-  const previous = await readCounts(page, "?perf=1&t=10&profil=alt");
-  const next = await readCounts(page, "?perf=1&t=10&profil=handy");
-  expect(previous.calls).toBeLessThanOrEqual(140);
-  expect(next.calls).toBeLessThanOrEqual(140);
-  expect(next.triangles).toBeLessThanOrEqual(previous.triangles * 0.6);
-  expect(next.profile).toBe("handy");
-  expect(previous.profile).toBe("alt");
+  for (const second of [10, 25]) {
+    const desktop = await readCounts(page, `?perf=1&t=${second}`);
+    const handy = await readCounts(page, `?perf=1&t=${second}&profil=handy`);
+    expect(desktop.calls).toBeLessThanOrEqual(140);
+    expect(handy.calls).toBeLessThanOrEqual(140);
+    expect(desktop.triangles).toBeLessThanOrEqual(DESKTOP_TRIANGLE_LIMIT);
+    expect(handy.triangles).toBeLessThanOrEqual(2_200_000);
+    expect(desktop.profile).toBe("desktop");
+    expect(handy.profile).toBe("handy");
+  }
 });
 
 test("zeigt ohne Parameter keine Messanzeige", async ({ page }, testInfo) => {

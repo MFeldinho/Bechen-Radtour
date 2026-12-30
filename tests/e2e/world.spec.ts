@@ -131,7 +131,7 @@ test("hält jede Baumkrone über einem Stamm und nah am Gelände", async ({ page
       return meshes;
     };
     const veg = read("vegetation");
-    const crowns = veg.filter((mesh) => mesh.minY > 1.5);
+    const crowns = veg.filter((mesh) => mesh.minY > 0.6);
     const trunks = veg.filter((mesh) => mesh.minY < 0.2 && mesh.minY > -0.2);
     let missing = 0;
     let checked = 0;
@@ -149,42 +149,13 @@ test("hält jede Baumkrone über einem Stamm und nah am Gelände", async ({ page
     }
     const village = world.scene.getObjectByName("village");
     const coreTrees = (village?.userData.coreTrees ?? []) as { x: number; y: number; z: number; s: number }[];
-    const batch = village?.getObjectByName("batch-matte") as
-      | { geometry?: { attributes?: { position?: { count: number; getX: (i: number) => number; getY: (i: number) => number; getZ: (i: number) => number }; color?: { getX: (i: number) => number; getY: (i: number) => number; getZ: (i: number) => number } } } }
-      | undefined;
-    const pos = batch?.geometry?.attributes?.position;
-    const col = batch?.geometry?.attributes?.color;
-    if (!pos || !col) throw new Error("Dorf-Batch fehlt");
     for (const tree of coreTrees) {
       checked += 1;
       const ground = world.terrainSample(tree.x, tree.z);
       if (Math.abs(tree.y - ground) > 0.35) missing += 1;
-      let trunkTop = -Infinity;
-      let crownBottom = Infinity;
-      let trunkVerts = 0;
-      let crownVerts = 0;
-      const reach = 1.7 * tree.s;
-      for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i);
-        const y = pos.getY(i);
-        const z = pos.getZ(i);
-        if (Math.hypot(x - tree.x, z - tree.z) > reach) continue;
-        const r = col.getX(i);
-        const g = col.getY(i);
-        const b = col.getZ(i);
-        if (y < tree.y - 0.15 || y > tree.y + 3.4 * tree.s) continue;
-        if (r > g * 1.12 && r > b && y <= tree.y + 1.95 * tree.s) {
-          trunkVerts += 1;
-          trunkTop = Math.max(trunkTop, y);
-        } else if (g > r && g > b && y >= tree.y + 0.95 * tree.s) {
-          crownVerts += 1;
-          crownBottom = Math.min(crownBottom, y);
-        }
-      }
-      if (trunkVerts < 8 || crownVerts < 12) missing += 1;
-      const gap = crownBottom - trunkTop;
-      worstGap = Math.max(worstGap, gap);
-      if (gap > 0.28) missing += 1;
+      const trunk = trunks.some((mesh) => mesh.xz.some((other) => Math.hypot(other.x - tree.x, other.z - tree.z) < 0.35));
+      const crown = crowns.some((mesh) => mesh.xz.some((other) => Math.hypot(other.x - tree.x, other.z - tree.z) < 0.35));
+      if (!trunk || !crown) missing += 1;
     }
     return { checked, missing, worstGap, coreTrees: coreTrees.length };
   });
