@@ -2,20 +2,17 @@ import * as THREE from "three";
 import type { RideState } from "../game/physics";
 import type { RoadFeature } from "../game/worldData";
 import { CAR_COLORS, carSpec, createCarKit, createPlateMesh, createWheelMeshes } from "./cars";
-import { hashString } from "./geom";
 import { ROUNDABOUT_ISLAND, ROUNDABOUT_LANE_R, ROUNDABOUT_OUTER_R } from "./landmarks";
 import { createCrowd } from "./people";
 import { BENCH_BODY_CLEAR_M, nearBenchSpot, sidewalkWalkLane } from "./bench";
 import {
-  blockedSpot,
   collectRoadSamples,
   indexRoadSamples,
-  onCarriageway,
   onCarriagewayIndexed,
   roadHalfWidth,
 } from "./roadside";
 import { WHEEL_CLEARANCE_M } from "./surface";
-import { createTrafficSim } from "./trafficSim";
+import { createTrafficSim, holdPlayerAgainstCars } from "./trafficSim";
 
 export interface TrafficRig {
   group: THREE.Group;
@@ -90,7 +87,7 @@ function roadLength(pts: [number, number][]): number {
   return length;
 }
 
-function isRoundaboutArc(road: RoadFeature): boolean {
+function pedestrianSkipsTurn(road: RoadFeature): boolean {
   if (!["primary", "primary_link", "secondary", "tertiary", "unclassified"].includes(road.type)) return false;
   const length = roadLength(road.pts);
   if (length < 4 || length > 34) return false;
@@ -100,7 +97,7 @@ function isRoundaboutArc(road: RoadFeature): boolean {
 function villagePaths(roads: RoadFeature[]): PathPoint[][] {
   return roads
     .filter((road) => ["primary", "primary_link", "secondary", "tertiary", "residential"].includes(road.type))
-    .filter((road) => !isRoundaboutArc(road))
+    .filter((road) => !pedestrianSkipsTurn(road))
     .filter((road) => road.pts.some((p) => Math.hypot(p[0], p[1]) < 380))
     .map((road) => densifyRoad(road.pts, roadHalfWidth(road.type)))
     .filter((path) => path.length > 8);
@@ -267,55 +264,6 @@ export function createTraffic(
     });
   });
 
-  const parkSpots: PathPoint[] = [];
-  const parkBenches = [
-    { x: 12.8, z: 22.4 },
-    { x: 1.6, z: 18.8 },
-    { x: 24.2, z: 2.4 },
-  ];
-  const tryPark = (sampleRoad: (typeof roadSamples)[number], side: number) => {
-    if (parkSpots.length >= parkedCount) return;
-    if (Math.hypot(sampleRoad.x - ROUNDABOUT_ISLAND.x, sampleRoad.z - ROUNDABOUT_ISLAND.z) < ROUNDABOUT_OUTER_R + 4) return;
-    const right = rightOf(sampleRoad.yaw);
-    const size = carSize(parkSpots.length % 4);
-    const parkOff = sampleRoad.half + 2.92;
-    const x = sampleRoad.x + right.x * side * parkOff;
-    const z = sampleRoad.z + right.z * side * parkOff;
-    if (blockedSpot(x, z)) return;
-    if (Math.hypot(x + 110, z + 2) < 52) return;
-    if (parkBenches.some((bench) => Math.hypot(bench.x - x, bench.z - z) < 4.4)) return;
-    if (onCarriageway(roadSamples, x, z, 2.05)) return;
-    const hedgeOff = sampleRoad.half + 6.55;
-    const bayInner = sampleRoad.half + 1.78;
-    const bayOuter = bayInner + 2.28;
-    if (parkOff - size.width * 0.5 < bayInner + 0.08) return;
-    if (parkOff + size.width * 0.5 > bayOuter - 0.06) return;
-    if (parkOff + size.width * 0.5 > hedgeOff - 1.35) return;
-    const forward = { x: -Math.sin(sampleRoad.yaw), z: -Math.cos(sampleRoad.yaw) };
-    for (const sx of [-1, 1]) {
-      for (const sz of [-1, 1]) {
-        const cx = x + right.x * sx * size.width * 0.5 + forward.x * sz * size.length * 0.48;
-        const cz = z + right.z * sx * size.width * 0.5 + forward.z * sz * size.length * 0.48;
-        if (onCarriageway(roadSamples, cx, cz, 1.58)) return;
-      }
-    }
-    if (parkSpots.some((spot) => Math.hypot(spot.x - x, spot.z - z) < 7.2)) return;
-    parkSpots.push({ x, z, yaw: sampleRoad.yaw, half: sampleRoad.half });
-  };
-  for (const sampleRoad of roadSamples) {
-    if (parkSpots.length >= 6) break;
-    if (!(sampleRoad.name.includes("Kölner") || sampleRoad.type === "primary")) continue;
-    if (Math.hypot(sampleRoad.x - 6, sampleRoad.z - 18) > 36) continue;
-    tryPark(sampleRoad, parkSpots.length % 2 === 0 ? -1 : 1);
-  }
-  for (const sampleRoad of roadSamples) {
-    if (parkSpots.length >= parkedCount) break;
-    if (hashString(`${sampleRoad.x}:${sampleRoad.z}:park`) < 0.58) continue;
-    tryPark(sampleRoad, parkSpots.length % 2 === 0 ? 1 : -1);
-  }
-  void parkSpots;
-  void tryPark;
-
   const cyclists = Array.from({ length: cyclistCount }, (_, i) => ({
     path: stitched[(i + 1) % Math.max(1, stitched.length)] ?? ring,
     dist: 6 + i * 11,
@@ -364,7 +312,7 @@ export function createTraffic(
   };
 
   const update = (time: number, dt: number, playerX: number, playerZ: number, flying = false) => {
-    const step = Math.min(0.05, Math.max(0.008, dt));
+    const step = Math.min(0.1, Math.max(0.001, dt));
     sim.step(step, { x: playerX, z: playerZ, flying });
     const kindCounts = [0, 0, 0, 0];
     cars.forEach((car, index) => {
@@ -375,7 +323,7 @@ export function createTraffic(
         car.yaw = agent.yaw;
         car.speed = agent.speed;
         car.parked = agent.parked;
-        car.brake = agent.speed < 0.4 && !agent.parked ? 1 : 0;
+        car.brake = agent.braking && !agent.parked ? 1 : 0;
         car.spin += agent.speed * step * 1.8;
       }
       const spec = carSpec(car.kind);
@@ -579,17 +527,9 @@ export function createTraffic(
   };
 
   const bumpPlayer = (ride: RideState): RideState => {
-    if (ride.mode === "fly") return ride;
-    let next = ride;
-    for (const car of cars) {
-      const dx = next.x - car.x;
-      const dz = next.z - car.z;
-      const dist = Math.hypot(dx, dz);
-      const limit = car.parked ? 2.3 : 2.6;
-      if (dist >= limit || dist < 0.001) continue;
-      car.brake = 1;
-    }
-    return next;
+    const held = holdPlayerAgainstCars(ride, cars);
+    if (held.x === ride.x && held.z === ride.z) return ride;
+    return { ...ride, x: held.x, z: held.z };
   };
 
   update(0, 0.016, 5, 24);

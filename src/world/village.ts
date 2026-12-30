@@ -13,6 +13,7 @@ import {
   placeOnSidewalk,
   roadsidePoint,
 } from "./roadside";
+import { busStops } from "./busStops";
 import { ASPHALT_MAIN_LIFT } from "./roads";
 import { ZEBRA_BAR_LENGTH_M, ZEBRA_BAR_WIDTH_M, ZEBRA_CROSSING, zebraBars } from "./zebra";
 import {
@@ -305,20 +306,9 @@ export function createVillageLife(
     }
   };
   addStop("Bechen Mitte", 16, 12);
-  const churchStopRoad = samples.reduce((best, item) => {
-    const dist = Math.hypot(item.x + 86, item.z + 1.7);
-    return dist < best.dist ? { item, dist } : best;
-  }, { item: samples[0]!, dist: Number.POSITIVE_INFINITY }).item;
-  const churchWalk = roadsidePoint(
-    samples,
-    churchStopRoad.x,
-    churchStopRoad.z,
-    churchStopRoad.yaw,
-    churchStopRoad.z > -1.7 ? 1 : -1,
-    churchStopRoad.half + 1.15,
-  );
-  const churchNorth = { x: churchStopRoad.x, z: churchStopRoad.z + churchStopRoad.half + 1.2 };
-  const churchStopSpot = churchNorth.z > churchStopRoad.z ? churchNorth : churchWalk;
+  const churchStop = busStops(roads).find((stop) => stop.name === "Kirche");
+  const churchStopRoad = { yaw: churchStop?.yaw ?? 0 };
+  const churchStopSpot = { x: churchStop?.x ?? -86, z: churchStop?.z ?? -1.7 };
   {
     const g = new THREE.Group();
     g.position.set(churchStopSpot.x, surface(churchStopSpot.x, churchStopSpot.z), churchStopSpot.z);

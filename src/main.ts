@@ -209,7 +209,7 @@ async function boot(): Promise<void> {
   const renderScene = (now: number) => {
     bike.root.visible = !cameraRig.inspect;
     bike.update(ride, now / 1000, world.sample);
-    world.traffic.update(qaMode ? 0 : now / 1000, 0.016, ride.x, ride.z, ride.mode === "fly" || ride.airborne);
+    world.traffic.update(qaMode ? 0 : now / 1000, 0.016, ride.x, ride.z, ride.mode === "fly");
     cameraRig.update(world.camera, ride, 0.016, world.sample);
     world.sky.update(ride.x, ride.height, ride.z);
     world.vegetation.update(qaMode ? 0 : now / 1000, {
@@ -552,7 +552,7 @@ async function boot(): Promise<void> {
       ride.mode = "ground";
       ride.flyBlend = 0;
       ride.height = world.sample(ride.x, ride.z) + 1.05;
-      world.traffic.update(0, 0.016, ride.x, ride.z, ride.airborne);
+      world.traffic.update(0, 0.016, ride.x, ride.z, false);
       const raycaster = new THREE.Raycaster();
       const camPos = new THREE.Vector3();
       const lookPos = new THREE.Vector3();
@@ -597,7 +597,7 @@ async function boot(): Promise<void> {
       ride.mode = "ground";
       ride.flyBlend = 0;
       ride.height = world.sample(ride.x, ride.z) + 1.05;
-      world.traffic.update(0, 0.016, ride.x, ride.z, ride.airborne);
+      world.traffic.update(0, 0.016, ride.x, ride.z, false);
       const rankedCars = world.traffic
         .listCars()
         .map((item) => ({ item, dist: Math.hypot(item.x - ride.x, item.z - ride.z) }))
@@ -835,7 +835,7 @@ async function boot(): Promise<void> {
     }
     bike.root.visible = !cameraRig.inspect;
     bike.update(ride, now / 1000, world.sample);
-    if (!perfMode) world.traffic.update(now / 1000, frameDt || FIXED_DT, ride.x, ride.z, ride.mode === "fly" || ride.airborne);
+    if (!perfMode) world.traffic.update(now / 1000, frameDt || FIXED_DT, ride.x, ride.z, ride.mode === "fly");
     if (Math.hypot(ride.x - lastCamX, ride.z - lastCamZ) > 18) {
       cameraRig.snap();
     }

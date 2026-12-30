@@ -78,10 +78,11 @@ Handy-Performance.
 Fahrverhalten im Verkehr.
 
 - Straßennetz und Fahrlogik liegen ohne Three.js in einem eigenen Modul, das Spiel und Test gemeinsam nutzen
-- Autos fahren im Rechtsverkehr über ein verbundenes Netz, auch auf kurzen Abschnitten und unclassified, und biegen an Kreuzungen auf die nächste Straße
-- Tempo gilt in Metern, etwa 40–50 km/h auf der Hauptstraße und 25–30 km/h in Wohnstraßen und im Kreisel
+- Autos und Radfahrer fahren sechs feste Strecken über die Hauptstraßen und durch den Kreisel gegen den Uhrzeigersinn, auch über die nordöstliche Kölner Straße
+- Ein Straßenstück gilt nur dann als Kreiselring, wenn alle Punkte höchstens 15 m von der Mitte liegen; Zeichnung und Verkehr nutzen dieselbe Prüfung
+- Tempo gilt in Metern, etwa 45 km/h auf der Hauptstraße und 27 km/h im Kreisel
 - Parkbuchten kommen nur im Ortskern vor, nicht an den Kreiselzufahrten, und lassen Zebrastreifen, Einmündungen und Haltestellen frei
-- Autos halten vollständig an, beachten nur die eigene Spur und geben im Kreisel Vorfahrt
+- Autos halten den Abstand auf der eigenen Strecke, reservieren Kreuzungen und geben im Kreisel Vorfahrt
 - Der Start liegt in der Fahrspur der Kölner Straße; Autos halten vor dem Spieler und schieben ihn nicht weg
 
 ## Offene Releases
