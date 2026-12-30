@@ -1,7 +1,14 @@
 import * as THREE from "three";
 
-function dilate(ctx: CanvasRenderingContext2D, x0: number, width: number, height: number): void {
-  const image = ctx.getImageData(x0, 0, width, height);
+export const TREE_ATLAS = {
+  size: 1024,
+  bark: { x: 0, y: 0, w: 256, h: 1024 },
+  leaf: { x: 320, y: 64, w: 256, h: 256 },
+  needle: { x: 672, y: 64, w: 256, h: 256 },
+};
+
+function dilate(ctx: CanvasRenderingContext2D, x0: number, y0: number, width: number, height: number): void {
+  const image = ctx.getImageData(x0, y0, width, height);
   const { data } = image;
   const copy = new Uint8ClampedArray(data);
   for (let y = 0; y < height; y++) {
@@ -31,92 +38,99 @@ function dilate(ctx: CanvasRenderingContext2D, x0: number, width: number, height
       data[i + 2] = Math.round(b / n);
     }
   }
-  ctx.putImageData(image, x0, 0);
+  ctx.putImageData(image, x0, y0);
 }
 
-function leaf(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, rot: number, tone: string): void {
+function blob(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, rot: number, tone: string): void {
   ctx.fillStyle = tone;
   ctx.beginPath();
   ctx.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
   ctx.fill();
 }
 
-function paintClump(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  radius: number,
-  tones: string[],
-  seed: number,
-): void {
-  for (let ring = 3; ring >= 0; ring--) {
-    const count = 7 + ring * 3;
-    const reach = radius * (0.18 + ring * 0.22);
-    for (let i = 0; i < count; i++) {
-      const ang = (i / count) * Math.PI * 2 + seed * 0.7 + ring * 0.35;
-      const wobble = 0.82 + ((i * 3 + seed) % 5) * 0.05;
-      leaf(
-        ctx,
-        cx + Math.cos(ang) * reach * wobble,
-        cy + Math.sin(ang) * reach * 1.05 * wobble,
-        radius * 0.34,
-        radius * 0.24,
-        ang,
-        tones[(i + ring + seed) % tones.length]!,
-      );
-    }
-  }
-  leaf(ctx, cx, cy, radius * 0.42, radius * 0.34, 0.2, tones[seed % tones.length]!);
+export function atlasUv(field: { x: number; y: number; w: number; h: number }): { u0: number; v0: number; u1: number; v1: number } {
+  const size = TREE_ATLAS.size;
+  return {
+    u0: field.x / size,
+    v0: 1 - (field.y + field.h) / size,
+    u1: (field.x + field.w) / size,
+    v1: 1 - field.y / size,
+  };
 }
 
 export function createTreeAtlas(): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 256;
+  canvas.width = TREE_ATLAS.size;
+  canvas.height = TREE_ATLAS.size;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Baumatlas fehlt");
-  ctx.clearRect(0, 0, 512, 256);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  ctx.fillStyle = "#7d5c3c";
-  ctx.fillRect(0, 0, 256, 256);
-  ctx.fillStyle = "#5e422c";
-  for (let y = 0; y < 256; y += 14) {
-    ctx.fillRect(18, y + 2, 8, 10);
-    ctx.fillRect(74, y + 7, 7, 9);
-    ctx.fillRect(132, y + 1, 9, 11);
-    ctx.fillRect(196, y + 6, 7, 10);
+  ctx.fillStyle = "#7a5a3c";
+  ctx.fillRect(0, 0, 256, 1024);
+  for (let x = 10; x < 246; x += 7) {
+    const shade = 92 + ((x * 13) % 28);
+    ctx.strokeStyle = `rgb(${shade + 28}, ${shade - 8}, ${shade - 28})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    for (let y = 0; y <= 1024; y += 32) {
+      ctx.lineTo(x + Math.sin(y * 0.035 + x) * 1.6, y);
+    }
+    ctx.stroke();
   }
-  ctx.fillStyle = "#9a7350";
-  for (let y = 6; y < 256; y += 22) ctx.fillRect(46, y, 4, 12);
-  ctx.fillStyle = "#6a4a30";
-  for (let y = 0; y < 256; y += 28) ctx.fillRect(228, y + 4, 6, 16);
+  ctx.strokeStyle = "rgba(62, 40, 24, 0.28)";
+  ctx.lineWidth = 1;
+  for (let x = 18; x < 240; x += 18) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x + 2, 1024);
+    ctx.stroke();
+  }
 
-  const leafTones = ["#4a7638", "#3d6830", "#578644", "#64924c", "#436e34", "#527c3c"];
-  paintClump(ctx, 320, 128, 52, leafTones, 1);
-  paintClump(ctx, 292, 62, 28, leafTones, 2);
-  paintClump(ctx, 350, 68, 26, leafTones, 3);
-  paintClump(ctx, 288, 188, 27, leafTones, 4);
-  paintClump(ctx, 352, 186, 28, leafTones, 5);
-  dilate(ctx, 256, 128, 256);
+  const leafTones = ["#4e7a3c", "#456f36", "#578444", "#628c4c", "#4a7438"];
+  const leaf = TREE_ATLAS.leaf;
+  const lcx = leaf.x + 128;
+  const lcy = leaf.y + 128;
+  for (let ring = 5; ring >= 0; ring--) {
+    const count = 10 + ring * 2;
+    const reach = 12 + ring * 14;
+    for (let i = 0; i < count; i++) {
+      const ang = (i / count) * Math.PI * 2 + ring * 0.35;
+      blob(
+        ctx,
+        lcx + Math.cos(ang) * reach,
+        lcy + Math.sin(ang) * reach * 0.94,
+        40,
+        30,
+        ang,
+        leafTones[(i + ring) % leafTones.length]!,
+      );
+    }
+  }
+  blob(ctx, lcx, lcy, 58, 50, 0.2, "#3d6630");
+  blob(ctx, lcx - 8, lcy + 6, 42, 34, -0.3, "#4a7438");
+  dilate(ctx, leaf.x, leaf.y, leaf.w, leaf.h);
 
-  const needleTones = ["#355e2c", "#447034", "#2e5428", "#4e7a3a"];
-  for (let layer = 0; layer < 5; layer++) {
-    const cy = 48 + layer * 38;
-    for (let i = 0; i < 16; i++) {
-      const ang = -1.15 + (i / 15) * 2.3;
-      ctx.strokeStyle = needleTones[(i + layer) % needleTones.length]!;
-      ctx.lineWidth = 5;
+  const needleTones = ["#2a4638", "#315242", "#243e32", "#3a5c48"];
+  const needle = TREE_ATLAS.needle;
+  const ncx = needle.x + 128;
+  const ncy = needle.y + 150;
+  for (let row = 0; row < 4; row++) {
+    const y = ncy - 36 + row * 28;
+    for (let i = 0; i < 18; i++) {
+      const ang = -Math.PI * 0.95 + (i / 17) * Math.PI * 1.9;
+      ctx.strokeStyle = needleTones[(i + row) % needleTones.length]!;
+      ctx.lineWidth = 9;
+      ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.moveTo(448, cy + 10);
-      ctx.lineTo(448 + Math.sin(ang) * 46, cy - 16 + Math.cos(ang) * 8);
+      ctx.moveTo(ncx, y + 16);
+      ctx.quadraticCurveTo(ncx + Math.sin(ang) * 40, y - 4, ncx + Math.sin(ang) * 86, y - 18 + Math.abs(Math.cos(ang)) * 10);
       ctx.stroke();
     }
-    ctx.fillStyle = needleTones[layer % needleTones.length]!;
-    ctx.beginPath();
-    ctx.ellipse(448, cy, 22, 16, 0, 0, Math.PI * 2);
-    ctx.fill();
   }
-  dilate(ctx, 384, 128, 256);
+  blob(ctx, ncx, ncy + 10, 48, 62, 0, "#2a4638");
+  dilate(ctx, needle.x, needle.y, needle.w, needle.h);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;

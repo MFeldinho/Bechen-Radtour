@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { AreaFeature, BuildingFeature, RoadFeature } from "../game/worldData";
 import { hashString, pointInPolygon, polygonCentroid } from "./geom";
 import { mergeMeshesByMaterial } from "./merge";
@@ -14,7 +15,7 @@ import { collectRoadSamples, onCarriageway, roadHalfWidth } from "./roadside";
 import { buildBuildingIndex, buildRoadIndex, insideBuilding, nearRoad, plantableAreas } from "./spatial";
 import { createTreeAtlas } from "./treeAtlas";
 import { treeCrownGeometry, trunkHeight, type LodName, type TreeKind } from "./treeCrown";
-import { lodLevel, reorderInstances, TREE_LOD } from "./treeLod";
+import { lodLevel, packTreeInstances, TREE_LOD, treeRebuildNeeded } from "./treeLod";
 
 export { treeCrownGeometry };
 
@@ -231,7 +232,7 @@ transformed.x += sway;
 transformed.z += sway * 0.45;`,
       );
   };
-  material.customProgramCacheKey = () => `sway-${amount}`;
+  material.customProgramCacheKey = () => `sway-bark-${amount}`;
   return { material, uniforms };
 }
 
@@ -241,6 +242,7 @@ interface PlantedTree {
   y: number;
   z: number;
   scale: number;
+  scaleY: number;
   yaw: number;
   kind: TreeKind;
   color: THREE.Color;
@@ -249,16 +251,75 @@ interface PlantedTree {
 
 export function treeTrunkGeometry(kind: TreeKind, lod: LodName): THREE.BufferGeometry {
   const height = trunkHeight(kind);
-  const radius = kind === "pine" ? 0.12 : kind === "bush" ? 0.06 : 0.2;
-  const geo = new THREE.CylinderGeometry(radius * 0.7, radius, height, lod === "nah" ? 7 : 5, 1);
+  const radius = kind === "pine" ? 0.16 : kind === "bush" ? 0.07 : 0.3;
+  const geo = new THREE.CylinderGeometry(radius * 0.55, radius, height, lod === "nah" ? 8 : 7, 1);
   geo.translate(0, height * 0.5, 0);
   const uv = geo.getAttribute("uv");
   if (uv) {
-    for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 0.48);
+    for (let i = 0; i < uv.count; i++) {
+      uv.setX(i, uv.getX(i) * 0.22);
+      uv.setY(i, uv.getY(i));
+    }
     uv.needsUpdate = true;
   }
+  const count = geo.getAttribute("position").count;
+  const colors = new Float32Array(count * 3);
+  colors.fill(1);
+  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   geo.computeVertexNormals();
   return geo;
+}
+
+function paintWhite(geometry: THREE.BufferGeometry): void {
+  if (geometry.getAttribute("color")) return;
+  const count = geometry.getAttribute("position").count;
+  const colors = new Float32Array(count * 3);
+  colors.fill(1);
+  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+}
+
+export function treeModelGeometry(kind: TreeKind, lod: LodName): THREE.BufferGeometry {
+  const trunk = treeTrunkGeometry(kind, lod);
+  const crown = treeCrownGeometry(kind, lod);
+  paintWhite(trunk);
+  const merged = mergeGeometries([trunk.index ? trunk.toNonIndexed() : trunk, crown.index ? crown.toNonIndexed() : crown], false);
+  trunk.dispose();
+  crown.dispose();
+  if (!merged) throw new Error("Baummodell fehlt");
+  merged.computeBoundingBox();
+  return merged;
+}
+
+function geometrySize(geometry: THREE.BufferGeometry): { height: number; width: number } {
+  geometry.computeBoundingBox();
+  const box = geometry.boundingBox!;
+  return {
+    height: box.max.y - Math.min(0, box.min.y),
+    width: Math.max(box.max.x - box.min.x, box.max.z - box.min.z),
+  };
+}
+
+export function treeModelSize(kind: TreeKind, lod: LodName): { height: number; width: number } {
+  const geometry = treeModelGeometry(kind, lod);
+  const size = geometrySize(geometry);
+  geometry.dispose();
+  return size;
+}
+
+const MAIN_GARDEN = { height: 2.1379, width: 1.3551 };
+
+export function gardenTreeScales(scale: number): { xz: number; y: number } {
+  const size = treeModelSize("leaf", "nah");
+  return {
+    xz: (MAIN_GARDEN.width / size.width) * scale,
+    y: (MAIN_GARDEN.height / size.height) * scale,
+  };
+}
+
+export function gardenTreeSize(scale: number): { height: number; width: number } {
+  const size = treeModelSize("leaf", "nah");
+  const garden = gardenTreeScales(scale);
+  return { height: size.height * garden.y, width: size.width * garden.xz };
 }
 
 export function trunkStandsOnGround(geometry: THREE.BufferGeometry): boolean {
@@ -271,7 +332,7 @@ export function crownSitsOnTrunk(crown: THREE.BufferGeometry, trunk: THREE.Buffe
   trunk.computeBoundingBox();
   const crownBottom = crown.boundingBox?.min.y ?? 99;
   const trunkTop = trunk.boundingBox?.max.y ?? 0;
-  return crownBottom <= trunkTop + 1.3 && crownBottom >= trunkTop - 1.2;
+  return crownBottom <= trunkTop + 0.02 && crownBottom >= trunkTop - 1.2;
 }
 
 export function createVegetation(
@@ -293,17 +354,30 @@ export function createVegetation(
   const sway = enableSway(
     new THREE.MeshStandardMaterial({
       map: atlas,
-      alphaTest: 0.32,
+      alphaTest: 0.28,
       roughness: 0.82,
       metalness: 0,
       side: THREE.DoubleSide,
+      vertexColors: true,
     }),
     0.035,
   );
+  sway.material.onBeforeCompile = ((previous) => (shader, renderer) => {
+    previous?.(shader, renderer);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("normal *= faceDirection;", "normal *= 1.0;")
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+#ifdef USE_MAP
+if (vMapUv.x < 0.25) diffuseColor.rgb /= max(vColor.rgb, vec3(0.001));
+#endif`,
+      );
+  })(sway.material.onBeforeCompile);
   const depth = new THREE.MeshDepthMaterial({
     depthPacking: THREE.RGBADepthPacking,
     map: atlas,
-    alphaTest: 0.32,
+    alphaTest: 0.28,
     side: THREE.DoubleSide,
   });
 
@@ -313,6 +387,7 @@ export function createVegetation(
     y: tree.y,
     z: tree.z,
     scale: tree.scale,
+    scaleY: tree.scale,
     yaw: tree.yaw,
     kind: tree.kind,
     color: new THREE.Color(0xffffff).lerp(new THREE.Color(LEAF_COLORS[tree.tint] ?? LEAF_COLORS[0]!), 0.28),
@@ -322,65 +397,76 @@ export function createVegetation(
   const capacity = Math.max(1, planted.length + 1600);
   const kinds: TreeKind[] = ["leaf", "pine", "bush"];
   const lodMeshes = new Map<string, THREE.InstancedMesh>();
-  const makeMesh = (geometry: THREE.BufferGeometry, name: string, shadow: boolean) => {
+  const makeMesh = (kind: TreeKind, lod: LodName) => {
+    const geometry = treeModelGeometry(kind, lod);
+    const crown = treeCrownGeometry(kind, lod);
+    const trunk = treeTrunkGeometry(kind, lod);
+    crown.computeBoundingBox();
+    trunk.computeBoundingBox();
     const mesh = new THREE.InstancedMesh(geometry, sway.material, capacity);
-    mesh.name = name;
+    mesh.name = "tree";
+    mesh.userData.crownMinY = crown.boundingBox?.min.y ?? 0;
+    mesh.userData.trunkMaxY = trunk.boundingBox?.max.y ?? 0;
     mesh.customDepthMaterial = depth;
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
-    mesh.castShadow = shadow;
+    mesh.castShadow = lod === "nah";
     mesh.receiveShadow = true;
     mesh.frustumCulled = false;
     mesh.count = 0;
+    crown.dispose();
+    trunk.dispose();
     group.add(mesh);
     return mesh;
   };
   for (const kind of kinds) {
-    for (const lod of ["nah", "fern"] as const) {
-      lodMeshes.set(`trunk:${kind}:${lod}`, makeMesh(treeTrunkGeometry(kind, lod), "trunk", false));
-      lodMeshes.set(`crown:${kind}:${lod}`, makeMesh(treeCrownGeometry(kind, lod), "crown", lod === "nah"));
-    }
+    for (const lod of ["nah", "fern"] as const) lodMeshes.set(`${kind}:${lod}`, makeMesh(kind, lod));
   }
 
-  const dummy = new THREE.Object3D();
-  const rebuild = (cameraX: number, cameraZ: number, phone: boolean) => {
-    const buckets = new Map<string, PlantedTree[]>();
-    for (const kind of kinds) {
-      buckets.set(`trunk:${kind}:nah`, []);
-      buckets.set(`trunk:${kind}:fern`, []);
-      buckets.set(`crown:${kind}:nah`, []);
-      buckets.set(`crown:${kind}:fern`, []);
+  const prepared = new Map<string, { matrix: THREE.Matrix4; color: THREE.Color; tree: PlantedTree }>();
+  const prepare = () => {
+    prepared.clear();
+    const dummy = new THREE.Object3D();
+    for (const tree of planted) {
+      dummy.position.set(tree.x, tree.y, tree.z);
+      dummy.rotation.set(0, tree.yaw, 0);
+      dummy.scale.set(tree.scale, tree.scaleY, tree.scale);
+      dummy.updateMatrix();
+      prepared.set(tree.id, { matrix: dummy.matrix.clone(), color: tree.color, tree });
     }
+  };
+  prepare();
+
+  let lastX = Number.NaN;
+  let lastZ = Number.NaN;
+  let lastPhone = false;
+  group.userData.rebuildCount = 0;
+  const rebuild = (cameraX: number, cameraZ: number, phone: boolean) => {
+    if (Number.isFinite(lastX) && !treeRebuildNeeded(lastX, lastZ, cameraX, cameraZ) && phone === lastPhone) return;
+    lastX = cameraX;
+    lastZ = cameraZ;
+    lastPhone = phone;
+    group.userData.rebuildCount = (group.userData.rebuildCount as number) + 1;
     for (const tree of planted) {
       const distance = Math.hypot(tree.x - cameraX, tree.z - cameraZ);
-      if (phone && distance > 800) continue;
-      tree.lod = lodLevel(distance, tree.lod);
-      buckets.get(`trunk:${tree.kind}:${tree.lod}`)?.push(tree);
-      buckets.get(`crown:${tree.kind}:${tree.lod}`)?.push(tree);
+      tree.lod = phone && distance > 800 ? tree.lod : lodLevel(distance, tree.lod);
     }
-    for (const [key, list] of buckets) {
-      const mesh = lodMeshes.get(key)!;
-      const packed = list.map((tree) => ({
-        id: tree.id,
-        color: [tree.color.r, tree.color.g, tree.color.b],
-        tree,
-      }));
-      const ordered = reorderInstances(
-        packed,
-        packed.map((item) => item.id),
-      );
-      ordered.forEach((item, index) => {
-        const tree = item.tree;
-        dummy.position.set(tree.x, tree.y, tree.z);
-        dummy.rotation.set(0, tree.yaw, 0);
-        dummy.scale.setScalar(tree.scale);
-        dummy.updateMatrix();
-        mesh.setMatrixAt(index, dummy.matrix);
-        mesh.setColorAt(index, new THREE.Color(item.color[0] ?? 1, item.color[1] ?? 1, item.color[2] ?? 1));
-      });
-      mesh.count = ordered.length;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-      mesh.computeBoundingSphere();
+    for (const kind of kinds) {
+      for (const lod of ["nah", "fern"] as const) {
+        const mesh = lodMeshes.get(`${kind}:${lod}`)!;
+        const visible = planted.filter((tree) => tree.kind === kind && !(phone && Math.hypot(tree.x - cameraX, tree.z - cameraZ) > 800));
+        const packed = packTreeInstances(
+          visible.map((tree) => ({ id: tree.id, color: [tree.color.r, tree.color.g, tree.color.b], lod: tree.lod, tree })),
+          lod,
+        );
+        packed.forEach((item, index) => {
+          const ready = prepared.get(item.id)!;
+          mesh.setMatrixAt(index, ready.matrix);
+          mesh.setColorAt(index, ready.color);
+        });
+        mesh.count = packed.length;
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      }
     }
   };
   rebuild(0, 0, false);
@@ -394,7 +480,8 @@ export function createVegetation(
           x: tree.x,
           y: tree.y,
           z: tree.z,
-          scale: tree.s * 0.58,
+          scale: gardenTreeScales(tree.s).xz,
+          scaleY: gardenTreeScales(tree.s).y,
           yaw: tree.x * 0.2,
           kind: "leaf",
           color: new THREE.Color(0xffffff).lerp(new THREE.Color(LEAF_COLORS[index % LEAF_COLORS.length]!), 0.28),
@@ -402,6 +489,8 @@ export function createVegetation(
         });
       });
       group.userData.treeTotal = planted.length;
+      prepare();
+      lastX = Number.NaN;
       rebuild(0, 0, false);
     },
     update(time: number, view?: { x: number; z: number; phone: boolean }) {

@@ -109,27 +109,6 @@ test("hält jede Baumkrone über einem Stamm und nah am Gelände", async ({ page
   const report = await page.evaluate(() => {
     const world = (window as Window & { __bechenWorld?: any }).__bechenWorld;
     if (!world) throw new Error("Welt fehlt");
-    const read = (rootName: string) => {
-      const root = world.scene.getObjectByName(rootName);
-      const meshes: { count: number; minY: number; xz: { x: number; y: number; z: number; scale: number }[] }[] = [];
-      root?.traverse((node: any) => {
-        if (!node.isInstancedMesh || !node.instanceMatrix || !node.geometry || !node.count) return;
-        node.geometry.computeBoundingBox();
-        const array = node.instanceMatrix.array;
-        const xz = [];
-        for (let i = 0; i < node.count; i++) {
-          const o = i * 16;
-          xz.push({
-            x: array[o + 12] ?? 0,
-            y: array[o + 13] ?? 0,
-            z: array[o + 14] ?? 0,
-            scale: Math.hypot(array[o] ?? 1, array[o + 1] ?? 0, array[o + 2] ?? 0),
-          });
-        }
-        meshes.push({ count: node.count, minY: node.geometry.boundingBox?.min.y ?? 0, xz });
-      });
-      return meshes;
-    };
     const veg = world.scene.getObjectByName("vegetation");
     const trees: { crownMinY: number; trunkMaxY: number; xz: { x: number; y: number; z: number; scale: number }[] }[] = [];
     veg?.traverse((node: any) => {

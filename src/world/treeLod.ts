@@ -3,6 +3,8 @@ export const TREE_LOD = {
   farM: 64,
 };
 
+export const TREE_REBUILD_M = 3;
+
 export type LodLevel = "nah" | "fern";
 
 export function lodLevel(distanceM: number, previous: LodLevel): LodLevel {
@@ -10,11 +12,10 @@ export function lodLevel(distanceM: number, previous: LodLevel): LodLevel {
   return distanceM < TREE_LOD.nearM ? "nah" : "fern";
 }
 
-export function reorderInstances<T extends { id: string; color: number[] }>(items: T[], order: string[]): T[] {
-  const byId = new Map(items.map((item) => [item.id, item]));
-  return order.map((id) => {
-    const item = byId.get(id);
-    if (!item) throw new Error(`Instanz fehlt: ${id}`);
-    return item;
-  });
+export function treeRebuildNeeded(lastX: number, lastZ: number, x: number, z: number): boolean {
+  return Math.hypot(x - lastX, z - lastZ) >= TREE_REBUILD_M;
+}
+
+export function packTreeInstances<T extends { id: string; color: number[]; lod: LodLevel }>(items: T[], lod: LodLevel): T[] {
+  return items.filter((item) => item.lod === lod);
 }

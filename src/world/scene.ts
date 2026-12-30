@@ -109,7 +109,7 @@ export async function buildWorld(container: HTMLElement): Promise<GameWorld> {
   vegetation.group.name = "vegetation";
   scene.add(vegetation.group);
   const leafCount = vegetation.group.children.reduce(
-    (sum, child) => sum + (child instanceof THREE.InstancedMesh && child.name === "crown" ? child.count : 0),
+    (sum, child) => sum + (child instanceof THREE.InstancedMesh && child.name === "tree" ? child.count : 0),
     0,
   );
   container.dataset.treeCount = String(leafCount);
@@ -118,6 +118,12 @@ export async function buildWorld(container: HTMLElement): Promise<GameWorld> {
   village.name = "village";
   scene.add(village);
   vegetation.addGardenTrees((village.userData.coreTrees as { x: number; y: number; z: number; s: number }[] | undefined) ?? []);
+  container.dataset.treeCount = String(
+    vegetation.group.children.reduce(
+      (sum, child) => sum + (child instanceof THREE.InstancedMesh && child.name === "tree" ? child.count : 0),
+      0,
+    ),
+  );
   const zebra = village.getObjectByName("zebra");
   if (zebra instanceof THREE.Mesh) liftZebraAboveAsphalt(zebra, roads);
   const landmarks = createLandmarks(terrain.sample, surface);
