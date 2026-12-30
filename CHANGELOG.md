@@ -46,8 +46,9 @@ Physik und Fahrgefühl.
 
 Handy-Performance.
 
-- Mit `?perf=1` fährt das Spiel 30 Sekunden eine feste Strecke und zeigt fps, Draw-Calls, Dreiecke, Ladezeit, Auflösung und Profil
-- Auf Touch-Geräten zeichnet das Handy-Profil nur Bäume und Kleinteile im Umkreis der Kamera, die Kollision bleibt vollständig
+- Mit `?perf=1` fährt das Spiel 30 Sekunden etwa 300 m auf der Kölner Straße und zeigt fps, Draw-Calls, Dreiecke, Ladezeit, Auflösung und Profil
+- `?perf=1&t=10` hält die Messfahrt an dieser Sekunde an
+- Auf Touch-Geräten zeichnet das Handy-Profil nur Bäume im Umkreis von 800 m, die Kollision bleibt vollständig
 - Die LoD2-Kollision nutzt dieselbe GLB wie die Gebäude
 
 ## Offene Releases

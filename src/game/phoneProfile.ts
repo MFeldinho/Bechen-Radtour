@@ -4,10 +4,10 @@ export function phoneProfileActive(input: {
   search: string;
   height?: number;
 }): boolean {
-  if (input.qa) return false;
   const profile = new URLSearchParams(input.search.startsWith("?") ? input.search.slice(1) : input.search).get("profil");
   if (profile === "alt") return false;
   if (profile === "handy") return true;
+  if (input.qa) return false;
   return input.coarsePointer;
 }
 
@@ -23,9 +23,9 @@ export function readPhoneProfile(): boolean {
 
 export function activeProfileName(): "handy" | "alt" | "desktop" {
   const search = window.location.search;
+  if (readPhoneProfile()) return "handy";
   const qa = new URLSearchParams(search).get("qa") === "1";
   if (qa) return "desktop";
-  if (readPhoneProfile()) return "handy";
   if (new URLSearchParams(search).get("profil") === "alt") return "alt";
   return "desktop";
 }

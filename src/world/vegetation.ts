@@ -424,6 +424,7 @@ export function createVegetation(
     const mesh = new THREE.InstancedMesh(canopyGeo, entry.material, Math.max(1, subset.length));
     subset.forEach((tree, i) => setInstance(mesh, i, tree.x, tree.y, tree.z, tree.scale, tree.yaw));
     mesh.count = subset.length;
+    mesh.name = "tree";
     finishInstanced(mesh, group);
     return mesh;
   });
@@ -446,9 +447,12 @@ export function createVegetation(
   });
   bushes.forEach((tree, i) => setInstance(bushMesh, i, tree.x, tree.y, tree.z, tree.scale, tree.yaw));
 
-  for (const mesh of [leafTrunks, pineTrunks, branches, pineTops, bushMesh]) {
+  for (const mesh of [leafTrunks, pineTrunks, branches, pineTops]) {
+    mesh.name = "tree";
     finishInstanced(mesh, group);
   }
+  bushMesh.name = "bush";
+  finishInstanced(bushMesh, group);
   leafTrunks.count = leaves.length;
   branches.count = leaves.length;
   pineTrunks.count = pines.length;

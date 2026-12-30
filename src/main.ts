@@ -10,7 +10,7 @@ import { InputController } from "./game/input";
 import { createRideState, type RideState } from "./game/physics";
 import { loadLod2Footprint } from "./game/lod2Footprint";
 import { activeProfileName, readPhoneProfile } from "./game/phoneProfile";
-import { frameStats, perfOverlayWanted, perfRideBlocksSave, rideAlongRoute, showPerfPanel } from "./game/perfRide";
+import { frameStats, perfHoldSecond, perfOverlayWanted, perfRideBlocksSave, rideAlongRoute, showPerfPanel } from "./game/perfRide";
 import { createInstanceCull } from "./world/instanceCull";
 import { settleRideLanding } from "./game/rideCollision";
 import { advanceRide } from "./game/rideStep";
@@ -215,6 +215,12 @@ async function boot(): Promise<void> {
     cameraRig.update(world.camera, ride, 0.016, world.sample);
     world.sky.update(ride.x, ride.height, ride.z);
     world.vegetation.update(now / 1000);
+    instanceCull?.update(
+      world.camera.position.x,
+      world.camera.position.z,
+      ride.mode === "fly",
+      world.camera.position.y - world.sample(ride.x, ride.z),
+    );
     pulseCheckpoints(world.checkpoints, now / 1000);
     hud.update(ride, collected.size, score, null);
     const near = nearestRoad(roadSamples, ride.x, ride.z);
@@ -800,9 +806,13 @@ async function boot(): Promise<void> {
 
   const FIXED_DT = 1 / 60;
   let accumulator = 0;
-  const perfFrames: number[] = [];
+  const perfFrames: { t: number; dt: number }[] = [];
   let perfElapsed = 0;
   let perfDone = false;
+  let triangleSum = 0;
+  let triangleFrames = 0;
+  let maxCalls = 0;
+  const holdSecond = perfHoldSecond(window.location.search);
   const loadMs = performance.now() - loadStarted;
   lastTime = performance.now();
   const frame = (now: number) => {
@@ -811,11 +821,12 @@ async function boot(): Promise<void> {
     const frameDt = Math.min(rawDt, 0.05);
     accumulator += frameDt;
     if (perfMode) {
-      if (!perfDone) {
+      if (!perfDone && holdSecond === null) {
         perfElapsed += rawDt;
-        if (rawDt > 0) perfFrames.push(rawDt);
+        if (rawDt > 0) perfFrames.push({ t: perfElapsed, dt: rawDt });
       }
-      ride = rideAlongRoute(perfDone ? 30 : perfElapsed, world.sample);
+      const rideTime = holdSecond ?? (perfDone ? 30 : perfElapsed);
+      ride = rideAlongRoute(rideTime, world.sample);
       accumulator = 0;
     }
     while (accumulator >= FIXED_DT) {
@@ -904,20 +915,25 @@ async function boot(): Promise<void> {
     world.renderer.render(world.scene, world.camera);
     if (perfMode) {
       const info = world.renderer.info.render;
+      if (holdSecond === null && !perfDone) {
+        triangleSum += info.triangles;
+        triangleFrames += 1;
+        maxCalls = Math.max(maxCalls, info.calls);
+      }
       (window as Window & { __bechenPerf?: { triangles: number; calls: number; profile: string } }).__bechenPerf = {
-        triangles: info.triangles,
-        calls: info.calls,
+        triangles: holdSecond === null && triangleFrames > 0 ? Math.round(triangleSum / triangleFrames) : info.triangles,
+        calls: holdSecond === null && triangleFrames > 0 ? maxCalls : info.calls,
         profile: activeProfileName(),
       };
-      if (!perfDone && perfElapsed >= 30) {
+      if (!perfDone && holdSecond === null && perfElapsed >= 30) {
         perfDone = true;
         const stats = frameStats(perfFrames);
         const canvas = world.renderer.domElement;
         showPerfPanel([
           `fps ${stats.avgFps.toFixed(1)}`,
           `fps langsamste 5% ${stats.slowFps.toFixed(1)}`,
-          `Draw-Calls ${info.calls}`,
-          `Dreiecke ${info.triangles}`,
+          `Draw-Calls ${maxCalls}`,
+          `Dreiecke ${triangleFrames > 0 ? Math.round(triangleSum / triangleFrames) : info.triangles}`,
           `Ladezeit ${Math.round(loadMs)} ms`,
           `Auflösung ${canvas.width}x${canvas.height} Pixelratio ${world.renderer.getPixelRatio().toFixed(2)}`,
           `Profil ${activeProfileName()}`,

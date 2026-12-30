@@ -1,8 +1,7 @@
 import * as THREE from "three";
 
-export function cullRadiusM(flying: boolean, cameraHeightAboveGround: number): number {
-  if (flying || cameraHeightAboveGround > 8) return 220;
-  return 95;
+export function cullRadiusM(_flying: boolean, _cameraHeightAboveGround: number): number {
+  return 800;
 }
 
 export function visibleInstances<T extends { x: number; z: number }>(
@@ -25,15 +24,13 @@ interface Snapshot {
   positions: { x: number; z: number }[];
 }
 
-const SKIP_ROOTS = new Set(["bike", "traffic", "checkpoints", "people"]);
-
-function rootName(node: THREE.Object3D): string {
-  let current: THREE.Object3D | null = node;
+function underRoot(node: THREE.Object3D, name: string): boolean {
+  let current: THREE.Object3D | null = node.parent;
   while (current) {
-    if (current.name) return current.name;
+    if (current.name === name) return true;
     current = current.parent;
   }
-  return "";
+  return false;
 }
 
 export function createInstanceCull(scene: THREE.Scene): {
@@ -42,9 +39,7 @@ export function createInstanceCull(scene: THREE.Scene): {
   const snapshots: Snapshot[] = [];
   scene.traverse((node) => {
     if (!(node instanceof THREE.InstancedMesh)) return;
-    const root = rootName(node);
-    if (SKIP_ROOTS.has(root)) return;
-    if (root !== "vegetation" && root !== "village") return;
+    if (!underRoot(node, "vegetation") || node.name !== "tree") return;
     const matrices: THREE.Matrix4[] = [];
     const positions: { x: number; z: number }[] = [];
     node.updateWorldMatrix(true, false);
