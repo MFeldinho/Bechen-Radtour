@@ -71,7 +71,7 @@ export function createHud(root: HTMLElement): HudHandles {
         <p class="flash" data-testid="flash"></p>
         <details>
           <summary>Steuerung</summary>
-          <p>W/S fahren, A/D lenken (auch im Stand), Shift Wiegetritt, Leertaste Bunny-Hop, F fliegen, E/Q steigen/sinken, R Start.</p>
+          <p>W/S fahren, A/D lenken (auch im Stand), Shift Turbo, Leertaste Bunny-Hop, F fliegen, E/Q steigen/sinken, R Start.</p>
         </details>
       </aside>
       <div class="touch" data-testid="touch-controls">

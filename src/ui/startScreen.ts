@@ -17,8 +17,8 @@ export function createStartScreen(root: HTMLElement, onStart?: () => void): Star
     <div class="start-vignette"></div>
     <div class="start-actions">
       <button type="button" class="start-go" data-testid="start-go" disabled>Lädt Bechen …</button>
-      <p class="start-hint start-hint-desktop">W/S fahren · A/D lenken · Leertaste springt · F fliegt</p>
-      <p class="start-hint start-hint-touch">Tippe Losfahren · Joystick fahren · Sprung / Fliegen</p>
+      <p class="start-hint start-hint-desktop">W/S fahren · A/D lenken · Shift Turbo · Leertaste springt · F fliegt</p>
+      <p class="start-hint start-hint-touch">Tippe Losfahren · Joystick fahren · Turbo · Sprung / Fliegen</p>
     </div>
   `;
   root.appendChild(overlay);

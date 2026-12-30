@@ -438,7 +438,7 @@ h1 { margin: 0; font-size: 1.28rem; letter-spacing: 0.04em; font-weight: 700; }
 .start-hint { margin: 0; color: #f4f1e8; font-size: 0.86rem; text-shadow: 0 1px 8px rgba(0,0,0,0.7); }
 .start-hint-touch { display: none; }
 
-@media (max-width: 767px), (orientation: portrait) {
+@media (max-width: 767px), (orientation: portrait), (pointer: coarse) {
   .start-cover-blur {
     display: block;
     position: absolute;
@@ -478,27 +478,38 @@ h1 { margin: 0; font-size: 1.28rem; letter-spacing: 0.04em; font-weight: 700; }
   .stats [data-testid=altitude],
   .stats [data-testid=combo] { display: none; }
   .compass, .arrow-hud, .turbo-wrap { display: none; }
-  .menu-toggle { top: 4px; right: 8px; padding: 5px 10px; }
+  .menu-toggle { top: 4px; right: 8px; min-width: 44px; min-height: 44px; padding: 8px 10px; }
+  .wanted {
+    top: 6px;
+    right: 58px;
+    padding: 2px 6px;
+    font-size: 0.68rem;
+  }
   .minimap {
-    width: 136px;
-    height: 136px;
-    left: 10px;
+    width: 88px;
+    height: 88px;
+    left: 8px;
     right: auto;
     top: auto;
-    bottom: 10px;
+    bottom: 100px;
   }
   .district { top: 40px; right: 10px; bottom: auto; font-size: 0.95rem; }
   .credits { display: none; }
   .touch {
     bottom: 8px;
-    padding: 0 10px 0 150px;
+    padding: 0 8px 0 8px;
     align-items: flex-end;
   }
-  .stick { width: 92px; height: 92px; }
-  .knob { left: 20px; top: 20px; }
+  .stick { width: 88px; height: 88px; }
+  .knob { left: 22px; top: 22px; width: 44px; height: 44px; }
   .touch-buttons {
     grid-template-columns: 1fr 1fr 1fr;
     width: auto;
+  }
+  .touch-buttons button {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 8px 10px;
   }
   .start-cover { object-fit: cover; }
   .start-cover-blur { display: none; }
