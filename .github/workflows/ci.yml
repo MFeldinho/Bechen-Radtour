@@ -15,6 +15,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: node scripts/e2e-shards.mjs check
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
@@ -24,9 +25,13 @@ jobs:
           path: dist
           if-no-files-found: error
 
-  e2e-shard-1:
+  e2e:
     needs: build
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -39,62 +44,33 @@ jobs:
           name: dist
           path: dist
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test --shard=1/2 --workers=1
+      - name: Run shard
         env:
           CI: true
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          mapfile -t filters < <(node scripts/e2e-shards.mjs filters "$SHARD")
+          npx playwright test --workers=1 "${filters[@]}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: qa-screenshots-shard-1
-          path: |
-            test-results
-            playwright-report
-          if-no-files-found: ignore
-
-  e2e-shard-2:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - uses: actions/download-artifact@v4
-        with:
-          name: dist
-          path: dist
-      - run: npx playwright install --with-deps chromium
-      - run: npx playwright test --shard=2/2 --workers=1
-        env:
-          CI: true
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: qa-screenshots-shard-2
+          name: qa-screenshots-shard-${{ matrix.shard }}
           path: |
             test-results
             playwright-report
           if-no-files-found: ignore
 
   test:
-    needs: [build, e2e-shard-1, e2e-shard-2]
+    needs: [build, e2e]
     if: always()
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Require success from every job
         env:
-          BUILD_RESULT: ${{ needs.build.result }}
-          SHARD_1_RESULT: ${{ needs.e2e-shard-1.result }}
-          SHARD_2_RESULT: ${{ needs.e2e-shard-2.result }}
-        run: |
-          set -euo pipefail
-          failed=0
-          for result in "$BUILD_RESULT" "$SHARD_1_RESULT" "$SHARD_2_RESULT"; do
-            echo "job result: $result"
-            if [ "$result" != "success" ]; then
-              failed=1
-            fi
-          done
-          exit "$failed"
+          NEEDS: ${{ toJSON(needs) }}
+        run: node scripts/require-success.mjs
