@@ -105,7 +105,7 @@ export async function buildWorld(container: HTMLElement): Promise<GameWorld> {
   const buildings = await loadLod2Buildings(hill.liftAt);
   scene.add(buildings);
   clearBenchSpots();
-  const vegetation = createVegetation(data.areas, data.roads, data.buildings, terrain.sample);
+  const vegetation = await createVegetation(data.areas, data.roads, data.buildings, terrain.sample);
   vegetation.group.name = "vegetation";
   scene.add(vegetation.group);
   const leafCount = vegetation.group.children.reduce(

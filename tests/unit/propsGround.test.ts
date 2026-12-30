@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { BIN_POST_H, createLitterBin, createParkBench } from "../../src/world/bench";
 import { ROUNDABOUT_ISLAND_LIFT_M } from "../../src/world/landmarks";
@@ -6,6 +6,11 @@ import { PED_SHOE_LIFT_M, shoeGeometry } from "../../src/world/people";
 import { streetSignPoleHeight } from "../../src/world/signs";
 import { WHEEL_CLEARANCE_M } from "../../src/world/surface";
 import { treeTrunkGeometry } from "../../src/world/vegetation";
+import { loadTreeFixtures } from "./treeFixtures";
+
+beforeAll(async () => {
+  await loadTreeFixtures();
+});
 
 function footGap(root: THREE.Object3D, groundY: number): number {
   const box = new THREE.Box3().setFromObject(root);

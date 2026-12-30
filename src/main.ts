@@ -11,7 +11,6 @@ import { createRideState, type RideState } from "./game/physics";
 import { loadLod2Footprint } from "./game/lod2Footprint";
 import { activeProfileName, readPhoneProfile } from "./game/phoneProfile";
 import { frameStats, perfHoldSecond, perfOverlayWanted, perfRideBlocksSave, rideAlongRoute, showPerfPanel } from "./game/perfRide";
-import { createInstanceCull } from "./world/instanceCull";
 import { settleRideLanding } from "./game/rideCollision";
 import { advanceRide } from "./game/rideStep";
 import { terrainSlope } from "./game/terrainSlope";
@@ -121,7 +120,6 @@ async function boot(): Promise<void> {
   cameraRig.blocked = createCameraBlocked(obstacleSource);
   const bikeBlocked = createBikeBlocked(obstacleSource);
   const phoneProfile = readPhoneProfile();
-  const instanceCull = phoneProfile ? createInstanceCull(world.scene) : null;
   if (perfMode) {
     startScreen.hideImmediate();
     world.traffic.group.visible = false;
@@ -219,12 +217,6 @@ async function boot(): Promise<void> {
       z: world.camera.position.z,
       phone: phoneProfile,
     });
-    instanceCull?.update(
-      world.camera.position.x,
-      world.camera.position.z,
-      ride.mode === "fly",
-      world.camera.position.y - world.sample(ride.x, ride.z),
-    );
     pulseCheckpoints(world.checkpoints, now / 1000);
     hud.update(ride, collected.size, score, null);
     const near = nearestRoad(roadSamples, ride.x, ride.z);
@@ -856,12 +848,6 @@ async function boot(): Promise<void> {
       z: world.camera.position.z,
       phone: phoneProfile,
     });
-    instanceCull?.update(
-      world.camera.position.x,
-      world.camera.position.z,
-      ride.mode === "fly",
-      world.camera.position.y - world.sample(ride.x, ride.z),
-    );
     pulseCheckpoints(world.checkpoints, now / 1000);
 
     const next = nextOpenCheckpoint(collected, ride.lon, ride.lat);

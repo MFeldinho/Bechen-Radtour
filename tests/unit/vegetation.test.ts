@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import {
   crownSitsOnTrunk,
   gardenTreeSize,
@@ -8,6 +8,11 @@ import {
   treeTrunkGeometry,
   trunkStandsOnGround,
 } from "../../src/world/vegetation";
+import { loadTreeFixtures } from "./treeFixtures";
+
+beforeAll(async () => {
+  await loadTreeFixtures();
+});
 
 function triangleCount(kind: "leaf" | "pine" | "bush", lod: "nah" | "fern"): number {
   const geometry = treeModelGeometry(kind, lod);

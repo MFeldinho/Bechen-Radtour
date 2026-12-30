@@ -1,6 +1,6 @@
 export const TREE_LOD = {
-  nearM: 48,
-  farM: 64,
+  nearM: 80,
+  farM: 95,
 };
 
 export const TREE_REBUILD_M = 3;
