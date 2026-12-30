@@ -16,10 +16,9 @@ const ISLAND = ROUNDABOUT_ARC_ISLAND;
 const OUTER_R = 13.4;
 const LANE_R = 10.15;
 const MAIN_SPEED = 12.6;
-const RING_SPEED = 7.4;
+const RING_SPEED = 25 / 3.6;
 const ACCEL = 2.6;
 const BRAKE = 9.5;
-const CYCLIST_SPEED = 4.3;
 
 export interface SimPlayer {
   x: number;
@@ -292,29 +291,174 @@ function ccwDelta(from: number, to: number): number {
   return delta;
 }
 
-function appendRing(samples: Sample[], from: { x: number; z: number }, to: { x: number; z: number }, half: number): void {
-  const a0 = ringAngle(from.x, from.z);
-  const a1 = ringAngle(to.x, to.z);
-  const sweep = Math.max(0.35, ccwDelta(a0, a1));
-  const steps = Math.max(6, Math.ceil(sweep * LANE_R / 1.6));
+const FILLET_R = 8;
+
+function leftOf(yaw: number): { x: number; z: number } {
+  return { x: -Math.cos(yaw), z: Math.sin(yaw) };
+}
+
+function pushArc(
+  samples: Sample[],
+  cx: number,
+  cz: number,
+  from: { x: number; z: number },
+  to: { x: number; z: number },
+  half: number,
+  ring: boolean,
+  heading: { x: number; z: number },
+): void {
+  const a0 = Math.atan2(from.z - cz, from.x - cx);
+  const a1 = Math.atan2(to.z - cz, to.x - cx);
+  let delta = a1 - a0;
+  while (delta > Math.PI) delta -= Math.PI * 2;
+  while (delta < -Math.PI) delta += Math.PI * 2;
+  const shortTangent = { x: -Math.sin(a0) * Math.sign(delta || 1), z: Math.cos(a0) * Math.sign(delta || 1) };
+  const shortAlign = shortTangent.x * heading.x + shortTangent.z * heading.z;
+  const longDelta = delta > 0 ? delta - Math.PI * 2 : delta + Math.PI * 2;
+  const longTangent = { x: -Math.sin(a0) * Math.sign(longDelta || 1), z: Math.cos(a0) * Math.sign(longDelta || 1) };
+  const longAlign = longTangent.x * heading.x + longTangent.z * heading.z;
+  if (shortAlign < -0.05 && longAlign > shortAlign && Math.abs(longDelta) < Math.PI * 1.15) delta = longDelta;
+  const steps = Math.max(4, Math.ceil(Math.abs(delta) * FILLET_R / 1.1));
   for (let i = 1; i <= steps; i++) {
-    const t = i / steps;
-    const ang = a0 - sweep * t;
-    const x = ISLAND.x + Math.cos(ang) * LANE_R;
-    const z = ISLAND.z + Math.sin(ang) * LANE_R;
-    const nang = ang - 0.05;
-    const yaw = yawOf(Math.cos(nang) - Math.cos(ang), Math.sin(nang) - Math.sin(ang));
-    samples.push({ x, z, yaw, half, ring: true, s: 0 });
+    const ang = a0 + delta * (i / steps);
+    samples.push({
+      x: cx + Math.cos(ang) * FILLET_R,
+      z: cz + Math.sin(ang) * FILLET_R,
+      yaw: 0,
+      half,
+      ring,
+      s: 0,
+    });
   }
-  const last = samples[samples.length - 1]!;
-  const exitDist = Math.hypot(to.x - last.x, to.z - last.z);
-  const exitSteps = Math.max(2, Math.ceil(exitDist / 1.2));
-  for (let i = 1; i <= exitSteps; i++) {
-    const t = i / exitSteps;
-    const x = last.x + (to.x - last.x) * t;
-    const z = last.z + (to.z - last.z) * t;
-    samples.push({ x, z, yaw: yawOf(to.x - last.x, to.z - last.z), half, ring: distToIsland(x, z) < OUTER_R + 0.3, s: 0 });
+}
+
+function findFillet(
+  line: { x: number; z: number; yaw: number }[],
+  side: 1 | -1,
+): { index: number; cx: number; cz: number; tx: number; tz: number; x: number; z: number; yaw: number } | null {
+  const targets = [LANE_R + FILLET_R, Math.abs(LANE_R - FILLET_R)];
+  let best: { index: number; cx: number; cz: number; tx: number; tz: number; x: number; z: number; yaw: number; score: number } | null = null;
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1]!;
+    const b = line[i]!;
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.2) continue;
+    const yaw = Math.atan2(-dx / len, -dz / len);
+    const normal = leftOf(yaw);
+    for (const target of targets) {
+      const ox = a.x + normal.x * side * FILLET_R - ISLAND.x;
+      const oz = a.z + normal.z * side * FILLET_R - ISLAND.z;
+      const dirx = dx / len;
+      const dirz = dz / len;
+      const qa = 1;
+      const qb = 2 * (ox * dirx + oz * dirz);
+      const qc = ox * ox + oz * oz - target * target;
+      const disc = qb * qb - 4 * qa * qc;
+      if (disc < 0) continue;
+      const root = Math.sqrt(disc);
+      for (const t of [(-qb - root) / 2, (-qb + root) / 2]) {
+        if (t < -0.4 || t > len + 0.4) continue;
+        const x = a.x + dirx * t;
+        const z = a.z + dirz * t;
+        const cx = x + normal.x * side * FILLET_R;
+        const cz = z + normal.z * side * FILLET_R;
+        const d = Math.hypot(cx - ISLAND.x, cz - ISLAND.z) || 1;
+        const islandDist = distToIsland(x, z);
+        if (islandDist < LANE_R - 0.4 || islandDist > OUTER_R + 10) continue;
+        const score = -islandDist;
+        if (!best || score > best.score) {
+          best = {
+            index: t < len * 0.5 ? i - 1 : i,
+            cx,
+            cz,
+            tx: ISLAND.x + ((cx - ISLAND.x) / d) * LANE_R,
+            tz: ISLAND.z + ((cz - ISLAND.z) / d) * LANE_R,
+            x,
+            z,
+            yaw,
+            score,
+          };
+        }
+      }
+    }
   }
+  return best;
+}
+
+function extendLane(
+  line: { x: number; z: number; yaw: number }[],
+  atStart: boolean,
+): { x: number; z: number; yaw: number }[] {
+  const out = line.map((point) => ({ ...point }));
+  for (let n = 0; n < 24; n++) {
+    const tip = atStart ? out[0]! : out[out.length - 1]!;
+    if (distToIsland(tip.x, tip.z) <= LANE_R + 2) break;
+    const dir = atStart ? -1 : 1;
+    const next = {
+      x: tip.x - Math.sin(tip.yaw) * 1.2 * dir,
+      z: tip.z - Math.cos(tip.yaw) * 1.2 * dir,
+      yaw: tip.yaw,
+    };
+    if (atStart) out.unshift(next);
+    else out.push(next);
+  }
+  return out;
+}
+
+function appendRing(
+  samples: Sample[],
+  inbound: { x: number; z: number; yaw: number }[],
+  outbound: { x: number; z: number; yaw: number }[],
+  half: number,
+): boolean {
+  const inboundLane = extendLane(inbound, false);
+  const outboundLane = extendLane(outbound, true);
+  const entry = findFillet(inboundLane, 1);
+  const exit = findFillet(outboundLane, 1);
+  if (!entry || !exit) return false;
+  samples.length = 0;
+  for (const point of inbound) {
+    if (distToIsland(point.x, point.z) <= distToIsland(entry.x, entry.z) + 0.2) break;
+    samples.push({ ...point, half, ring: false, s: 0 });
+  }
+  samples.push({ x: entry.x, z: entry.z, yaw: entry.yaw, half, ring: false, s: 0 });
+  pushArc(samples, entry.cx, entry.cz, entry, { x: entry.tx, z: entry.tz }, half, false, {
+    x: -Math.sin(entry.yaw),
+    z: -Math.cos(entry.yaw),
+  });
+  const a0 = ringAngle(entry.tx, entry.tz);
+  const a1 = ringAngle(exit.tx, exit.tz);
+  const arrive = { x: -Math.sin(entry.yaw), z: -Math.cos(entry.yaw) };
+  const decreasingTangent = { x: Math.sin(a0), z: -Math.cos(a0) };
+  const dir = decreasingTangent.x * arrive.x + decreasingTangent.z * arrive.z >= 0 ? -1 : 1;
+  let sweep = dir < 0 ? ccwDelta(a0, a1) : ccwDelta(a1, a0);
+  if (sweep < 0.2) sweep += Math.PI * 2;
+  const steps = Math.max(6, Math.ceil((sweep * LANE_R) / 1.4));
+  for (let i = 1; i <= steps; i++) {
+    const ang = a0 + dir * sweep * (i / steps);
+    samples.push({
+      x: ISLAND.x + Math.cos(ang) * LANE_R,
+      z: ISLAND.z + Math.sin(ang) * LANE_R,
+      yaw: 0,
+      half,
+      ring: true,
+      s: 0,
+    });
+  }
+  const exitAng = ringAngle(exit.tx, exit.tz);
+  const exitHeading = dir < 0
+    ? { x: Math.sin(exitAng), z: -Math.cos(exitAng) }
+    : { x: -Math.sin(exitAng), z: Math.cos(exitAng) };
+  pushArc(samples, exit.cx, exit.cz, { x: exit.tx, z: exit.tz }, exit, half, true, exitHeading);
+  samples.push({ x: exit.x, z: exit.z, yaw: exit.yaw, half, ring: false, s: 0 });
+  for (const point of outbound) {
+    if (distToIsland(point.x, point.z) + 0.2 < distToIsland(exit.x, exit.z)) continue;
+    if (Math.hypot(point.x - exit.x, point.z - exit.z) < 0.6) continue;
+    samples.push({ ...point, half, ring: false, s: 0 });
+  }
+  return samples.length > 12;
 }
 
 function finishRoute(id: number, name: string, raw: Sample[], half: number): BuiltRoute {
@@ -365,21 +509,7 @@ function buildRoutes(roads: RoadFeature[]): BuiltRoute[] {
       const inLane = laneOffset(inLine, inbound.half);
       const outLane = laneOffset(outLine, outbound.half);
       const raw: Sample[] = [];
-      for (const point of inLane) {
-        if (distToIsland(point.x, point.z) < OUTER_R + 1.2) break;
-        raw.push({ ...point, half: inbound.half, ring: false, s: 0 });
-      }
-      const entry = raw[raw.length - 1];
-      const exit = outLane.find((point) => distToIsland(point.x, point.z) > OUTER_R + 1.2) ?? outLane[0]!;
-      if (!entry) continue;
-      appendRing(raw, entry, exit, inbound.half);
-      let started = false;
-      for (const point of outLane) {
-        if (!started && distToIsland(point.x, point.z) < OUTER_R + 1.2) continue;
-        started = true;
-        raw.push({ ...point, half: outbound.half, ring: false, s: 0 });
-      }
-      if (raw.length < 12) continue;
+      if (!appendRing(raw, inLane, outLane, inbound.half)) continue;
       routes.push(finishRoute(id, `${inbound.name} → ${outbound.name}`, raw, inbound.half));
       id += 1;
     }
@@ -479,7 +609,7 @@ export function holdPlayerAgainstCars(
 
 export function createTrafficSim(
   roads: RoadFeature[],
-  options: { seed?: number; park?: boolean; cyclists?: boolean } = {},
+  options: { seed?: number; park?: boolean } = {},
 ) {
   const seed = options.seed ?? TRAFFIC_SEED;
   const rand = mulberry32(seed);
@@ -495,7 +625,6 @@ export function createTrafficSim(
   }));
 
   const cars: SimCar[] = [];
-  const cyclists: SimCyclist[] = [];
   const stops = busStops(roads);
   const ends = junctionEnds(roads);
 
@@ -555,7 +684,7 @@ export function createTrafficSim(
     });
   }
 
-  const drivingTarget = Math.max(built.length, 12);
+  const drivingTarget = 8;
   const clearOfCars = (x: number, z: number): boolean =>
     cars.every((other) => Math.hypot(other.x - x, other.z - z) > 9);
   for (let i = 0; i < drivingTarget; i++) {
@@ -564,7 +693,8 @@ export function createTrafficSim(
     const kind = i % 4;
     const spec = carSpec(kind);
     const slot = Math.floor(i / Math.max(1, built.length));
-    let s = slot === 0 ? 10 + rand() * 6 : route.ringEnd + 24 + slot * 28 + rand() * 6;
+    const order = i % Math.max(1, built.length);
+    let s = Math.max(8, route.ringStart - 34 - order * MAIN_SPEED * 6.5 - slot * 110) + rand() * 4;
     let pose = pointOn(route, Math.min(route.length - 4, s));
     for (let n = 0; n < 24 && !clearOfCars(pose.x, pose.z); n++) {
       s += 12;
@@ -589,17 +719,9 @@ export function createTrafficSim(
     });
   }
 
-  if (options.cyclists !== false) {
-    for (let i = 0; i < 8; i++) {
-      const route = built[i % Math.max(1, built.length)];
-      if (!route) break;
-      const s = 90 + i * 36;
-      const pose = pointOn(route, Math.min(route.length - 6, s));
-      cyclists.push({ x: pose.x, z: pose.z, yaw: pose.yaw, routeId: route.id, s: Math.min(route.length - 6, s) });
-    }
-  }
-
   const reserved = new Map<string, number>();
+  let ringHolder: number | null = null;
+  const ringQueue: number[] = [];
 
   const gapAheadOnRoute = (car: SimCar, x: number, z: number, otherHalf: number): number => {
     const route = built[car.routeId];
@@ -626,14 +748,6 @@ export function createTrafficSim(
         gap = Math.min(gap, gapAheadOnRoute(car, other.x, other.z, other.length * 0.5));
       }
     }
-    for (const bike of cyclists) {
-      if (bike.routeId === car.routeId) {
-        const delta = bike.s - car.s;
-        if (delta > 0.2) gap = Math.min(gap, delta - 1.1 - car.length * 0.5);
-      } else {
-        gap = Math.min(gap, gapAheadOnRoute(car, bike.x, bike.z, 1.1));
-      }
-    }
     return gap;
   };
 
@@ -645,7 +759,7 @@ export function createTrafficSim(
     for (let s = car.s + 0.5; s < Math.min(route.length, car.s + 36); s += 0.8) {
       const pose = pointOn(route, s);
       const lateral = Math.hypot(player.x - pose.x, player.z - pose.z);
-      if (lateral < 1.85) best = Math.min(best, s - car.s - car.length * 0.5);
+      if (lateral < pose.half) best = Math.min(best, s - car.s - car.length * 0.5);
     }
     return best;
   };
@@ -653,7 +767,6 @@ export function createTrafficSim(
   const zoneKey = (car: SimCar): string | null => {
     const route = built[car.routeId];
     if (!route) return null;
-    if (car.s > route.ringStart - 22 && car.s < route.ringEnd + 2) return `ring:${car.routeId}`;
     for (const merge of merges) {
       if (car.routeId === merge.routeA && car.s > merge.sA - 16 && car.s < merge.sA + 10) return `merge:${merge.routeA}:${merge.routeB}`;
       if (car.routeId === merge.routeB && car.s > merge.sB - 16 && car.s < merge.sB + 10) return `merge:${merge.routeA}:${merge.routeB}`;
@@ -663,23 +776,38 @@ export function createTrafficSim(
 
   function step(dt: number, player: SimPlayer | null): void {
     const stepDt = Math.max(0, dt);
-    for (const bike of cyclists) {
-      const route = built[bike.routeId];
-      if (!route) continue;
-      bike.s += CYCLIST_SPEED * stepDt;
-      if (bike.s >= route.length - 1) bike.s = 4;
-      const pose = pointOn(route, bike.s);
-      bike.x = pose.x;
-      bike.z = pose.z;
-      bike.yaw = pose.yaw;
+    const occupant = cars.find((car) => {
+      if (car.parked) return false;
+      const route = built[car.routeId];
+      return Boolean(route && car.s >= route.ringStart && car.s <= route.ringEnd + 2);
+    });
+    if (occupant) ringHolder = occupant.id;
+    else if (ringHolder !== null) {
+      const holder = cars.find((car) => car.id === ringHolder);
+      const holderRoute = holder ? built[holder.routeId] : undefined;
+      if (!holder || holder.parked || !holderRoute || holder.s > holderRoute.ringEnd + 2 || holder.s < holderRoute.ringStart - 20) {
+        ringHolder = null;
+      }
     }
+    for (const car of cars) {
+      if (car.parked) continue;
+      const route = built[car.routeId];
+      if (!route || car.s < route.ringStart - 16 || car.s >= route.ringStart) continue;
+      if (!ringQueue.includes(car.id)) ringQueue.push(car.id);
+    }
+    for (let i = ringQueue.length - 1; i >= 0; i--) {
+      const queued = cars.find((car) => car.id === ringQueue[i]);
+      const route = queued ? built[queued.routeId] : undefined;
+      if (!queued || queued.parked || !route || queued.s >= route.ringStart || queued.s < route.ringStart - 20) ringQueue.splice(i, 1);
+    }
+    if (ringHolder === null && ringQueue.length > 0) ringHolder = ringQueue[0]!;
 
     for (const car of cars) {
       if (car.parked) continue;
       const route = built[car.routeId];
       if (!route) continue;
       const pose = pointOn(route, car.s);
-      let target = pose.ring ? RING_SPEED : MAIN_SPEED;
+      let target = pose.ring || car.s > route.ringStart - 28 ? RING_SPEED : MAIN_SPEED;
       const gap = aheadGap(car);
       if (gap < 18) target = Math.min(target, Math.max(0, (gap - STOP_GAP_M) * 0.7));
       if (gap < STOP_GAP_M) target = 0;
@@ -687,29 +815,13 @@ export function createTrafficSim(
       if (pGap < 28) target = Math.min(target, Math.max(0, (pGap - STOP_GAP_M) * 0.45));
       if (pGap < 12) target = 0;
 
-      const selfDist = distToIsland(car.x, car.z);
-      if (car.s < route.ringStart && selfDist < 36 && selfDist >= 22) {
-        const entry = pointOn(route, route.ringStart);
-        const yieldToRing = cars.some((other) => {
-          if (other.parked || other === car) return false;
-          const otherRoute = built[other.routeId];
-          if (!otherRoute) return false;
-          const otherDist = distToIsland(other.x, other.z);
-          const onRing = other.s >= otherRoute.ringStart && other.s <= otherRoute.ringEnd + 4;
-          if (onRing && Math.hypot(other.x - entry.x, other.z - entry.z) < 20) return true;
-          const otherApproaching = other.s < otherRoute.ringStart && otherDist < 36;
-          return otherApproaching && otherDist < selfDist - 0.4 && Math.hypot(other.x - car.x, other.z - car.z) < 16;
-        });
-        if (yieldToRing) target = 0;
-      }
+      if (car.s < route.ringStart && car.s > route.ringStart - 14 && ringHolder !== car.id) target = 0;
 
       const key = zoneKey(car);
       if (key) {
         const holder = reserved.get(key);
-        const onRing = car.s >= route.ringStart && car.s <= route.ringEnd;
         if (holder !== undefined && holder !== car.id) target = 0;
         else reserved.set(key, car.id);
-        if (onRing) reserved.set(`ring:${car.routeId}`, car.id);
       }
 
       const before = car.speed;
@@ -724,8 +836,8 @@ export function createTrafficSim(
         const start = pointOn(route, 6);
         const hidden =
           !player ||
-          (Math.hypot(end.x - player.x, end.z - player.z) > PLAYER_SIGHT_M &&
-            Math.hypot(start.x - player.x, start.z - player.z) > PLAYER_SIGHT_M);
+          (Math.hypot(end.x - player.x, end.z - player.z) > 48 &&
+            Math.hypot(start.x - player.x, start.z - player.z) > 48);
         let respawnS = -1;
         for (let s = 6; s < 48; s += 4) {
           const pose = pointOn(route, s);
@@ -777,7 +889,7 @@ export function createTrafficSim(
 
   return {
     cars,
-    cyclists,
+    cyclists: [] as SimCyclist[],
     routes,
     merges,
     step,
@@ -799,9 +911,6 @@ export function createTrafficSim(
     },
     parkedCount() {
       return cars.filter((car) => car.parked).length;
-    },
-    onCarriageway(x: number, z: number) {
-      return distToIsland(x, z) < OUTER_R + 0.5 || roads.some((road) => road.pts.length > 1);
     },
   };
 }

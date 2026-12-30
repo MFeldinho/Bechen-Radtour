@@ -188,7 +188,7 @@ export function createTraffic(
   const sim = createTrafficSim(roads);
   const carCount = sim.drivingCount();
   const parkedCount = sim.parkedCount();
-  const cyclistCount = 8;
+  const cyclistCount = 0;
   const pedCount = 30;
 
   const kits = [0, 1, 2, 3].map((kind) => createCarKit(kind));
@@ -264,23 +264,6 @@ export function createTraffic(
     });
   });
 
-  const cyclists = Array.from({ length: cyclistCount }, (_, i) => ({
-    path: stitched[(i + 1) % Math.max(1, stitched.length)] ?? ring,
-    dist: 6 + i * 11,
-    speed: 4.1 + (i % 3) * 0.35,
-  }));
-  const bikeMesh = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(0.12, 0.55, 1.45),
-    new THREE.MeshStandardMaterial({ color: 0x2c4036, roughness: 0.5 }),
-    cyclistCount,
-  );
-  const riderMesh = new THREE.InstancedMesh(
-    new THREE.CapsuleGeometry(0.15, 0.5, 4, 8),
-    new THREE.MeshStandardMaterial({ color: 0x3a4654, roughness: 0.58 }),
-    cyclistCount,
-  );
-  group.add(bikeMesh, riderMesh);
-
   const walkPaths = stitched.slice(0, 10);
   const crowd = createCrowd(pedCount);
   group.add(crowd.group);
@@ -301,14 +284,6 @@ export function createTraffic(
     const a = path[i]!;
     const b = path[n]!;
     return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, yaw: a.yaw, half: a.half };
-  };
-
-  const lanePoint = (path: PathPoint[], dist: number, lane: number): PathPoint => {
-    const p = samplePath(path, dist);
-    const onRing = Math.hypot(p.x - ROUNDABOUT_ISLAND.x, p.z - ROUNDABOUT_ISLAND.z) < ROUNDABOUT_OUTER_R + 0.2;
-    if (path === ring || onRing) return p;
-    const right = rightOf(p.yaw);
-    return { x: p.x + right.x * lane, z: p.z + right.z * lane, yaw: p.yaw, half: p.half };
   };
 
   const update = (time: number, dt: number, playerX: number, playerZ: number, flying = false) => {
@@ -406,17 +381,6 @@ export function createTraffic(
     lampMesh.instanceMatrix.needsUpdate = true;
     tailMesh.instanceMatrix.needsUpdate = true;
     if (tailMesh.instanceColor) tailMesh.instanceColor.needsUpdate = true;
-
-    cyclists.forEach((bike, i) => {
-      const agent = sim.cyclists[i];
-      const p = agent ?? lanePoint(bike.path, bike.dist, bike.path === ring ? 0.4 : 2.15);
-      const y = sample(p.x, p.z) + WHEEL_CLEARANCE_M;
-      const bob = Math.sin(time * 8 + i) * 0.025;
-      setMatrix(bikeMesh, i, p.x, y + 0.4, p.z, p.yaw);
-      setMatrix(riderMesh, i, p.x, y + 1.05 + bob, p.z, p.yaw);
-    });
-    bikeMesh.instanceMatrix.needsUpdate = true;
-    riderMesh.instanceMatrix.needsUpdate = true;
 
     pedestrians.forEach((ped, i) => {
       if (!ped.stand) ped.dist += ped.speed * step * 0.7;
