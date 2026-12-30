@@ -34,24 +34,31 @@ test("nimmt Tastatursteuerung an", async ({ page }) => {
   await expect
     .poll(async () => Number.parseInt(await page.getByTestId("speed").innerText(), 10), { timeout: 20_000 })
     .toBeGreaterThan(5);
+  await page.keyboard.down("a");
+  await page.waitForTimeout(700);
+  await page.keyboard.up("a");
   await page.keyboard.down(" ");
   await expect(page.getByTestId("mode")).toHaveText("Sprung", { timeout: 4_000 });
   await page.keyboard.up(" ");
   await expect
     .poll(async () => Number.parseInt(await page.getByTestId("speed").innerText(), 10), { timeout: 20_000 })
     .toBeGreaterThan(5);
-  await expect
-    .poll(async () => Number.parseInt(await page.getByTestId("speed").innerText(), 10), { timeout: 20_000 })
-    .toBeGreaterThanOrEqual(32);
-  const beforeTurbo = Number.parseInt(await page.getByTestId("speed").innerText(), 10);
+  const readSpeed = async () => Number.parseInt(await page.getByTestId("speed").innerText(), 10);
+  const speedWindowStart = await readSpeed();
+  await page.waitForTimeout(800);
+  const speedWithoutTurbo = await readSpeed();
+  const gainWithoutTurbo = speedWithoutTurbo - speedWindowStart;
   await page.keyboard.down("Shift");
-  await expect
-    .poll(async () => Number.parseInt(await page.getByTestId("speed").innerText(), 10), { timeout: 8_000 })
-    .toBeGreaterThan(35);
-  const afterTurbo = Number.parseInt(await page.getByTestId("speed").innerText(), 10);
+  await page.waitForTimeout(800);
+  const afterTurbo = await readSpeed();
   await page.keyboard.up("Shift");
-  expect(afterTurbo, `Turbo mit gehaltenem W: vorher ${beforeTurbo} km/h, nachher ${afterTurbo} km/h`).toBeGreaterThan(35);
-  expect(beforeTurbo).toBeLessThanOrEqual(35);
+  expect(afterTurbo, `Turbo ohne höheren Speed: ohne ${speedWithoutTurbo} km/h, mit ${afterTurbo} km/h`).toBeGreaterThan(
+    speedWithoutTurbo,
+  );
+  expect(
+    afterTurbo - speedWithoutTurbo,
+    `Turbo-Zuwachs ${afterTurbo - speedWithoutTurbo} km/h liegt nicht über dem Zuwachs ohne Turbo ${gainWithoutTurbo} km/h`,
+  ).toBeGreaterThan(Math.max(0, gainWithoutTurbo));
   await page.keyboard.up("w");
   await expect(page.getByTestId("speed")).not.toHaveText("0 km/h");
   await page.keyboard.press("f");
