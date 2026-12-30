@@ -77,3 +77,24 @@ jobs:
             test-results
             playwright-report
           if-no-files-found: ignore
+
+  test:
+    needs: [build, e2e-shard-1, e2e-shard-2]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require success from every job
+        env:
+          BUILD_RESULT: ${{ needs.build.result }}
+          SHARD_1_RESULT: ${{ needs.e2e-shard-1.result }}
+          SHARD_2_RESULT: ${{ needs.e2e-shard-2.result }}
+        run: |
+          set -euo pipefail
+          failed=0
+          for result in "$BUILD_RESULT" "$SHARD_1_RESULT" "$SHARD_2_RESULT"; do
+            echo "job result: $result"
+            if [ "$result" != "success" ]; then
+              failed=1
+            fi
+          done
+          exit "$failed"
