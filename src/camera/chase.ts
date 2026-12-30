@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CAMERA_BACK_M, CAMERA_HEIGHT_M } from "../game/constants";
 import type { RideState } from "../game/physics";
+import { segmentBlocked } from "./obstacles";
 
 const desired = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
@@ -80,10 +81,28 @@ export class ChaseCamera {
       const minY = ground + (this.wheels ? 0.22 : state.mode === "fly" ? 1.6 : 1.15);
       if (this.current.y < minY) this.current.y = minY;
     }
-    if (this.blocked && state.mode !== "fly") {
+    if (this.blocked) {
       origin.set(state.x, state.height + 0.7, state.z);
-      for (let i = 0; i < 8 && this.blocked(this.current.x, this.current.y, this.current.z); i++) {
-        this.current.lerp(origin, 0.28);
+      const blocked = this.blocked;
+      if (segmentBlocked(origin.x, origin.y, origin.z, this.current.x, this.current.y, this.current.z, blocked)) {
+        let clear = 0;
+        let hit = 1;
+        for (let i = 0; i < 12; i++) {
+          const mid = (clear + hit) * 0.5;
+          const x = origin.x + (this.current.x - origin.x) * mid;
+          const y = origin.y + (this.current.y - origin.y) * mid;
+          const z = origin.z + (this.current.z - origin.z) * mid;
+          if (segmentBlocked(origin.x, origin.y, origin.z, x, y, z, blocked)) hit = mid;
+          else clear = mid;
+        }
+        const span = this.current.distanceTo(origin) || 1;
+        const minT = Math.min(1, 1.15 / span);
+        const t = Math.max(minT, clear * 0.96);
+        this.current.set(
+          origin.x + (this.current.x - origin.x) * t,
+          origin.y + (this.current.y - origin.y) * t,
+          origin.z + (this.current.z - origin.z) * t,
+        );
       }
     }
     camera.position.copy(this.current);

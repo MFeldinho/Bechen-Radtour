@@ -30,7 +30,8 @@ import { markCheckpointCollected, pulseCheckpoints, resetCheckpointMarkers } fro
 import { collectRoadSamples, nearestRoad } from "./world/roadside";
 import { ASPHALT_MAIN_LIFT } from "./world/roads";
 import { buildWorld } from "./world/scene";
-import { buildBuildingIndex, insideBuilding } from "./world/spatial";
+import { createBuildingTopLookup } from "./camera/buildingTops";
+import { createCameraBlocked } from "./camera/obstacles";
 
 const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) {
@@ -83,13 +84,32 @@ async function boot(): Promise<void> {
   const minimap = new Minimap(hud.minimapCanvas, data.roads, data.buildings);
   minimap.setCollected(collected);
   const roadSamples = collectRoadSamples(data.roads, 480);
-  const buildingIndex = buildBuildingIndex(data.buildings);
-  const treeSpots =
-    (world.vegetation.group.userData.trees as { x: number; z: number; scale: number }[] | undefined) ?? [];
-  cameraRig.blocked = (x, y, z) => {
-    if (insideBuilding(x, z, buildingIndex.index, buildingIndex.buildings) && y < world.sample(x, z) + 12) return true;
-    return treeSpots.some((tree) => Math.hypot(tree.x - x, tree.z - z) < 1.15 * tree.scale && y < world.sample(tree.x, tree.z) + 5.4 * tree.scale);
-  };
+  const buildingTops = createBuildingTopLookup(data.buildings, world.lod2, world.sample, world.liftAt);
+  const village = world.scene.getObjectByName("village");
+  const hedges = [
+    ...(((village?.userData.hedges as { x: number; z: number; yaw: number; width: number; length: number }[] | undefined) ?? [])),
+    ...(((village?.userData.coreHedges as { x: number; z: number; yaw: number; width: number; length: number }[] | undefined) ?? [])),
+  ];
+  const donkeyData = world.scene.getObjectByName("landmarks")?.userData.donkey as
+    | { origin: { x: number; z: number }; yaw: number; maxLength: number; maxWidth: number; maxHeight: number }
+    | undefined;
+  cameraRig.blocked = createCameraBlocked({
+    insideBuilding: buildingTops.inside,
+    buildingTop: buildingTops.top,
+    ground: world.sample,
+    trees: (world.vegetation.group.userData.trees as { x: number; z: number; scale: number; kind?: "leaf" | "pine" | "bush" }[] | undefined) ?? [],
+    hedges,
+    donkey: donkeyData
+      ? {
+          x: donkeyData.origin.x,
+          z: donkeyData.origin.z,
+          yaw: donkeyData.yaw,
+          halfLength: donkeyData.maxLength * 0.5,
+          halfWidth: donkeyData.maxWidth * 0.5,
+          height: donkeyData.maxHeight,
+        }
+      : null,
+  });
 
   const groundNow = () => world.sample(ride.x, ride.z);
   ride = createRideState(groundNow());

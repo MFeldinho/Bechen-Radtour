@@ -29,6 +29,8 @@ export interface GameWorld {
   vegetation: VegetationRig;
   traffic: TrafficRig;
   data: WorldData;
+  lod2: { center: [number, number]; topElevationM: number; measuredHeight?: number; osmIndices?: number[] }[];
+  liftAt: (x: number, z: number) => number;
 }
 
 function mobileLike(): boolean {
@@ -80,7 +82,9 @@ export async function buildWorld(container: HTMLElement): Promise<GameWorld> {
     loadWorldData(),
     loadWorldTextures(),
     loadTerrainGrid(),
-    fetchJson<{ buildings: { center: [number, number]; topElevationM: number }[] }>("bechen-lod2-meta.json").catch(() => ({
+    fetchJson<{
+      buildings: { center: [number, number]; topElevationM: number; measuredHeight?: number; osmIndices?: number[] }[];
+    }>("bechen-lod2-meta.json").catch(() => ({
       buildings: [],
     })),
   ]);
@@ -168,5 +172,7 @@ export async function buildWorld(container: HTMLElement): Promise<GameWorld> {
     vegetation,
     traffic,
     data,
+    lod2: lod2Meta.buildings,
+    liftAt: hill.liftAt,
   };
 }

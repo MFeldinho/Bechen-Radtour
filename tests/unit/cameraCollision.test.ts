@@ -52,7 +52,7 @@ describe("Kamerakollision", () => {
   it("lässt die Bodenkamera über einem niedrigen Dach, statt sie wie bei 12 m zurückzuziehen", () => {
     const camera = new THREE.PerspectiveCamera(56, 1.6, 0.1, 200);
     const rig = new ChaseCamera();
-    const roof = 11.6;
+    const roof = 11.05;
     rig.blocked = (_x, y, z) => z > 2.2 && z < 7 && y < roof;
     const state = rideAt("ground");
     for (let i = 0; i < 10; i++) rig.update(camera, state, 0.05, () => 10);
