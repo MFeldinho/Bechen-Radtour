@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { test, waitForQa, waitUntilReady } from "./helpers";
+import { test, waitForQa } from "./helpers";
 
 test("schließt die Kreiselzufahrten ohne Grasfuge", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop", "nur Desktop");
