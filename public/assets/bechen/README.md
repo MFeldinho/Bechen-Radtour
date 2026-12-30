@@ -24,6 +24,10 @@ Schieferdächer lassen sich mit einem dunkleren Materialton (z. B. 0.55–0.7) s
 `compressed/` enthält gzip-Kopien der Hauptdateien. Entweder die Originaldateien oder die gzip-Kopien ausliefern, nicht beide.
 `_raw/` und `_scripts/` nicht mit ausliefern.
 
+## Selbst erzeugte Texturen
+
+`src/world/treeAtlas.ts` zeichnet den Baumatlas zur Laufzeit: Rinde und ruhige Blattgruppen, ohne fremde Bilddatei.
+
 ## Lizenzen
 
 - Geobasis NRW: Datenlizenz Deutschland – Zero – Version 2.0

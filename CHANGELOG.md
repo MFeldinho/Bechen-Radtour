@@ -42,6 +42,15 @@ Physik und Fahrgefühl.
 - Rad und Kamera prüfen dieselben LoD2-Dachdreiecke; Carports, Überdachungen und Brücken bleiben frei
 - Ein Stopp an der Wand behält den Turbo, kurze Tasten bleiben bis zum Rechenschritt gemerkt, und das Rad blockiert an Gebäuden unabhängig von der Dachhöhe
 
+## R4
+
+Vegetation.
+
+- Laubbäume, Nadelbäume und Büsche haben Kronen aus Blattflächen und Rinde auf einem gemeinsamen Atlas
+- Gartenbäume stehen in der Vegetation, die Standorte und coreTrees bleiben
+- Nah und fern sind zwei Stufen, nur die nahe wirft Schatten, die Wechselentfernungen stehen an der Vegetationsgruppe
+- Die Messprüfung nutzt feste Dreiecksgrenzen bei t=10 und t=25
+
 ## R7
 
 Handy-Performance.
