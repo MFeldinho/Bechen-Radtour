@@ -1330,29 +1330,6 @@ function densifyOrtskern(
   shrubMesh.count = shrubs.length;
   finish(shrubMesh, root);
 
-  const trunkMesh = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.16, 0.22, 1.7, 8),
-    new THREE.MeshStandardMaterial({ color: 0x5a3c28, roughness: 0.86 }),
-    Math.max(1, trees.length),
-  );
-  const crownMesh = new THREE.InstancedMesh(
-    gardenCanopyGeometry(0.78, 1.55),
-    new THREE.MeshStandardMaterial({ color: 0x3a7a32, roughness: 0.86 }),
-    Math.max(1, trees.length),
-  );
-  const crownTints = [0x3a7a32, 0x2f6a2c, 0x4a8a38, 0x356830];
-  const crownColor = new THREE.Color();
-  crownMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, trees.length) * 3), 3);
-  trees.forEach((item, i) => {
-    place(trunkMesh, i, item.x, item.y + 0.85, item.z, 0, item.s);
-    place(crownMesh, i, item.x, item.y, item.z, hashString(`${item.z}:crown`) * Math.PI * 2, item.s);
-    crownMesh.setColorAt(i, crownColor.setHex(crownTints[Math.floor(hashString(`${item.x}:tint`) * 4)]!));
-  });
-  trunkMesh.count = trees.length;
-  crownMesh.count = trees.length;
-  if (crownMesh.instanceColor) crownMesh.instanceColor.needsUpdate = true;
-  finish(trunkMesh, root);
-  finish(crownMesh, root);
   root.userData.coreTrees = trees.map((item) => ({ x: item.x, y: item.y, z: item.z, s: item.s }));
 
   const driveMesh = new THREE.InstancedMesh(

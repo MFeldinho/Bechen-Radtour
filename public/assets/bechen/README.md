@@ -24,8 +24,13 @@ Schieferdächer lassen sich mit einem dunkleren Materialton (z. B. 0.55–0.7) s
 `compressed/` enthält gzip-Kopien der Hauptdateien. Entweder die Originaldateien oder die gzip-Kopien ausliefern, nicht beide.
 `_raw/` und `_scripts/` nicht mit ausliefern.
 
+## Bäume
+
+Die nahen Baummodelle stammen aus dem kostenlosen Teil von Quaternius Stylized Nature MegaKit: `CommonTree_5`, `Pine_5` und `Bush_Common`. Die ferne Stufe ist eine vorab gerenderte gekreuzte Fläche desselben Baums; der Stamm steckt im Bild. `node scripts/bake-trees.mjs` erzeugt Atlas und Baumdateien neu. Die Quellmodelle liegen unter `scripts/tree-sources/`. Gemeinsame Textur und Modelle liegen unter `public/assets/trees/`.
+
 ## Lizenzen
 
 - Geobasis NRW: Datenlizenz Deutschland – Zero – Version 2.0
 - OpenStreetMap: © OpenStreetMap contributors, ODbL 1.0
 - Poly Haven: CC0 1.0
+- Quaternius Stylized Nature MegaKit: CC0 1.0, https://quaternius.com/packs/stylizednaturemegakit.html

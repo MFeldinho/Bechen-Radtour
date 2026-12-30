@@ -42,6 +42,20 @@ Physik und Fahrgefühl.
 - Rad und Kamera prüfen dieselben LoD2-Dachdreiecke; Carports, Überdachungen und Brücken bleiben frei
 - Ein Stopp an der Wand behält den Turbo, kurze Tasten bleiben bis zum Rechenschritt gemerkt, und das Rad blockiert an Gebäuden unabhängig von der Dachhöhe
 
+## R4
+
+Vegetation.
+
+- Laubbäume, Nadelbäume und Büsche nutzen Quaternius Stylized Nature MegaKit auf einem gemeinsamen Atlas
+- Gartenbäume stehen in der Vegetation, die Standorte und coreTrees bleiben
+- Nah und fern sind zwei Stufen, nur die nahe wirft Schatten, die Wechselentfernungen stehen an der Vegetationsgruppe
+- Die Messprüfung nutzt feste Dreiecksgrenzen bei t=10 und t=25
+- Stamm und Krone teilen ein Modell, die Stämme werfen wieder Schatten, und die Bäume werden erst nach etwa 3 m Kamerabewegung neu einsortiert
+- Gartenbäume bleiben in der Höhe nahe am Stand auf main und werden gleichmäßig skaliert
+- Die ferne Stufe ist eine vorab erzeugte gekreuzte Fläche, der Wechsel liegt zwischen 80 und 100 m
+- Auf dem Handy blendet nur noch die Vegetation Bäume jenseits von 800 m aus, damit die Detailstufen erhalten bleiben
+- Baumdateien laden unter dem Pages-Unterpfad, Büsche sind grün, und die Waldbaumhöhe folgt dem Stand auf main
+
 ## R7
 
 Handy-Performance.

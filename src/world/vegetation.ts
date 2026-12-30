@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { AreaFeature, BuildingFeature, RoadFeature } from "../game/worldData";
 import { hashString, pointInPolygon, polygonCentroid } from "./geom";
 import { mergeMeshesByMaterial } from "./merge";
@@ -13,6 +12,10 @@ import {
 } from "./bench";
 import { collectRoadSamples, onCarriageway, roadHalfWidth } from "./roadside";
 import { buildBuildingIndex, buildRoadIndex, insideBuilding, nearRoad, plantableAreas } from "./spatial";
+import { loadTreeAtlas, loadTreeModels, sourceTreeGeometry, type LodName, type TreeKind } from "./treeModels";
+import { lodLevel, packTreeInstances, TREE_LOD, treeRebuildNeeded } from "./treeLod";
+
+export type { LodName, TreeKind };
 
 interface TreeInstance {
   x: number;
@@ -26,7 +29,8 @@ interface TreeInstance {
 
 export interface VegetationRig {
   group: THREE.Group;
-  update: (time: number) => void;
+  update: (time: number, view?: { x: number; z: number; phone: boolean }) => void;
+  addGardenTrees: (trees: { x: number; y: number; z: number; s: number }[]) => void;
 }
 
 const LEAF_COLORS = [0x3f5130, 0x354628, 0x4a5836, 0x2f4026];
@@ -226,246 +230,324 @@ transformed.x += sway;
 transformed.z += sway * 0.45;`,
       );
   };
-  material.customProgramCacheKey = () => `sway-${amount}`;
+  material.customProgramCacheKey = () => `sway-bark-${amount}`;
   return { material, uniforms };
 }
 
-function foliageMaterial(color: number, sway: number) {
-  const material = new THREE.MeshStandardMaterial({
-    color,
-    roughness: 0.78,
-    metalness: 0.0,
-    envMapIntensity: 0.22,
-  });
-  return enableSway(material, sway);
+interface PlantedTree {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  scaleY: number;
+  yaw: number;
+  kind: TreeKind;
+  color: THREE.Color;
+  lod: LodName;
 }
 
-function organicBlob(radius: number, detail: number, seed: number, squashY: number): THREE.BufferGeometry {
-  const geo = new THREE.IcosahedronGeometry(radius, detail);
-  const pos = geo.attributes.position;
-  if (pos) {
-    for (let i = 0; i < pos.count; i++) {
-      const x = pos.getX(i);
-      const y = pos.getY(i);
-      const z = pos.getZ(i);
-      const wobble =
-        1 +
-        0.12 * Math.sin(x * 2.4 + seed) * Math.cos(z * 2.1 + seed * 0.6) +
-        0.08 * Math.sin(y * 3.3 + seed * 1.4);
-      pos.setXYZ(i, x * wobble, y * wobble * squashY, z * wobble);
+function foliageAttribute(geometry: THREE.BufferGeometry): THREE.BufferAttribute {
+  const attribute = geometry.getAttribute("_foliage") ?? geometry.getAttribute("foliage");
+  if (!attribute) throw new Error("Laubmarkierung fehlt");
+  return attribute as THREE.BufferAttribute;
+}
+
+function crownMinY(geometry: THREE.BufferGeometry): number {
+  const position = geometry.getAttribute("position");
+  const foliage = foliageAttribute(geometry);
+  let min = Infinity;
+  for (let i = 0; i < position.count; i++) {
+    if (foliage.getX(i) > 0.5) min = Math.min(min, position.getY(i));
+  }
+  return Number.isFinite(min) ? min : 0;
+}
+
+function copyTriangles(source: THREE.BufferGeometry, keep: (index: number) => boolean): THREE.BufferGeometry {
+  const position = source.getAttribute("position");
+  const normal = source.getAttribute("normal");
+  const uv = source.getAttribute("uv");
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+  const triangles = Math.floor(position.count / 3);
+  for (let t = 0; t < triangles; t++) {
+    const a = t * 3;
+    if (!keep(a) || !keep(a + 1) || !keep(a + 2)) continue;
+    for (let k = 0; k < 3; k++) {
+      const i = a + k;
+      positions.push(position.getX(i), position.getY(i), position.getZ(i));
+      if (normal) normals.push(normal.getX(i), normal.getY(i), normal.getZ(i));
+      if (uv) uvs.push(uv.getX(i), uv.getY(i));
     }
-    pos.needsUpdate = true;
   }
-  geo.computeVertexNormals();
-  return geo;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  if (normals.length) geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+  if (uvs.length) geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.computeBoundingBox();
+  return geometry;
 }
 
-function mergeParts(parts: THREE.BufferGeometry[], label: string): THREE.BufferGeometry {
-  const ready = parts.map((part) => (part.index ? part.toNonIndexed() : part));
-  const merged = mergeGeometries(ready, false);
-  for (const part of parts) part.dispose();
-  for (const part of ready) {
-    if (!parts.includes(part)) part.dispose();
+function trunkStub(): THREE.BufferGeometry {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute([-0.02, 0, -0.02, 0.02, 0, -0.02, 0, 0.02, 0], 3),
+  );
+  geometry.setAttribute("normal", new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute([0.05, 0.5, 0.06, 0.5, 0.055, 0.51], 2));
+  geometry.computeBoundingBox();
+  return geometry;
+}
+
+export function treeTrunkGeometry(kind: TreeKind, lod: LodName): THREE.BufferGeometry {
+  const source = sourceTreeGeometry(kind, lod);
+  const foliage = foliageAttribute(source);
+  const position = source.getAttribute("position");
+  const crown = crownMinY(source);
+  const trunk = copyTriangles(source, (index) => foliage.getX(index) <= 0.5 && position.getY(index) <= crown + 1.15);
+  if ((trunk.getAttribute("position")?.count ?? 0) === 0) {
+    trunk.dispose();
+    return trunkStub();
   }
-  if (!merged) {
-    throw new Error(`${label} konnte nicht zusammengeführt werden.`);
-  }
-  merged.computeVertexNormals();
-  return merged;
+  return trunk;
 }
 
-function makeLeafCanopy(): THREE.BufferGeometry {
-  const clusters: Array<[number, number, number, number, number]> = [
-    [0, 4.15, 0, 1.55, 0.2],
-    [0.95, 3.55, 0.35, 1.22, 1.1],
-    [-0.88, 3.62, -0.28, 1.18, 2.0],
-    [0.28, 3.35, -0.92, 1.12, 2.8],
-    [-0.22, 4.85, 0.42, 1.05, 3.6],
-    [0.55, 4.55, -0.48, 0.92, 4.4],
-    [-0.62, 2.95, 0.7, 0.86, 5.2],
-    [0.78, 3.05, -0.62, 0.8, 6.1],
-  ];
-  const parts = clusters.map(([x, y, z, radius, seed]) => {
-    const blob = organicBlob(radius, 1, seed, 0.86);
-    blob.translate(x, y, z);
-    return blob;
-  });
-  return mergeParts(parts, "Laubkrone");
+export function treeCrownGeometry(kind: TreeKind, lod: LodName): THREE.BufferGeometry {
+  const source = sourceTreeGeometry(kind, lod);
+  const foliage = foliageAttribute(source);
+  return copyTriangles(source, (index) => foliage.getX(index) > 0.5);
 }
 
-export function leafCanopyFaceCount(): number {
-  const geometry = makeLeafCanopy();
-  const faces = geometry.index ? geometry.index.count / 3 : geometry.getAttribute("position").count / 3;
-  geometry.dispose();
-  return faces;
+export function treeModelGeometry(kind: TreeKind, lod: LodName): THREE.BufferGeometry {
+  const geometry = sourceTreeGeometry(kind, lod).clone();
+  geometry.computeBoundingBox();
+  return geometry;
 }
 
-function makeBushCanopy(): THREE.BufferGeometry {
-  const clusters: Array<[number, number, number, number, number]> = [
-    [0, 0.72, 0, 0.62, 0.4],
-    [0.38, 0.58, 0.16, 0.46, 1.3],
-    [-0.34, 0.55, -0.12, 0.44, 2.2],
-    [0.05, 0.95, -0.22, 0.38, 3.1],
-  ];
-  const parts = clusters.map(([x, y, z, radius, seed]) => {
-    const blob = organicBlob(radius, 0, seed, 0.78);
-    blob.translate(x, y, z);
-    return blob;
-  });
-  return mergeParts(parts, "Strauchkrone");
-}
-
-function makePineCrown(): THREE.BufferGeometry {
-  const layers: Array<[number, number, number]> = [
-    [1.28, 2.05, 2.15],
-    [2.45, 1.72, 2.05],
-    [3.55, 1.38, 1.9],
-    [4.55, 1.02, 1.7],
-    [5.45, 0.62, 1.45],
-  ];
-  const parts = layers.map(([y, radius, height], index) => {
-    const cone = new THREE.ConeGeometry(radius, height, 9, 1);
-    cone.translate(0, y + height * 0.42, 0);
-    const pos = cone.attributes.position;
-    if (pos) {
-      for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i);
-        const z = pos.getZ(i);
-        const wobble = 1 + 0.04 * Math.sin(x * 3.2 + index) * Math.cos(z * 2.6);
-        pos.setX(i, x * wobble);
-        pos.setZ(i, z * wobble);
-      }
-      pos.needsUpdate = true;
-    }
-    cone.computeVertexNormals();
-    return cone;
-  });
-  return mergeParts(parts, "Tannenkrone");
-}
-
-export function leafTrunkGeometry(): THREE.BufferGeometry {
-  const geo = new THREE.CylinderGeometry(0.15, 0.3, 3.35, 10, 6);
-  geo.translate(0, 1.68, 0);
-  const pos = geo.attributes.position;
-  if (pos) {
-    for (let i = 0; i < pos.count; i++) {
-      const y = pos.getY(i);
-      pos.setX(i, pos.getX(i) + Math.sin(y * 0.55) * 0.1);
-    }
-    pos.needsUpdate = true;
-  }
-  geo.computeVertexNormals();
-  return geo;
-}
-
-export function pineTrunkGeometry(): THREE.BufferGeometry {
-  return new THREE.CylinderGeometry(0.09, 0.16, 1.35, 8).translate(0, 0.68, 0);
-}
-
-function branchGeometry(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [];
-  const add = (yaw: number, y: number, len: number, rise: number) => {
-    const geo = new THREE.CylinderGeometry(0.035, 0.07, len, 6, 1);
-    geo.translate(0, len * 0.5, 0);
-    geo.rotateZ(Math.PI / 2 - rise);
-    geo.rotateY(yaw);
-    geo.translate(0, y, 0);
-    parts.push(geo);
+function geometrySize(geometry: THREE.BufferGeometry): { height: number; width: number } {
+  geometry.computeBoundingBox();
+  const box = geometry.boundingBox!;
+  return {
+    height: box.max.y - Math.min(0, box.min.y),
+    width: Math.max(box.max.x - box.min.x, box.max.z - box.min.z),
   };
-  add(0.3, 2.15, 1.25, 0.42);
-  add(2.05, 2.4, 1.15, 0.5);
-  add(3.75, 2.62, 1.05, 0.38);
-  add(5.15, 2.25, 1.2, 0.46);
-  const merged = mergeGeometries(parts, false);
-  for (const part of parts) part.dispose();
-  if (!merged) {
-    throw new Error("Astgeometrie konnte nicht zusammengeführt werden.");
-  }
-  merged.computeVertexNormals();
-  return merged;
 }
 
-function finishInstanced(mesh: THREE.InstancedMesh, group: THREE.Group): void {
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  mesh.instanceMatrix.needsUpdate = true;
-  mesh.computeBoundingSphere();
-  mesh.computeBoundingBox();
-  mesh.frustumCulled = false;
-  group.add(mesh);
+export function treeModelSize(kind: TreeKind, lod: LodName): { height: number; width: number } {
+  const geometry = treeModelGeometry(kind, lod);
+  const size = geometrySize(geometry);
+  geometry.dispose();
+  return size;
 }
 
-export function createVegetation(
+const MAIN_GARDEN = { height: 2.1379, width: 1.3551 };
+const MAIN_HEIGHT = { leaf: 5.837110996246338, pine: 6.783999919891357, bush: 1.2002830505371094 };
+
+export function treeFitScale(kind: TreeKind): number {
+  const size = treeModelSize(kind, "nah");
+  return MAIN_HEIGHT[kind] / size.height;
+}
+
+export function gardenTreeScales(scale: number): { xz: number; y: number } {
+  const size = treeModelSize("leaf", "nah");
+  const uniform = (MAIN_GARDEN.height / size.height) * scale;
+  return { xz: uniform, y: uniform };
+}
+
+export function gardenTreeSize(scale: number): { height: number; width: number } {
+  const size = treeModelSize("leaf", "nah");
+  const garden = gardenTreeScales(scale);
+  return { height: size.height * garden.y, width: size.width * garden.xz };
+}
+
+export function trunkStandsOnGround(geometry: THREE.BufferGeometry): boolean {
+  geometry.computeBoundingBox();
+  return Math.abs(geometry.boundingBox?.min.y ?? 99) < 0.05;
+}
+
+export function crownSitsOnTrunk(crown: THREE.BufferGeometry, trunk: THREE.BufferGeometry): boolean {
+  crown.computeBoundingBox();
+  trunk.computeBoundingBox();
+  const crownBottom = crown.boundingBox?.min.y ?? 99;
+  const trunkTop = trunk.boundingBox?.max.y ?? 0;
+  return crownBottom <= trunkTop + 0.02 && crownBottom >= trunkTop - 1.2;
+}
+
+export async function createVegetation(
   areas: AreaFeature[],
   roads: RoadFeature[],
   buildings: BuildingFeature[],
   sample: (x: number, z: number) => number,
-): VegetationRig {
+): Promise<VegetationRig> {
+  await loadTreeModels();
   const trees = scatterTrees(areas, roads, buildings, sample);
-  const leaves = trees.filter((tree) => tree.kind === "leaf");
-  const pines = trees.filter((tree) => tree.kind === "pine");
-  const bushes = trees.filter((tree) => tree.kind === "bush");
   const group = new THREE.Group();
   group.userData.treeTotal = trees.length;
   group.userData.firstTree = trees[0] ?? null;
   group.userData.trees = trees.map((tree) => ({ x: tree.x, y: tree.y, z: tree.z, scale: tree.scale, kind: tree.kind }));
-  const swayUniforms: { uTime: { value: number } }[] = [];
+  group.userData.lodNearM = TREE_LOD.nearM;
+  group.userData.lodFarM = TREE_LOD.farM;
+  group.userData.lodHysteresisM = TREE_LOD.farM - TREE_LOD.nearM;
+  group.userData.phoneLimitM = 800;
 
-  const bark = new THREE.MeshStandardMaterial({ color: 0x6b4a32, roughness: 0.9, metalness: 0.02 });
-  const leafTrunks = new THREE.InstancedMesh(leafTrunkGeometry(), bark, Math.max(1, leaves.length));
-  const pineTrunks = new THREE.InstancedMesh(pineTrunkGeometry(), bark, Math.max(1, pines.length));
-  const branches = new THREE.InstancedMesh(branchGeometry(), bark, Math.max(1, leaves.length));
+  const atlas = await loadTreeAtlas();
+  const sway = enableSway(
+    new THREE.MeshStandardMaterial({
+      map: atlas,
+      alphaTest: 0.35,
+      roughness: 1,
+      metalness: 0,
+      side: THREE.DoubleSide,
+    }),
+    0.035,
+  );
+  sway.material.onBeforeCompile = ((previous) => (shader, renderer) => {
+    previous?.(shader, renderer);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute float _foliage;\nvarying float vFoliage;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFoliage = _foliage;");
+    const fixedNormal = THREE.ShaderChunk.normal_fragment_begin.replace("normal *= faceDirection;", "normal *= 1.0;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vFoliage;")
+      .replace("#include <normal_fragment_begin>", fixedNormal)
+      .replace("normal *= faceDirection;", "normal *= 1.0;")
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+#if defined( USE_COLOR ) || defined( USE_INSTANCING_COLOR )
+if (vFoliage < 0.5) diffuseColor.rgb /= max(vColor.rgb, vec3(0.001));
+#endif`,
+      );
+  })(sway.material.onBeforeCompile);
+  sway.material.customProgramCacheKey = () => "tree-atlas-a";
+  const depth = new THREE.MeshDepthMaterial({
+    depthPacking: THREE.RGBADepthPacking,
+    map: atlas,
+    alphaTest: 0.35,
+    side: THREE.DoubleSide,
+  });
 
-  const leafMats = LEAF_COLORS.map((tint) => foliageMaterial(tint, 0.04));
-  leafMats.forEach((entry) => swayUniforms.push(entry.uniforms));
-  const canopyGeo = makeLeafCanopy();
-  const canopies = leafMats.map((entry, index) => {
-    const subset = leaves.filter((tree) => tree.tint === index);
-    const mesh = new THREE.InstancedMesh(canopyGeo, entry.material, Math.max(1, subset.length));
-    subset.forEach((tree, i) => setInstance(mesh, i, tree.x, tree.y, tree.z, tree.scale, tree.yaw));
-    mesh.count = subset.length;
+  const planted: PlantedTree[] = trees.map((tree, index) => {
+    const fit = treeFitScale(tree.kind);
+    return {
+      id: `t${index}`,
+      x: tree.x,
+      y: tree.y,
+      z: tree.z,
+      scale: tree.scale * fit,
+      scaleY: tree.scale * fit,
+      yaw: tree.yaw,
+      kind: tree.kind,
+      color: new THREE.Color(0xffffff).lerp(new THREE.Color(LEAF_COLORS[tree.tint] ?? LEAF_COLORS[0]!), 0.28),
+      lod: "fern",
+    };
+  });
+
+  const capacity = Math.max(1, planted.length + 1600);
+  const kinds: TreeKind[] = ["leaf", "pine", "bush"];
+  const lodMeshes = new Map<string, THREE.InstancedMesh>();
+  const makeMesh = (kind: TreeKind, lod: LodName) => {
+    const geometry = treeModelGeometry(kind, lod);
+    const crown = treeCrownGeometry(kind, lod);
+    const trunk = treeTrunkGeometry(kind, lod);
+    crown.computeBoundingBox();
+    trunk.computeBoundingBox();
+    const mesh = new THREE.InstancedMesh(geometry, sway.material, capacity);
     mesh.name = "tree";
-    finishInstanced(mesh, group);
+    mesh.userData.lod = lod;
+    mesh.userData.crownMinY = crown.boundingBox?.min.y ?? 0;
+    mesh.userData.trunkMaxY = trunk.boundingBox?.max.y ?? 0;
+    mesh.customDepthMaterial = depth;
+    mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
+    mesh.castShadow = lod === "nah";
+    mesh.receiveShadow = false;
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    crown.dispose();
+    trunk.dispose();
+    group.add(mesh);
     return mesh;
-  });
-
-  const needle = foliageMaterial(0x2c4a38, 0.028);
-  swayUniforms.push(needle.uniforms);
-  const pineTops = new THREE.InstancedMesh(makePineCrown(), needle.material, Math.max(1, pines.length));
-
-  const hedge = foliageMaterial(0x5d9a4e, 0.018);
-  swayUniforms.push(hedge.uniforms);
-  const bushMesh = new THREE.InstancedMesh(makeBushCanopy(), hedge.material, Math.max(1, bushes.length));
-
-  leaves.forEach((tree, i) => {
-    setInstance(leafTrunks, i, tree.x, tree.y, tree.z, tree.scale, tree.yaw);
-    setInstance(branches, i, tree.x, tree.y, tree.z, tree.scale, tree.yaw);
-  });
-  pines.forEach((tree, i) => {
-    setInstance(pineTrunks, i, tree.x, tree.y, tree.z, tree.scale, tree.yaw);
-    setInstance(pineTops, i, tree.x, tree.y, tree.z, tree.scale, tree.yaw);
-  });
-  bushes.forEach((tree, i) => setInstance(bushMesh, i, tree.x, tree.y, tree.z, tree.scale, tree.yaw));
-
-  for (const mesh of [leafTrunks, pineTrunks, branches, pineTops]) {
-    mesh.name = "tree";
-    finishInstanced(mesh, group);
+  };
+  for (const kind of kinds) {
+    for (const lod of ["nah", "fern"] as const) lodMeshes.set(`${kind}:${lod}`, makeMesh(kind, lod));
   }
-  bushMesh.name = "bush";
-  finishInstanced(bushMesh, group);
-  leafTrunks.count = leaves.length;
-  branches.count = leaves.length;
-  pineTrunks.count = pines.length;
-  pineTops.count = pines.length;
-  bushMesh.count = bushes.length;
-  void canopies;
+
+  const prepared = new Map<string, { matrix: THREE.Matrix4; color: THREE.Color; tree: PlantedTree }>();
+  const prepare = () => {
+    prepared.clear();
+    const dummy = new THREE.Object3D();
+    for (const tree of planted) {
+      dummy.position.set(tree.x, tree.y, tree.z);
+      dummy.rotation.set(0, tree.yaw, 0);
+      dummy.scale.set(tree.scale, tree.scaleY, tree.scale);
+      dummy.updateMatrix();
+      prepared.set(tree.id, { matrix: dummy.matrix.clone(), color: tree.color, tree });
+    }
+  };
+  prepare();
+
+  let lastX = Number.NaN;
+  let lastZ = Number.NaN;
+  let lastPhone = false;
+  group.userData.rebuildCount = 0;
+  const rebuild = (cameraX: number, cameraZ: number, phone: boolean) => {
+    if (Number.isFinite(lastX) && !treeRebuildNeeded(lastX, lastZ, cameraX, cameraZ) && phone === lastPhone) return;
+    lastX = cameraX;
+    lastZ = cameraZ;
+    lastPhone = phone;
+    group.userData.rebuildCount = (group.userData.rebuildCount as number) + 1;
+    for (const tree of planted) {
+      const distance = Math.hypot(tree.x - cameraX, tree.z - cameraZ);
+      tree.lod = phone && distance > 800 ? tree.lod : lodLevel(distance, tree.lod);
+    }
+    for (const kind of kinds) {
+      for (const lod of ["nah", "fern"] as const) {
+        const mesh = lodMeshes.get(`${kind}:${lod}`)!;
+        const visible = planted.filter((tree) => tree.kind === kind && !(phone && Math.hypot(tree.x - cameraX, tree.z - cameraZ) > 800));
+        const packed = packTreeInstances(
+          visible.map((tree) => ({ id: tree.id, color: [tree.color.r, tree.color.g, tree.color.b], lod: tree.lod, tree })),
+          lod,
+        );
+        packed.forEach((item, index) => {
+          const ready = prepared.get(item.id)!;
+          mesh.setMatrixAt(index, ready.matrix);
+          mesh.setColorAt(index, ready.color);
+        });
+        mesh.count = packed.length;
+        mesh.instanceMatrix.needsUpdate = true;
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      }
+    }
+  };
+  rebuild(0, 0, false);
 
   return {
     group,
-    update(time: number) {
-      for (const uniform of swayUniforms) {
-        uniform.uTime.value = time;
-      }
+    addGardenTrees(gardenTrees) {
+      gardenTrees.forEach((tree, index) => {
+        planted.push({
+          id: `g${index}`,
+          x: tree.x,
+          y: tree.y,
+          z: tree.z,
+          scale: gardenTreeScales(tree.s).xz,
+          scaleY: gardenTreeScales(tree.s).y,
+          yaw: tree.x * 0.2,
+          kind: "leaf",
+          color: new THREE.Color(0xffffff).lerp(new THREE.Color(LEAF_COLORS[index % LEAF_COLORS.length]!), 0.28),
+          lod: "fern",
+        });
+      });
+      group.userData.treeTotal = planted.length;
+      prepare();
+      lastX = Number.NaN;
+      rebuild(0, 0, false);
+    },
+    update(time: number, view?: { x: number; z: number; phone: boolean }) {
+      sway.uniforms.uTime.value = time;
+      if (view) rebuild(view.x, view.z, view.phone);
     },
   };
 }
