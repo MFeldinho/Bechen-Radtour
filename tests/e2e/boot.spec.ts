@@ -31,6 +31,21 @@ test("nimmt Tastatursteuerung an", async ({ page }) => {
   await waitUntilReady(page);
   await page.keyboard.down("w");
   await expect(page.getByTestId("speed")).not.toHaveText("0 km/h");
+  await expect
+    .poll(async () => Number.parseInt(await page.getByTestId("speed").innerText(), 10), { timeout: 20_000 })
+    .toBeGreaterThan(5);
+  await page.keyboard.down(" ");
+  await expect(page.getByTestId("mode")).toHaveText("Sprung", { timeout: 4_000 });
+  await page.keyboard.up(" ");
+  await expect
+    .poll(async () => Number.parseInt(await page.getByTestId("speed").innerText(), 10), { timeout: 20_000 })
+    .toBeGreaterThan(5);
+  const beforeTurbo = Number.parseInt(await page.getByTestId("speed").innerText(), 10);
+  await page.keyboard.down("Shift");
+  await page.waitForTimeout(700);
+  const afterTurbo = Number.parseInt(await page.getByTestId("speed").innerText(), 10);
+  await page.keyboard.up("Shift");
+  expect(afterTurbo, `Turbo mit gehaltenem W: vorher ${beforeTurbo} km/h, nachher ${afterTurbo} km/h`).toBeGreaterThan(beforeTurbo);
   await page.keyboard.up("w");
   await expect(page.getByTestId("speed")).not.toHaveText("0 km/h");
   await page.keyboard.press("f");

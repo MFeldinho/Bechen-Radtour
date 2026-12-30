@@ -379,6 +379,34 @@ function addDonkey(root: THREE.Group, x: number, y: number, z: number, sample: (
     return { x: point.x, y: point.y, z: point.z };
   });
   mergeMeshesByMaterial(donkey);
+  statue.updateMatrixWorld(true);
+  const statueYaw = statue.rotation.y;
+  const statueCos = Math.cos(statueYaw);
+  const statueSin = Math.sin(statueYaw);
+  let halfLength = 0;
+  let halfWidth = 0;
+  let statueTop = -Infinity;
+  statue.traverse((node) => {
+    if (!(node instanceof THREE.Mesh) || !node.geometry?.attributes?.position) return;
+    const pos = node.geometry.attributes.position;
+    node.updateWorldMatrix(true, false);
+    const e = node.matrixWorld.elements;
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i);
+      const py = pos.getY(i);
+      const pz = pos.getZ(i);
+      const wx = e[0] * px + e[4] * py + e[8] * pz + e[12];
+      const wy = e[1] * px + e[5] * py + e[9] * pz + e[13];
+      const wz = e[2] * px + e[6] * py + e[10] * pz + e[14];
+      const dx = wx - island.position.x;
+      const dz = wz - island.position.z;
+      const lx = dx * statueCos - dz * statueSin;
+      const lz = dx * statueSin + dz * statueCos;
+      halfLength = Math.max(halfLength, Math.abs(lx));
+      halfWidth = Math.max(halfWidth, Math.abs(lz));
+      statueTop = Math.max(statueTop, wy);
+    }
+  });
   root.add(island);
   root.userData.donkey = {
     scale: DONKEY_SCALE,
@@ -388,6 +416,9 @@ function addDonkey(root: THREE.Group, x: number, y: number, z: number, sample: (
     yaw: statue.rotation.y,
     origin: { x: island.position.x, z: island.position.z },
     hooves: hoofWorld,
+    halfLength,
+    halfWidth,
+    height: statueTop - y,
     maxLength: 8.2,
     maxWidth: 2.1,
     maxHeight: 5.4,

@@ -22,17 +22,19 @@ Spielcode wird nur geändert, wenn der Auftrag das verlangt.
 5. Prüfung durch Tech und QA
 6. Merge durch Marcel
 
-Zuerst kommt der Test. Er muss auf dem alten Stand rot sein und nach dem Fix grün. Der Fix kommt erst danach. Nach jedem Commit wird gepusht.
+Zuerst kommt der Test. Er muss auf dem alten Stand rot sein und nach dem Fix grün. Der rote Test wird lokal belegt. Der Fix kommt erst danach. Pro Runde gibt es einen Push, nicht nach jedem Commit. Absichtlich rote CI-Läufe gibt es nicht.
+
+Hängt ein Punkt 30 Minuten ohne Ergebnis, stoppt der Build und meldet Stand und Ursache. Kleine Entscheidungen wie ein zusätzlicher kostenloser Shard trifft Codi selbst. Grüne CI und QA-Abnahme bleiben Pflicht.
 
 ## Referenzbilder
 
-Neue oder geänderte Referenzbilder nimmt QA ab. Ein Commit `update snapshots` kommt erst nach dieser Rückmeldung. Ohne QA-Abnahme bleiben die bisherigen Baselines.
+Erwartete neue Referenzbilder kommen direkt in den PR, in einem eigenen Commit `update snapshots`, zusammen mit dem alten Bild und dem Differenzbild. QA prüft sie in der normalen Abnahme. Unerwartete Abweichungen werden gemeldet und nicht ersetzt.
 
 ## Commit-Trennung
 
 - Test-Commit: nur Tests
 - Fix-Commit: nur die zugehörige Codeänderung
-- Snapshot-Commit: nur Referenzbilder, und nur nach QA-Abnahme
+- Snapshot-Commit: nur Referenzbilder, mit altem Bild und Differenzbild zur QA-Abnahme
 
 Diese drei Arten bleiben in getrennten Commits.
 

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { CAMERA_BACK_M, CAMERA_HEIGHT_M } from "../game/constants";
 import type { RideState } from "../game/physics";
+import { segmentBlocked } from "./obstacles";
 
 const desired = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
@@ -11,6 +12,7 @@ const dir = { x: 0, z: 0 };
 export class ChaseCamera {
   private current = new THREE.Vector3();
   private look = new THREE.Vector3();
+  private followHeading = 0;
   private initialized = false;
   fov = 56;
   lookLift = 0;
@@ -21,6 +23,7 @@ export class ChaseCamera {
 
   snap(): void {
     this.initialized = false;
+    this.followHeading = 0;
   }
 
   update(
@@ -36,12 +39,21 @@ export class ChaseCamera {
       camera.updateProjectionMatrix();
       return;
     }
-    const rad = (state.headingDeg * Math.PI) / 180;
+    const stepHint = Math.min(0.05, Math.max(0.008, dt));
+    if (!this.initialized) this.followHeading = state.headingDeg;
+    else {
+      let delta = state.headingDeg - this.followHeading;
+      while (delta > 180) delta -= 360;
+      while (delta < -180) delta += 360;
+      const turn = state.mode === "fly" ? 22 : 48;
+      this.followHeading += delta * (1 - Math.exp(-turn * stepHint));
+    }
+    const rad = (this.followHeading * Math.PI) / 180;
     dir.x = Math.sin(rad);
     dir.z = -Math.cos(rad);
     const portrait = camera.aspect < 0.85;
     const speed = Math.abs(state.speedMps);
-    const speedZoom = Math.min(2.6, speed * 0.09);
+    const speedZoom = Math.min(2.8, speed * 0.11);
     const back = this.wheels
       ? 3.7
       : this.close
@@ -67,6 +79,14 @@ export class ChaseCamera {
       const alpha = 1 - Math.exp(-stiffness * step);
       this.current.lerp(desired, alpha);
       this.look.lerp(lookTarget, 1 - Math.exp(-(stiffness + 2) * step));
+      const ox = this.current.x - state.x;
+      const oz = this.current.z - state.z;
+      const dist = Math.hypot(ox, oz) || 1;
+      const wantX = -dir.x * dist + dir.z * side;
+      const wantZ = -dir.z * dist - dir.x * side;
+      const yawAlpha = 1 - Math.exp(-(state.mode === "fly" ? 16 : 28) * step);
+      this.current.x = state.x + ox + (wantX - ox) * yawAlpha;
+      this.current.z = state.z + oz + (wantZ - oz) * yawAlpha;
       origin.set(state.x, state.height, state.z);
       offset.copy(this.current).sub(origin);
       const maxBack = state.mode === "fly" ? 11.2 : 7.4;
@@ -80,10 +100,28 @@ export class ChaseCamera {
       const minY = ground + (this.wheels ? 0.22 : state.mode === "fly" ? 1.6 : 1.15);
       if (this.current.y < minY) this.current.y = minY;
     }
-    if (this.blocked && state.mode !== "fly") {
+    if (this.blocked) {
       origin.set(state.x, state.height + 0.7, state.z);
-      for (let i = 0; i < 8 && this.blocked(this.current.x, this.current.y, this.current.z); i++) {
-        this.current.lerp(origin, 0.28);
+      const blocked = this.blocked;
+      if (segmentBlocked(origin.x, origin.y, origin.z, this.current.x, this.current.y, this.current.z, blocked)) {
+        let clear = 0;
+        let hit = 1;
+        for (let i = 0; i < 12; i++) {
+          const mid = (clear + hit) * 0.5;
+          const x = origin.x + (this.current.x - origin.x) * mid;
+          const y = origin.y + (this.current.y - origin.y) * mid;
+          const z = origin.z + (this.current.z - origin.z) * mid;
+          if (segmentBlocked(origin.x, origin.y, origin.z, x, y, z, blocked)) hit = mid;
+          else clear = mid;
+        }
+        const span = this.current.distanceTo(origin) || 1;
+        const minT = Math.min(1, 1.15 / span);
+        const t = Math.max(minT, clear * 0.96);
+        this.current.set(
+          origin.x + (this.current.x - origin.x) * t,
+          origin.y + (this.current.y - origin.y) * t,
+          origin.z + (this.current.z - origin.z) * t,
+        );
       }
     }
     camera.position.copy(this.current);

@@ -24,10 +24,18 @@ function loadMapping(path) {
   return parsed;
 }
 
-function specFiles() {
-  return readdirSync(specDir)
-    .filter((name) => name.endsWith(".spec.ts"))
-    .sort();
+function specFiles(dir = specDir, prefix = "") {
+  const found = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      if (entry.name === "game.spec.ts-snapshots" || entry.name === "node_modules") continue;
+      found.push(...specFiles(resolve(dir, entry.name), relative));
+      continue;
+    }
+    if (/\.(spec|test)\.(ts|js|mts|cts|mjs|cjs)$/.test(entry.name)) found.push(relative);
+  }
+  return found.sort();
 }
 
 function check(mapping) {
@@ -44,7 +52,7 @@ function check(mapping) {
       continue;
     }
     for (const file of files) {
-      if (typeof file !== "string" || !file.endsWith(".spec.ts") || file.includes("/") || file.includes("\\")) {
+      if (typeof file !== "string" || file.includes("\\") || file.includes("..") || !/\.(spec|test)\.(ts|js|mts|cts|mjs|cjs)$/.test(file)) {
         errors.push(`shard ${shard} has invalid file ${JSON.stringify(file)}`);
         continue;
       }

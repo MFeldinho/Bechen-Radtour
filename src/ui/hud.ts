@@ -1,4 +1,5 @@
 import { CHECKPOINTS } from "../game/checkpoints";
+import { mapStick, stickKnobOffset } from "../game/stick";
 import { POIS, type Poi } from "../game/pois";
 import { relativeToNhn } from "../game/coords";
 import type { RideState } from "../game/physics";
@@ -70,7 +71,7 @@ export function createHud(root: HTMLElement): HudHandles {
         <p class="flash" data-testid="flash"></p>
         <details>
           <summary>Steuerung</summary>
-          <p>W/S fahren, A/D lenken (auch im Stand), Shift Wiegetritt, Leertaste Bunny-Hop, F fliegen, E/Q steigen/sinken, R Start.</p>
+          <p>W/S fahren, A/D lenken (auch im Stand), Shift Turbo, Leertaste Bunny-Hop, F fliegen, E/Q steigen/sinken, R Start.</p>
         </details>
       </aside>
       <div class="touch" data-testid="touch-controls">
@@ -194,8 +195,22 @@ export function createHud(root: HTMLElement): HudHandles {
         if (poi) handlers.onTeleport(poi);
       });
       bindHold(root.querySelector("[data-testid=btn-turbo]") as HTMLButtonElement, handlers.onTurbo);
-      (root.querySelector("[data-testid=btn-fly]") as HTMLButtonElement).addEventListener("click", handlers.onFly);
-      (root.querySelector("[data-testid=btn-hop]") as HTMLButtonElement).addEventListener("click", handlers.onHop);
+      const fly = root.querySelector("[data-testid=btn-fly]") as HTMLButtonElement;
+      fly.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        handlers.onFly();
+      });
+      fly.addEventListener("click", (event) => {
+        if (event.detail === 0) handlers.onFly();
+      });
+      const hop = root.querySelector("[data-testid=btn-hop]") as HTMLButtonElement;
+      hop.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        handlers.onHop();
+      });
+      hop.addEventListener("click", (event) => {
+        if (event.detail === 0) handlers.onHop();
+      });
       bindClimb(root.querySelector("[data-testid=btn-up]") as HTMLButtonElement, 1, handlers.onClimb);
       bindClimb(root.querySelector("[data-testid=btn-down]") as HTMLButtonElement, -1, handlers.onClimb);
       (root.querySelector("[data-testid=btn-reset]") as HTMLButtonElement).addEventListener("click", handlers.onResetRide);
@@ -235,15 +250,13 @@ function bindStick(stick: HTMLElement, onStick: (steer: number, throttle: number
     const rect = stick.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
-    let dx = (event.clientX - cx) / (rect.width / 2);
-    let dy = (event.clientY - cy) / (rect.height / 2);
-    const mag = Math.hypot(dx, dy);
-    if (mag > 1) {
-      dx /= mag;
-      dy /= mag;
-    }
-    knob.style.transform = `translate(${dx * 28}px, ${dy * 28}px)`;
-    onStick(dx, -dy);
+    const dx = (event.clientX - cx) / (rect.width / 2);
+    const dy = (event.clientY - cy) / (rect.height / 2);
+    const travel = Math.max(0, rect.width / 2 - knob.offsetWidth / 2);
+    const offset = stickKnobOffset(dx, dy, travel);
+    knob.style.transform = `translate(${offset.x}px, ${offset.y}px)`;
+    const mapped = mapStick(dx, dy);
+    onStick(mapped.steer, mapped.throttle);
   };
   const end = () => {
     knob.style.transform = "translate(0, 0)";
@@ -258,4 +271,5 @@ function bindStick(stick: HTMLElement, onStick: (steer: number, throttle: number
   });
   stick.addEventListener("pointerup", end);
   stick.addEventListener("pointercancel", end);
+  stick.addEventListener("lostpointercapture", end);
 }
