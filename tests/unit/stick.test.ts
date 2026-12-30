@@ -34,11 +34,14 @@ describe("Joystick", () => {
     expect(diagonal.steer).toBeGreaterThanOrEqual(0.9);
   });
 
-  it("erreicht bei 70 % Ausschlag mindestens 90 % des Tastaturtempos", () => {
-    const keyboard = rideFor(1, 0, 20);
+  it("erreicht bei 70 % Ausschlag während der Beschleunigung mindestens 90 % des Tastaturtempos", () => {
     const stick = mapStick(0, -0.7);
-    const ridden = rideFor(stick.throttle, stick.steer, 20);
-    expect(ridden.speed).toBeGreaterThanOrEqual(keyboard.speed * 0.9);
+    for (const steps of [8, 16, 24, 40]) {
+      const keyboard = rideFor(1, 0, steps);
+      const ridden = rideFor(stick.throttle, stick.steer, steps);
+      expect(ridden.speed, `nach ${steps} Schritten`).toBeGreaterThanOrEqual(keyboard.speed * 0.9);
+      expect(keyboard.speed).toBeLessThan(35 / 3.6);
+    }
   });
 
   it("lenkt und gibt gleichzeitig Gas", () => {
