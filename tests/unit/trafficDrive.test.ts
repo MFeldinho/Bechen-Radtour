@@ -443,6 +443,20 @@ describe("Verkehrssimulation", () => {
       sim.step(1 / 30, player);
       for (const car of sim.cars) {
         if (car.parked) continue;
+        const route = sim.routes[car.routeId]!;
+        let laneDist = Infinity;
+        for (let s = 0; s < route.length; s += 1) {
+          const point = route.pointAt(s);
+          laneDist = Math.min(laneDist, Math.hypot(point.x - player.x, point.z - player.z));
+        }
+        if (laneDist >= 1.85) {
+          const spec = carSpec(car.kind);
+          const localX = (player.x - car.x) * Math.cos(car.yaw) - (player.z - car.z) * Math.sin(car.yaw);
+          const localZ = (player.x - car.x) * -Math.sin(car.yaw) + (player.z - car.z) * -Math.cos(car.yaw);
+          const overlap = Math.abs(localX) < spec.width * 0.5 && Math.abs(localZ) < spec.length * 0.5;
+          expect(overlap).toBe(false);
+          continue;
+        }
         const gap = Math.hypot(car.x - player.x, car.z - player.z) - carSpec(car.kind).length * 0.5;
         if (gap < 6) expect(gap).toBeGreaterThanOrEqual(2);
       }

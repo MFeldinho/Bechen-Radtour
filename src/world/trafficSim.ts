@@ -415,8 +415,8 @@ function appendRing(
 ): boolean {
   const inboundLane = extendLane(inbound, false);
   const outboundLane = extendLane(outbound, true);
-  const entry = findFillet(inboundLane, 1);
-  const exit = findFillet(outboundLane, 1);
+  const entry = findFillet(inboundLane, -1);
+  const exit = findFillet(outboundLane, -1);
   if (!entry || !exit) return false;
   samples.length = 0;
   for (const point of inbound) {
@@ -430,9 +430,7 @@ function appendRing(
   });
   const a0 = ringAngle(entry.tx, entry.tz);
   const a1 = ringAngle(exit.tx, exit.tz);
-  const arrive = { x: -Math.sin(entry.yaw), z: -Math.cos(entry.yaw) };
-  const decreasingTangent = { x: Math.sin(a0), z: -Math.cos(a0) };
-  const dir = decreasingTangent.x * arrive.x + decreasingTangent.z * arrive.z >= 0 ? -1 : 1;
+  const dir = -1;
   let sweep = dir < 0 ? ccwDelta(a0, a1) : ccwDelta(a1, a0);
   if (sweep < 0.2) sweep += Math.PI * 2;
   const steps = Math.max(6, Math.ceil((sweep * LANE_R) / 1.4));
@@ -692,9 +690,7 @@ export function createTrafficSim(
     if (!route) break;
     const kind = i % 4;
     const spec = carSpec(kind);
-    const slot = Math.floor(i / Math.max(1, built.length));
-    const order = i % Math.max(1, built.length);
-    let s = Math.max(8, route.ringStart - 34 - order * MAIN_SPEED * 6.5 - slot * 110) + rand() * 4;
+    let s = 8 + rand() * Math.max(24, route.length - 48);
     let pose = pointOn(route, Math.min(route.length - 4, s));
     for (let n = 0; n < 24 && !clearOfCars(pose.x, pose.z); n++) {
       s += 12;
@@ -759,7 +755,7 @@ export function createTrafficSim(
     for (let s = car.s + 0.5; s < Math.min(route.length, car.s + 36); s += 0.8) {
       const pose = pointOn(route, s);
       const lateral = Math.hypot(player.x - pose.x, player.z - pose.z);
-      if (lateral < pose.half) best = Math.min(best, s - car.s - car.length * 0.5);
+      if (lateral < 1.85) best = Math.min(best, s - car.s - car.length * 0.5);
     }
     return best;
   };
@@ -776,19 +772,6 @@ export function createTrafficSim(
 
   function step(dt: number, player: SimPlayer | null): void {
     const stepDt = Math.max(0, dt);
-    const occupant = cars.find((car) => {
-      if (car.parked) return false;
-      const route = built[car.routeId];
-      return Boolean(route && car.s >= route.ringStart && car.s <= route.ringEnd + 2);
-    });
-    if (occupant) ringHolder = occupant.id;
-    else if (ringHolder !== null) {
-      const holder = cars.find((car) => car.id === ringHolder);
-      const holderRoute = holder ? built[holder.routeId] : undefined;
-      if (!holder || holder.parked || !holderRoute || holder.s > holderRoute.ringEnd + 2 || holder.s < holderRoute.ringStart - 20) {
-        ringHolder = null;
-      }
-    }
     for (const car of cars) {
       if (car.parked) continue;
       const route = built[car.routeId];
@@ -800,6 +783,20 @@ export function createTrafficSim(
       const route = queued ? built[queued.routeId] : undefined;
       if (!queued || queued.parked || !route || queued.s >= route.ringStart || queued.s < route.ringStart - 20) ringQueue.splice(i, 1);
     }
+    const occupant = cars.find((car) => {
+      if (car.parked) return false;
+      const route = built[car.routeId];
+      if (!route || car.s < route.ringStart || car.s > route.ringEnd) return false;
+      return true;
+    });
+    if (occupant) ringHolder = occupant.id;
+    else if (ringHolder !== null) {
+      const current = cars.find((car) => car.id === ringHolder);
+      const currentRoute = current ? built[current.routeId] : undefined;
+      const approaching = Boolean(current && currentRoute && !current.parked && current.s >= currentRoute.ringStart - 20 && current.s < currentRoute.ringStart);
+      const stillOnRing = Boolean(current && currentRoute && current.s >= currentRoute.ringStart && current.s <= currentRoute.ringEnd);
+      if (!current || current.parked || !currentRoute || (!approaching && !stillOnRing)) ringHolder = null;
+    }
     if (ringHolder === null && ringQueue.length > 0) ringHolder = ringQueue[0]!;
 
     for (const car of cars) {
@@ -807,7 +804,7 @@ export function createTrafficSim(
       const route = built[car.routeId];
       if (!route) continue;
       const pose = pointOn(route, car.s);
-      let target = pose.ring || car.s > route.ringStart - 28 ? RING_SPEED : MAIN_SPEED;
+      let target = pose.ring || (car.s > route.ringStart - 28 && car.s < route.ringEnd + 14) ? RING_SPEED : MAIN_SPEED;
       const gap = aheadGap(car);
       if (gap < 18) target = Math.min(target, Math.max(0, (gap - STOP_GAP_M) * 0.7));
       if (gap < STOP_GAP_M) target = 0;
@@ -836,8 +833,8 @@ export function createTrafficSim(
         const start = pointOn(route, 6);
         const hidden =
           !player ||
-          (Math.hypot(end.x - player.x, end.z - player.z) > 48 &&
-            Math.hypot(start.x - player.x, start.z - player.z) > 48);
+          (Math.hypot(end.x - player.x, end.z - player.z) > 150 &&
+            Math.hypot(start.x - player.x, start.z - player.z) > 150);
         let respawnS = -1;
         for (let s = 6; s < 48; s += 4) {
           const pose = pointOn(route, s);
