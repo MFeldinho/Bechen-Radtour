@@ -3,7 +3,8 @@ import { lodLevel, packTreeInstances, TREE_LOD, treeRebuildNeeded } from "../../
 
 describe("Baumstufen", () => {
   it("wechselt mit Hysterese und behält die Stufe dazwischen", () => {
-    expect(TREE_LOD.nearM).toBeGreaterThan(20);
+    expect(TREE_LOD.nearM).toBeGreaterThanOrEqual(80);
+    expect(TREE_LOD.farM).toBeLessThanOrEqual(100);
     expect(TREE_LOD.farM).toBeGreaterThan(TREE_LOD.nearM);
     expect(lodLevel(TREE_LOD.nearM - 1, "fern")).toBe("nah");
     expect(lodLevel(TREE_LOD.farM + 1, "nah")).toBe("fern");

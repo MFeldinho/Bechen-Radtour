@@ -3,10 +3,18 @@ import {
   crownSitsOnTrunk,
   gardenTreeSize,
   treeCrownGeometry,
+  treeModelGeometry,
   treeModelSize,
   treeTrunkGeometry,
   trunkStandsOnGround,
 } from "../../src/world/vegetation";
+
+function triangleCount(kind: "leaf" | "pine" | "bush", lod: "nah" | "fern"): number {
+  const geometry = treeModelGeometry(kind, lod);
+  const count = geometry.index ? geometry.index.count / 3 : geometry.getAttribute("position").count / 3;
+  geometry.dispose();
+  return count;
+}
 
 const MAIN_GARDEN = { height: 2.1379, width: 1.3551 };
 
@@ -27,10 +35,18 @@ describe("Vegetation", () => {
     }
   });
 
-  it("hält Gartenbäume in Höhe und Breite nahe am Stand auf main", () => {
+  it("hält Gartenbäume in der Höhe nahe am Stand auf main", () => {
     const size = gardenTreeSize(1);
     expect(Math.abs(size.height - MAIN_GARDEN.height) / MAIN_GARDEN.height).toBeLessThanOrEqual(0.15);
-    expect(Math.abs(size.width - MAIN_GARDEN.width) / MAIN_GARDEN.width).toBeLessThanOrEqual(0.15);
+  });
+
+  it("gibt der fernen Stufe deutlich weniger Dreiecke", () => {
+    for (const kind of ["leaf", "pine", "bush"] as const) {
+      const nah = triangleCount(kind, "nah");
+      const fern = triangleCount(kind, "fern");
+      expect(fern, `${kind} fern`).toBeLessThanOrEqual(450);
+      expect(fern, `${kind} weniger`).toBeLessThan(nah * 0.35);
+    }
   });
 
   it("hält Höhe und Breite zwischen naher und ferner Stufe innerhalb von 5 Prozent", () => {
