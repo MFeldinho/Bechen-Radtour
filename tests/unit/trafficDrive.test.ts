@@ -175,12 +175,12 @@ describe("Verkehrssimulation", () => {
     const sideCar = sim.cars.find((car) => car.roadType === "residential")!;
     expect(main).toBeTruthy();
     expect(sideCar).toBeTruthy();
-    sim.place(main, -8, 1.6, Math.PI / 2, 8);
-    sim.place(sideCar, 1.3, -8, 0, 8);
+    sim.place(main, -22, 1.6, -Math.PI / 2, 8);
+    sim.place(sideCar, 1.3, -22, 0, 8);
     let mainCrossed = false;
     let sideCrossed = false;
     let bothInside = false;
-    for (let i = 0; i < 48; i++) {
+    for (let i = 0; i < 80; i++) {
       sim.step(0.2, null);
       const mainIn = Math.hypot(main.x, main.z) < 6;
       const sideIn = Math.hypot(sideCar.x, sideCar.z) < 6;
