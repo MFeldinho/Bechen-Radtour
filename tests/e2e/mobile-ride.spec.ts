@@ -78,6 +78,34 @@ test("fährt, springt und turbot per Touch im mobilen Querformat", async ({ page
   await touch.close();
 });
 
+test("schaltet Fliegen bei gehaltenem Joystick genau einmal um", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile", "nur mobiles Querformat");
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("/");
+  await waitUntilReady(page);
+  await expect(page.getByTestId("mode")).toHaveText("Boden");
+
+  const touch = new CdpTouch(page);
+  await touch.open();
+  const stick = await centerOf(page, "joystick");
+  await touch.start({ id: 1, x: stick.x, y: stick.y });
+  await touch.move({ id: 1, x: stick.x, y: stick.y - stick.height * 0.35 });
+
+  const fly = await centerOf(page, "btn-fly");
+  await touch.start({ id: 2, x: fly.x, y: fly.y });
+  await touch.end(2);
+  await expect(page.getByTestId("mode")).toHaveText("Flug", { timeout: 2_000 });
+  await page.waitForTimeout(250);
+  await expect(page.getByTestId("mode")).toHaveText("Flug");
+  await touch.end(1);
+  await touch.close();
+
+  await page.getByTestId("btn-fly").click();
+  await expect(page.getByTestId("mode")).toHaveText("Boden", { timeout: 2_000 });
+  await page.keyboard.press("f");
+  await expect(page.getByTestId("mode")).toHaveText("Flug", { timeout: 2_000 });
+});
+
 test("meldet beim mobilen Reload keine AudioContext-Warnung und startet Ton nach dem Tippen", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile", "nur mobiles Querformat");
   await page.setViewportSize({ width: 844, height: 390 });

@@ -56,6 +56,45 @@ test("hält Touch-HUD und Turbo-Hinweise im Querformat frei", async ({ page }, t
     await session.detach();
     await page.waitForTimeout(200);
     const layout = await boxes(page);
+    const pairs = await page.evaluate(() => {
+      const checkpoints = document.querySelector("[data-testid=checkpoints]");
+      const score = document.querySelector("[data-testid=score]");
+      if (checkpoints) checkpoints.textContent = "12 / 12";
+      if (score) score.textContent = "128 Pkt";
+      const hud = document.querySelector("[data-testid=hud]");
+      if (!hud) throw new Error("HUD fehlt");
+      const skip = new Set(["hud", "touch-controls", "menu-panel", "turbo-bar", "status", "flash", "poi-select", "checkpoint-reset", "btn-reset", "mute-toggle"]);
+      const items: { id: string; x: number; y: number; w: number; h: number }[] = [];
+      const consider = (node: Element | null, id: string) => {
+        if (!(node instanceof HTMLElement)) return;
+        if (node.closest("[data-testid=menu-panel]")) return;
+        const style = getComputedStyle(node);
+        if (style.display === "none" || style.visibility === "hidden" || Number(style.opacity) === 0) return;
+        const rect = node.getBoundingClientRect();
+        if (rect.width < 1 || rect.height < 1) return;
+        items.push({ id, x: rect.x, y: rect.y, w: rect.width, h: rect.height });
+      };
+      consider(hud.querySelector("h1"), "title");
+      for (const node of hud.querySelectorAll("[data-testid]")) {
+        const id = node.getAttribute("data-testid") ?? "";
+        if (!id || skip.has(id)) continue;
+        consider(node, id);
+      }
+      const hits: string[] = [];
+      for (let i = 0; i < items.length; i++) {
+        for (let j = i + 1; j < items.length; j++) {
+          const a = items[i]!;
+          const b = items[j]!;
+          const overlap = a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+          if (overlap) hits.push(`${a.id} × ${b.id}`);
+        }
+      }
+      return { ids: items.map((item) => item.id), hits };
+    });
+    expect(pairs.ids, `sichtbare HUD-Elemente bei ${viewport.width}x${viewport.height}`).toEqual(
+      expect.arrayContaining(["wanted", "checkpoints", "score", "menu-toggle", "joystick"]),
+    );
+    expect(pairs.hits, `HUD-Überlappung bei ${viewport.width}x${viewport.height}: ${pairs.hits.join(", ")}`).toEqual([]);
     for (const id of ["btn-turbo", "btn-hop", "btn-fly", "joystick", "menu-toggle"]) {
       const box = layout.out[id];
       expect(box, `${id} fehlt bei ${viewport.width}x${viewport.height}`).toBeTruthy();

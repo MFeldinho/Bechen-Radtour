@@ -59,4 +59,36 @@ describe("Kamerahindernisse", () => {
     expect(blocked(0, 12.1, 0)).toBe(true);
     expect(blocked(0, 13.4, 0)).toBe(false);
   });
+
+  it("blockiert 1,1 m entlang der echten Hecke bei 45 Grad", () => {
+    const yaw = Math.PI / 4;
+    const hedge = { x: 4, z: -2, yaw, width: 0.46, length: 2.4 };
+    const blocked = createCameraBlocked(source({ hedges: [hedge] }));
+    // Three.js dreht die lokale Längsachse +Z mit rotateY(yaw).
+    const along = 1.1;
+    const x = hedge.x + Math.sin(yaw) * along;
+    const z = hedge.z + Math.cos(yaw) * along;
+    expect(blocked(x, 11.0, z)).toBe(true);
+    expect(blocked(hedge.x + Math.cos(yaw) * along, 11.0, hedge.z - Math.sin(yaw) * along)).toBe(false);
+  });
+
+  it("blockiert 2 m entlang des Esels im echten Winkel und mit den Statuenmaßen", () => {
+    const yaw = Math.atan2(-(24 - -13.03), 5 - 19.68) + Math.PI * 0.5;
+    const donkey = {
+      x: 19.68,
+      z: -13.03,
+      yaw,
+      halfLength: 4.055,
+      halfWidth: 1.16,
+      height: 5.379,
+    };
+    const blocked = createCameraBlocked(source({ donkey }));
+    // Die Statue liegt mit der Länge auf der lokalen x-Achse.
+    const along = 2;
+    const x = donkey.x + Math.cos(yaw) * along;
+    const z = donkey.z - Math.sin(yaw) * along;
+    expect(blocked(x, 12.4, z)).toBe(true);
+    expect(blocked(donkey.x + Math.sin(yaw) * along, 12.4, donkey.z + Math.cos(yaw) * along)).toBe(false);
+    expect(blocked(donkey.x, 10 + donkey.height + 0.2, donkey.z)).toBe(false);
+  });
 });
