@@ -9,6 +9,9 @@ import { districtName } from "./game/districts";
 import { InputController } from "./game/input";
 import { createRideState, type RideState } from "./game/physics";
 import { loadLod2Footprint } from "./game/lod2Footprint";
+import { activeProfileName, readPhoneProfile } from "./game/phoneProfile";
+import { frameStats, perfHoldSecond, perfOverlayWanted, perfRideBlocksSave, rideAlongRoute, showPerfPanel } from "./game/perfRide";
+import { createInstanceCull } from "./world/instanceCull";
 import { settleRideLanding } from "./game/rideCollision";
 import { advanceRide } from "./game/rideStep";
 import { terrainSlope } from "./game/terrainSlope";
@@ -72,6 +75,9 @@ let lastCamX = ride.x;
 let lastCamZ = ride.z;
 
 async function boot(): Promise<void> {
+  const loadStarted = performance.now();
+  const perfMode = perfOverlayWanted(window.location.search);
+  const blockSave = perfRideBlocksSave(window.location.search);
   hud.setStatus("Echte Bechen-Daten werden geladen …");
   const container = document.querySelector("#scene") as HTMLElement;
   hud.setStatus("3D-Welt wird aufgebaut …");
@@ -114,6 +120,12 @@ async function boot(): Promise<void> {
   };
   cameraRig.blocked = createCameraBlocked(obstacleSource);
   const bikeBlocked = createBikeBlocked(obstacleSource);
+  const phoneProfile = readPhoneProfile();
+  const instanceCull = phoneProfile ? createInstanceCull(world.scene) : null;
+  if (perfMode) {
+    startScreen.hideImmediate();
+    world.traffic.group.visible = false;
+  }
 
   const groundNow = () => world.sample(ride.x, ride.z);
   ride = createRideState(groundNow());
@@ -203,6 +215,12 @@ async function boot(): Promise<void> {
     cameraRig.update(world.camera, ride, 0.016, world.sample);
     world.sky.update(ride.x, ride.height, ride.z);
     world.vegetation.update(now / 1000);
+    instanceCull?.update(
+      world.camera.position.x,
+      world.camera.position.z,
+      ride.mode === "fly",
+      world.camera.position.y - world.sample(ride.x, ride.z),
+    );
     pulseCheckpoints(world.checkpoints, now / 1000);
     hud.update(ride, collected.size, score, null);
     const near = nearestRoad(roadSamples, ride.x, ride.z);
@@ -783,26 +801,45 @@ async function boot(): Promise<void> {
     return;
   }
 
-  await startScreen.waitUntilStarted();
+  if (!perfMode) await startScreen.waitUntilStarted();
+  if (perfMode) ride = rideAlongRoute(0, world.sample);
 
   const FIXED_DT = 1 / 60;
   let accumulator = 0;
+  const perfFrames: { t: number; dt: number }[] = [];
+  let perfElapsed = 0;
+  let perfDone = false;
+  let triangleSum = 0;
+  let triangleFrames = 0;
+  let maxCalls = 0;
+  const holdSecond = perfHoldSecond(window.location.search);
+  const loadMs = performance.now() - loadStarted;
+  lastTime = performance.now();
   const frame = (now: number) => {
     const rawDt = Math.max(0, (now - lastTime) / 1000);
     lastTime = now;
     const frameDt = Math.min(rawDt, 0.05);
     accumulator += frameDt;
+    if (perfMode) {
+      if (!perfDone && holdSecond === null) {
+        perfElapsed += rawDt;
+        if (rawDt > 0) perfFrames.push({ t: perfElapsed, dt: rawDt });
+      }
+      const rideTime = holdSecond ?? (perfDone ? 30 : perfElapsed);
+      ride = rideAlongRoute(rideTime, world.sample);
+      accumulator = 0;
+    }
     while (accumulator >= FIXED_DT) {
       const controls = input.sample();
       const groundHeight = groundNow();
       const slope = terrainSlope(world.terrainSample, ride.x, ride.z, ride.headingDeg);
       ride = advanceRide(ride, controls, FIXED_DT, { groundHeight, slope, ramps: undefined }, bikeBlocked, world.sample);
-      ride = world.traffic.bumpPlayer(ride);
+      if (!perfMode) ride = world.traffic.bumpPlayer(ride);
       accumulator -= FIXED_DT;
     }
     bike.root.visible = !cameraRig.inspect;
     bike.update(ride, now / 1000, world.sample);
-    world.traffic.update(now / 1000, frameDt || FIXED_DT, ride.x, ride.z);
+    if (!perfMode) world.traffic.update(now / 1000, frameDt || FIXED_DT, ride.x, ride.z);
     if (Math.hypot(ride.x - lastCamX, ride.z - lastCamZ) > 18) {
       cameraRig.snap();
     }
@@ -811,6 +848,12 @@ async function boot(): Promise<void> {
     cameraRig.update(world.camera, ride, frameDt || FIXED_DT, world.sample);
     world.sky.update(ride.x, ride.height, ride.z);
     world.vegetation.update(now / 1000);
+    instanceCull?.update(
+      world.camera.position.x,
+      world.camera.position.z,
+      ride.mode === "fly",
+      world.camera.position.y - world.sample(ride.x, ride.z),
+    );
     pulseCheckpoints(world.checkpoints, now / 1000);
 
     const next = nextOpenCheckpoint(collected, ride.lon, ride.lat);
@@ -854,7 +897,7 @@ async function boot(): Promise<void> {
     if (!collectArmed && Math.hypot(ride.x - 5, ride.z - 24) > 4) {
       collectArmed = true;
     }
-    const gained = collectArmed ? collectNearby(collected, ride.lon, ride.lat, ride.height, groundNow()) : [];
+    const gained = !blockSave && collectArmed ? collectNearby(collected, ride.lon, ride.lat, ride.height, groundNow()) : [];
     if (gained.length > 0) {
       saveCollected(collected);
       minimap.setCollected(collected);
@@ -870,6 +913,33 @@ async function boot(): Promise<void> {
     }
 
     world.renderer.render(world.scene, world.camera);
+    if (perfMode) {
+      const info = world.renderer.info.render;
+      if (holdSecond === null && !perfDone) {
+        triangleSum += info.triangles;
+        triangleFrames += 1;
+        maxCalls = Math.max(maxCalls, info.calls);
+      }
+      (window as Window & { __bechenPerf?: { triangles: number; calls: number; profile: string } }).__bechenPerf = {
+        triangles: holdSecond === null && triangleFrames > 0 ? Math.round(triangleSum / triangleFrames) : info.triangles,
+        calls: holdSecond === null && triangleFrames > 0 ? maxCalls : info.calls,
+        profile: activeProfileName(),
+      };
+      if (!perfDone && holdSecond === null && perfElapsed >= 30) {
+        perfDone = true;
+        const stats = frameStats(perfFrames);
+        const canvas = world.renderer.domElement;
+        showPerfPanel([
+          `fps ${stats.avgFps.toFixed(1)}`,
+          `fps langsamste 5% ${stats.slowFps.toFixed(1)}`,
+          `Draw-Calls ${maxCalls}`,
+          `Dreiecke ${triangleFrames > 0 ? Math.round(triangleSum / triangleFrames) : info.triangles}`,
+          `Ladezeit ${Math.round(loadMs)} ms`,
+          `Auflösung ${canvas.width}x${canvas.height} Pixelratio ${world.renderer.getPixelRatio().toFixed(2)}`,
+          `Profil ${activeProfileName()}`,
+        ]);
+      }
+    }
     orientationGate?.refresh();
     window.requestAnimationFrame(frame);
   };

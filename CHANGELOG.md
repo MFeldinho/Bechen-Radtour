@@ -42,6 +42,15 @@ Physik und Fahrgefühl.
 - Rad und Kamera prüfen dieselben LoD2-Dachdreiecke; Carports, Überdachungen und Brücken bleiben frei
 - Ein Stopp an der Wand behält den Turbo, kurze Tasten bleiben bis zum Rechenschritt gemerkt, und das Rad blockiert an Gebäuden unabhängig von der Dachhöhe
 
+## R7
+
+Handy-Performance.
+
+- Mit `?perf=1` fährt das Spiel 30 Sekunden etwa 300 m auf der Kölner Straße und zeigt fps, Draw-Calls, Dreiecke, Ladezeit, Auflösung und Profil
+- `?perf=1&t=10` hält die Messfahrt an dieser Sekunde an
+- Auf Touch-Geräten zeichnet das Handy-Profil nur Bäume im Umkreis von 800 m, die Kollision bleibt vollständig
+- Die LoD2-Kollision nutzt dieselbe GLB wie die Gebäude
+
 ## Offene Releases
 
 - R3

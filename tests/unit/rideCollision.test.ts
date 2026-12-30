@@ -33,12 +33,11 @@ function source(partial: Partial<CameraObstacleSource> = {}): CameraObstacleSour
   };
 }
 
-function reachable(
+function reachableAll(
   blocked: (x: number, y: number, z: number) => boolean,
   start: { x: number; z: number },
-  goal: { x: number; z: number },
-  radius: number,
-): boolean {
+  goals: { x: number; z: number; radius: number; id: string }[],
+): string[] {
   const key = (x: number, z: number) => `${x}:${z}`;
   const seen = new Set<string>();
   const queue = [{ x: Math.round(start.x / 4), z: Math.round(start.z / 4) }];
@@ -49,11 +48,18 @@ function reachable(
     [0, 1],
     [0, -1],
   ];
-  while (queue.length > 0) {
-    const cell = queue.shift()!;
+  const missing = new Set(goals.map((goal) => goal.id));
+  let index = 0;
+  while (index < queue.length && missing.size > 0) {
+    const cell = queue[index]!;
+    index += 1;
     const x = cell.x * 4;
     const z = cell.z * 4;
-    if (Math.hypot(x - goal.x, z - goal.z) <= radius) return true;
+    for (const goal of goals) {
+      if (!missing.has(goal.id)) continue;
+      if (Math.hypot(x - goal.x, z - goal.z) <= goal.radius) missing.delete(goal.id);
+    }
+    if (missing.size === 0) break;
     for (const [dx, dz] of dirs) {
       const nx = cell.x + dx!;
       const nz = cell.z + dz!;
@@ -67,7 +73,7 @@ function reachable(
       queue.push({ x: nx, z: nz });
     }
   }
-  return false;
+  return [...missing];
 }
 
 describe("Radkollision", () => {
@@ -155,16 +161,19 @@ describe("Radkollision", () => {
 
     const start = { x: 5, z: 24 };
     expect(CHECKPOINTS).toHaveLength(12);
-    for (const checkpoint of CHECKPOINTS) {
-      const goal = { x: checkpoint.x, z: checkpoint.z };
-      expect(reachable(blocked, start, goal, checkpoint.radiusM), checkpoint.id).toBe(true);
-    }
+    const goals = CHECKPOINTS.map((checkpoint) => ({
+      x: checkpoint.x,
+      z: checkpoint.z,
+      radius: checkpoint.radiusM,
+      id: checkpoint.id,
+    }));
     for (const poi of POIS) {
       const local = lonLatToLocal(poi.lon, poi.lat);
       const target = poi.id === "antonius" ? { x: -80, z: -0.4 } : scenicRoadPoint(data.roads, data.buildings, local.x, local.z, poi.id);
       expect(blocked(target.x, 12, target.z), poi.id).toBe(false);
-      expect(reachable(blocked, start, target, 8), poi.id).toBe(true);
+      goals.push({ x: target.x, z: target.z, radius: 8, id: poi.id });
     }
+    expect(reachableAll(blocked, start, goals)).toEqual([]);
 
     const driveable = new Set(["primary", "secondary", "tertiary", "residential", "unclassified", "living_street", "footway", "path", "cycleway"]);
     let checked = 0;

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { bechenAsset } from "../game/assets";
+import { loadLod2Glb } from "../game/lod2Cache";
 
 const WALL_GROUPS = new Set(["walls_plaster_warm", "walls_plaster_cool", "walls_civic"]);
 
@@ -314,10 +315,11 @@ function liftChurchBuildings(root: THREE.Object3D, liftAt: (x: number, z: number
 
 export async function loadLod2Buildings(liftAt?: (x: number, z: number) => number): Promise<THREE.Group> {
   const loader = new GLTFLoader();
-  const [lod2, foundations] = await Promise.all([
-    loader.loadAsync(bechenAsset("bechen-lod2.glb")),
+  const [lod2Buffer, foundations] = await Promise.all([
+    loadLod2Glb(),
     loader.loadAsync(bechenAsset("bechen-lod2-foundations.glb")),
   ]);
+  const lod2 = await loader.parseAsync(lod2Buffer.slice(0), bechenAsset(""));
   const root = new THREE.Group();
   root.name = "lod2";
   const grain = grainMap();
