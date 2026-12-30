@@ -46,7 +46,14 @@ test("hält Touch-HUD und Turbo-Hinweise im Querformat frei", async ({ page }, t
   await page.getByTestId("menu-toggle").click();
 
   for (const viewport of VIEWPORTS) {
-    await page.setViewportSize(viewport);
+    const session = await page.context().newCDPSession(page);
+    await session.send("Emulation.setDeviceMetricsOverride", {
+      width: viewport.width,
+      height: viewport.height,
+      deviceScaleFactor: 1,
+      mobile: true,
+    });
+    await session.detach();
     await page.waitForTimeout(200);
     const layout = await boxes(page);
     for (const id of ["btn-turbo", "btn-hop", "btn-fly", "joystick", "menu-toggle"]) {
