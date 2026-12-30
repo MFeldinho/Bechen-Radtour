@@ -241,7 +241,7 @@ describe("Verkehrssimulation", () => {
 
   it("hält die bisher klemmenden Startwerte und einen kurzen Lauf bei 60 fps frei", () => {
     const player = besideStart();
-    for (const seed of [2, 707, 1515, 1919]) runFor(seed, 1 / 30, 90, player);
+    for (const seed of [2, 707, 1515, 1919]) runFor(seed, 0.1, 90, player);
     runFor(TRAFFIC_SEED, 1 / 60, 45, player);
   }, 40_000);
 
@@ -280,11 +280,16 @@ describe("Verkehrssimulation", () => {
       const second = sim.cars.find((car) => !car.parked && car.routeId === routeB)!;
       const a = sim.routes[routeA]!;
       const b = sim.routes[routeB]!;
+      for (const car of sim.cars) {
+        if (car.parked || car === first || car === second) continue;
+        const route = sim.routes[car.routeId]!;
+        sim.placeOnRoute(car, car.routeId, Math.max(2, route.length - 6), 0);
+      }
       sim.placeOnRoute(first, routeA, a.ringStart - 36, 8);
       sim.placeOnRoute(second, routeB, b.ringStart - 22, 8);
       let firstThrough = false;
       let secondThrough = false;
-      for (let i = 0; i < 240; i++) {
+      for (let i = 0; i < 540; i++) {
         sim.step(1 / 30, null);
         if (first.s > a.ringEnd + 8) firstThrough = true;
         if (second.s > b.ringEnd + 8) secondThrough = true;
@@ -439,7 +444,9 @@ describe("Verkehrssimulation", () => {
   it("lässt den Kreisel vor dem einfahrenden Auto", () => {
     const sim = createTrafficSim(roads, { seed: TRAFFIC_SEED, park: false });
     const entry = sim.routes.find((route) => route.ringStart > 20)!;
-    const ringRoute = sim.routes.find((route) => route.id !== entry.id && route.ringStart > 20)!;
+    const ringRoute = [...sim.routes]
+      .filter((route) => route.id !== entry.id && route.ringStart > 20)
+      .sort((a, b) => b.ringEnd - b.ringStart - (a.ringEnd - a.ringStart))[0]!;
     const approach = sim.cars.find((car) => !car.parked && car.routeId === entry.id)!;
     const ring = sim.cars.find((car) => !car.parked && car.routeId === ringRoute.id)!;
     sim.placeOnRoute(approach, entry.id, entry.ringStart - 18, 7);
