@@ -3,6 +3,7 @@ import {
   riderGripGaps,
   riderHandOnGrip,
   riderHip,
+  riderTorsoPitch,
   torsoPoint,
   RIDER_GRIP_L,
   RIDER_GRIP_R,
@@ -13,8 +14,7 @@ import {
 describe("Fahrerhaltung", () => {
   it("legt beide Hände unter 4 cm an die Lenkergriffe", () => {
     const hip = riderHip(0, 0);
-    const torsoPitch = -Math.atan2(0.21, 0.32);
-    const gaps = riderGripGaps(0, hip.y, hip.z, torsoPitch);
+    const gaps = riderGripGaps(0, hip.y, hip.z, riderTorsoPitch(0, 0));
     expect(gaps.left).toBeLessThan(0.04);
     expect(gaps.right).toBeLessThan(0.04);
     expect(gaps.max).toBeLessThan(0.04);
@@ -22,7 +22,7 @@ describe("Fahrerhaltung", () => {
 
   it("hält die Ellbogen leicht gebeugt statt den Arm zu strecken", () => {
     const hip = riderHip(0, 0);
-    const shoulder = torsoPoint(RIDER_SHOULDER_LOCAL_L, 0, hip.y, hip.z, -Math.atan2(0.21, 0.32));
+    const shoulder = torsoPoint(RIDER_SHOULDER_LOCAL_L, 0, hip.y, hip.z, riderTorsoPitch(0, 0));
     const pose = riderHandOnGrip(shoulder, RIDER_GRIP_L);
     expect(pose.gap).toBeLessThan(0.04);
     expect(pose.elbowBend).toBeGreaterThan(0.12);

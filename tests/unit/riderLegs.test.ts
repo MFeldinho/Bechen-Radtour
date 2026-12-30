@@ -4,6 +4,7 @@ import {
   RIDER_THIGH_M,
   riderGripGaps,
   riderHip,
+  riderTorsoPitch,
   sampleRiderLegs,
   type RiderPoint,
 } from "../../src/bike/riderPose";
@@ -29,10 +30,6 @@ function kneeAngle(hip: RiderPoint, knee: RiderPoint, foot: RiderPoint): number 
   const dot = ax * bx + ay * by + az * bz;
   const denom = Math.hypot(ax, ay, az) * Math.hypot(bx, by, bz);
   return (Math.acos(Math.min(1, Math.max(-1, dot / denom))) * 180) / Math.PI;
-}
-
-function torsoPitch(sprint: number, hop: number): number {
-  return -Math.atan2(0.21, 0.32) - sprint * 0.2 - hop * 0.12;
 }
 
 function shinClearance(knee: RiderPoint, foot: RiderPoint): number {
@@ -61,7 +58,7 @@ function assertCycle(sprint: number, hop: number): void {
     }
     const hip = riderHip(sprint, hop);
     const sway = sprint * Math.sin(crank * 2) * 0.045;
-    const grips = riderGripGaps(sway, hip.y, hip.z, torsoPitch(sprint, hop));
+    const grips = riderGripGaps(sway, hip.y, hip.z, riderTorsoPitch(sprint, hop));
     expect(grips.left).toBeLessThanOrEqual(0.01);
     expect(grips.right).toBeLessThanOrEqual(0.01);
   }
