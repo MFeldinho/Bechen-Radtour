@@ -54,10 +54,18 @@ describe("Automodelle", () => {
     for (const model of MODELS) {
       const spec = carSpec(model.kind);
       expect(spec.width).toBeGreaterThanOrEqual(1.75);
-      expect(spec.width).toBeLessThanOrEqual(1.85);
-      expect(spec.length).toBeGreaterThan(model.length - 0.08);
-      expect(spec.length).toBeLessThan(model.length + 0.08);
-      expect(spec.wheelRadius).toBeGreaterThan(0.25);
+      expect(spec.width).toBeLessThanOrEqual(1.9);
+      expect(spec.length).toBeGreaterThanOrEqual(4.2);
+      expect(spec.length).toBeLessThanOrEqual(4.6);
+      expect(spec.wheelRadius * 2).toBeGreaterThanOrEqual(0.62);
+      expect(spec.wheelRadius * 2).toBeLessThanOrEqual(0.72);
+      if (model.kind === 2) {
+        expect(spec.height).toBeGreaterThanOrEqual(1.6);
+        expect(spec.height).toBeLessThanOrEqual(1.7);
+      } else {
+        expect(spec.height).toBeGreaterThanOrEqual(1.4);
+        expect(spec.height).toBeLessThanOrEqual(1.5);
+      }
       expect(spec.axle).toBeGreaterThan(1);
       expect(spec.halfTrack).toBeGreaterThan(0.6);
     }
@@ -90,8 +98,12 @@ describe("Automodelle", () => {
       expect(front).toBeLessThan(0);
       expect(back).toBeGreaterThan(0);
       const spec = carSpec(model.kind);
-      expect(back - front).toBeGreaterThan(spec.length - 0.12);
-      expect(back - front).toBeLessThan(spec.length + 0.12);
+      expect(back - front).toBeGreaterThan(spec.length - 0.05);
+      expect(back - front).toBeLessThan(spec.length + 0.05);
+      const wheelBox = accessorBounds(wheel.json, wheel.bin, wheel.json.meshes[0].primitives[0].attributes.POSITION);
+      expect(wheelBox.max[1]! - wheelBox.min[1]!).toBeGreaterThan(0.6);
+      const colors = wheel.json.accessors[wheel.json.meshes[0].primitives[0].attributes.COLOR_0];
+      expect(colors.count).toBeGreaterThan(80);
     }
   });
 
