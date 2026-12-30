@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { RoadFeature } from "../game/worldData";
 import { MeshAccum } from "./geom";
 import { ROUNDABOUT_INNER_R, ROUNDABOUT_ISLAND, ROUNDABOUT_OUTER_R } from "./landmarks";
+import { PARK_BAY_INNER_M, PARK_BAY_WIDTH_M } from "./parkingBay";
 import { inZebraEdgeClearZone, inZebraMarkingClearZone } from "./zebra";
 import { pbrMaterial, type WorldTextures } from "./textures";
 
@@ -380,8 +381,8 @@ function addParkingBay(
   lift: number,
 ): void {
   const line = densify(pts, 3.2);
-  const inner = width * 0.5 + 1.78;
-  const outer = inner + 2.28;
+  const inner = width * 0.5 + PARK_BAY_INNER_M;
+  const outer = inner + PARK_BAY_WIDTH_M;
   const parkLift = lift + 0.045;
   for (const sign of [-1, 1]) {
     for (let i = 0; i < line.length - 1; i++) {
@@ -975,5 +976,8 @@ export function roadHasParkingBay(road: RoadFeature): boolean {
   const namedMain = (road.name ?? "").includes("Kölner") || (road.name ?? "").includes("Kreis");
   return roadHasVillageWalk(road) && (namedMain || road.type === "primary" || road.type === "secondary");
 }
+
+export { PARK_BAY_INNER_M, PARK_BAY_WIDTH_M };
+
 
 export const ROAD_SURFACE_LIFT = ASPHALT_SIDE_LIFT;

@@ -15,14 +15,15 @@ import {
   roadHalfWidth,
 } from "./roadside";
 import { WHEEL_CLEARANCE_M } from "./surface";
+import { createTrafficSim } from "./trafficSim";
 
 export interface TrafficRig {
   group: THREE.Group;
-  update: (time: number, dt: number, playerX: number, playerZ: number) => void;
+  update: (time: number, dt: number, playerX: number, playerZ: number, flying?: boolean) => void;
   bumpPlayer: (ride: RideState) => RideState;
   nearestPedestrian: (x: number, z: number, clearM?: number) => { x: number; y: number; z: number; yaw: number } | null;
   listPedestrians: () => { x: number; y: number; z: number; yaw: number }[];
-  listCars: () => { x: number; y: number; groundY: number; z: number; yaw: number; kind: number }[];
+  listCars: () => { x: number; y: number; groundY: number; z: number; yaw: number; kind: number; speedMps: number; parked: boolean }[];
   counts: { cars: number; parked: number; cyclists: number; pedestrians: number };
 }
 
@@ -187,8 +188,9 @@ export function createTraffic(
   };
 
   const stitched = paths.map(stitchPath);
-  const carCount = 16;
-  const parkedCount = 28;
+  const sim = createTrafficSim(roads);
+  const carCount = sim.drivingCount();
+  const parkedCount = sim.parkedCount();
   const cyclistCount = 8;
   const pedCount = 30;
 
@@ -245,26 +247,25 @@ export function createTraffic(
     spin: number;
   }
   const cars: Car[] = [];
-  for (let i = 0; i < carCount; i++) {
-    const path = i % 4 === 0 ? ring : (stitched[i % Math.max(1, stitched.length)] ?? ring);
+  sim.cars.forEach((agent, i) => {
     cars.push({
-      path,
-      dist: (i + 0.5) * (path.length / carCount) * 1.7,
-      speed: 7.2 + (i % 4) * 0.7,
-      kind: i % 4,
+      path: ring,
+      dist: 0,
+      speed: agent.speed,
+      kind: agent.kind,
       color: new THREE.Color(CAR_COLORS[i % CAR_COLORS.length]!),
-      parked: false,
-      x: 0,
+      parked: agent.parked,
+      x: agent.x,
       y: 0,
       groundY: 0,
-      z: 0,
-      yaw: 0,
+      z: agent.z,
+      yaw: agent.yaw,
       pitch: 0,
       roll: 0,
       brake: 0,
       spin: 0,
     });
-  }
+  });
 
   const parkSpots: PathPoint[] = [];
   const parkBenches = [
@@ -312,27 +313,8 @@ export function createTraffic(
     if (hashString(`${sampleRoad.x}:${sampleRoad.z}:park`) < 0.58) continue;
     tryPark(sampleRoad, parkSpots.length % 2 === 0 ? 1 : -1);
   }
-  for (let i = 0; i < parkedCount; i++) {
-    const spot = parkSpots[i];
-    if (!spot) continue;
-    cars.push({
-      path: [spot],
-      dist: 0,
-      speed: 0,
-      kind: i % 4,
-      color: new THREE.Color(CAR_COLORS[(i + 3) % CAR_COLORS.length]!),
-      parked: true,
-      x: spot.x,
-      y: 0,
-      groundY: 0,
-      z: spot.z,
-      yaw: spot.yaw,
-      pitch: 0,
-      roll: 0,
-      brake: 0,
-      spin: 0,
-    });
-  }
+  void parkSpots;
+  void tryPark;
 
   const cyclists = Array.from({ length: cyclistCount }, (_, i) => ({
     path: stitched[(i + 1) % Math.max(1, stitched.length)] ?? ring,
@@ -381,29 +363,20 @@ export function createTraffic(
     return { x: p.x + right.x * lane, z: p.z + right.z * lane, yaw: p.yaw, half: p.half };
   };
 
-  const update = (time: number, dt: number, playerX: number, playerZ: number) => {
+  const update = (time: number, dt: number, playerX: number, playerZ: number, flying = false) => {
     const step = Math.min(0.05, Math.max(0.008, dt));
+    sim.step(step, { x: playerX, z: playerZ, flying });
     const kindCounts = [0, 0, 0, 0];
     cars.forEach((car, index) => {
-      if (!car.parked) {
-        const look = lanePoint(car.path, car.dist + 3.2, car.path === ring ? 0 : 1.55);
-        let blocked = false;
-        for (const other of cars) {
-          if (other !== car && Math.hypot(other.x - look.x, other.z - look.z) < 6.5) {
-            blocked = true;
-            break;
-          }
-        }
-        const playerNear = Math.hypot(playerX - look.x, playerZ - look.z) < 6.2;
-        if (blocked || playerNear) car.brake = Math.min(1, car.brake + step * 3.2);
-        else car.brake = Math.max(0, car.brake - step * 1.6);
-        const pace = car.speed * (1 - car.brake * 0.82);
-        car.dist += pace * step * 0.55;
-        car.spin += pace * step * 1.8;
-        const p = lanePoint(car.path, car.dist, car.path === ring ? 0 : 1.55);
-        car.x = p.x;
-        car.z = p.z;
-        car.yaw = p.yaw;
+      const agent = sim.cars[index];
+      if (agent) {
+        car.x = agent.x;
+        car.z = agent.z;
+        car.yaw = agent.yaw;
+        car.speed = agent.speed;
+        car.parked = agent.parked;
+        car.brake = agent.speed < 0.4 && !agent.parked ? 1 : 0;
+        car.spin += agent.speed * step * 1.8;
       }
       const spec = carSpec(car.kind);
       const right = rightOf(car.yaw);
@@ -487,8 +460,8 @@ export function createTraffic(
     if (tailMesh.instanceColor) tailMesh.instanceColor.needsUpdate = true;
 
     cyclists.forEach((bike, i) => {
-      bike.dist += bike.speed * step * 0.55;
-      const p = lanePoint(bike.path, bike.dist, bike.path === ring ? 0.4 : 2.15);
+      const agent = sim.cyclists[i];
+      const p = agent ?? lanePoint(bike.path, bike.dist, bike.path === ring ? 0.4 : 2.15);
       const y = sample(p.x, p.z) + WHEEL_CLEARANCE_M;
       const bob = Math.sin(time * 8 + i) * 0.025;
       setMatrix(bikeMesh, i, p.x, y + 0.4, p.z, p.yaw);
@@ -614,12 +587,7 @@ export function createTraffic(
       const dist = Math.hypot(dx, dz);
       const limit = car.parked ? 2.3 : 2.6;
       if (dist >= limit || dist < 0.001) continue;
-      const push = Math.min(0.12, (limit - dist) * 0.34);
       car.brake = 1;
-      if (next === ride) next = { ...ride };
-      next.x += (dx / dist) * push;
-      next.z += (dz / dist) * push;
-      next.speedMps *= 0.7;
     }
     return next;
   };
@@ -659,7 +627,16 @@ export function createTraffic(
       return pedestrianPose.filter((pose): pose is { x: number; y: number; z: number; yaw: number } => Boolean(pose));
     },
     listCars() {
-      return cars.map((car) => ({ x: car.x, y: car.y, groundY: car.groundY, z: car.z, yaw: car.yaw, kind: car.kind }));
+      return cars.map((car) => ({
+        x: car.x,
+        y: car.y,
+        groundY: car.groundY,
+        z: car.z,
+        yaw: car.yaw,
+        kind: car.kind,
+        speedMps: car.parked ? 0 : car.speed,
+        parked: car.parked,
+      }));
     },
     counts: { cars: carCount, parked: parkedCount, cyclists: cyclistCount, pedestrians: pedCount },
   };
