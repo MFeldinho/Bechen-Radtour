@@ -6,10 +6,11 @@ import { GameAudio } from "./game/audio";
 import { CHECKPOINTS, collectNearby, headingToCheckpoint, nextOpenCheckpoint } from "./game/checkpoints";
 import { headingBetween, localToLonLat, lonLatToLocal } from "./game/coords";
 import { districtName } from "./game/districts";
-import type { BuildingFeature, RoadFeature } from "./game/worldData";
-import { pointInPolygon } from "./world/geom";
 import { InputController } from "./game/input";
 import { createRideState, stepRide, type RideState } from "./game/physics";
+import { resolveRideCollision, settleRideLanding } from "./game/rideCollision";
+import { terrainSlope } from "./game/terrainSlope";
+import { scenicRoadPoint } from "./game/teleport";
 import { type Poi } from "./game/pois";
 import { applyAirBonus, applyCollect, createScoreState, decayCombo } from "./game/score";
 import {
@@ -31,7 +32,7 @@ import { collectRoadSamples, nearestRoad } from "./world/roadside";
 import { ASPHALT_MAIN_LIFT } from "./world/roads";
 import { buildWorld } from "./world/scene";
 import { createBuildingTopLookup } from "./camera/buildingTops";
-import { createCameraBlocked } from "./camera/obstacles";
+import { createBikeBlocked, createCameraBlocked } from "./camera/obstacles";
 
 const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) {
@@ -93,7 +94,7 @@ async function boot(): Promise<void> {
   const donkeyData = world.scene.getObjectByName("landmarks")?.userData.donkey as
     | { origin: { x: number; z: number }; yaw: number; halfLength: number; halfWidth: number; height: number }
     | undefined;
-  cameraRig.blocked = createCameraBlocked({
+  const obstacleSource = {
     insideBuilding: buildingTops.inside,
     buildingTop: buildingTops.top,
     ground: world.sample,
@@ -109,7 +110,9 @@ async function boot(): Promise<void> {
           height: donkeyData.height,
         }
       : null,
-  });
+  };
+  cameraRig.blocked = createCameraBlocked(obstacleSource);
+  const bikeBlocked = createBikeBlocked(obstacleSource);
 
   const groundNow = () => world.sample(ride.x, ride.z);
   ride = createRideState(groundNow());
@@ -133,6 +136,12 @@ async function boot(): Promise<void> {
       ride.lon = geo.lon;
       ride.lat = geo.lat;
       ride.speedMps = 0;
+      const free = settleRideLanding(ride, ride, bikeBlocked, world.sample);
+      ride.x = free.x;
+      ride.z = free.z;
+      const geoFree = localToLonLat(ride.x, ride.z);
+      ride.lon = geoFree.lon;
+      ride.lat = geoFree.lat;
       ride.height = world.sample(ride.x, ride.z) + 1.05;
       cameraRig.snap();
     },
@@ -789,11 +798,11 @@ async function boot(): Promise<void> {
     const controls = input.sample();
     while (accumulator >= FIXED_DT) {
       const groundHeight = groundNow();
-      const dirX = Math.sin((ride.headingDeg * Math.PI) / 180);
-      const dirZ = -Math.cos((ride.headingDeg * Math.PI) / 180);
-      const ahead = world.sample(ride.x + dirX * 4, ride.z + dirZ * 4);
-      const slope = (ahead - groundHeight) / 4;
+      const slope = terrainSlope(world.terrainSample, ride.x, ride.z, ride.headingDeg);
+      const previous = ride;
       ride = stepRide(ride, controls, FIXED_DT, { groundHeight, slope, ramps: undefined });
+      ride = resolveRideCollision(previous, ride, bikeBlocked);
+      ride = settleRideLanding(previous, ride, bikeBlocked, world.sample);
       ride = world.traffic.bumpPlayer(ride);
       accumulator -= FIXED_DT;
       controls.toggleFly = false;
@@ -882,88 +891,3 @@ boot().catch((error: unknown) => {
   hud.setStatus(`Start fehlgeschlagen: ${message}`);
 });
 
-function buildingClearance(buildings: BuildingFeature[], x: number, z: number): number {
-  let best = 40;
-  for (const building of buildings) {
-    if (pointInPolygon(x, z, building.pts)) return 0;
-    let cx = 0;
-    let cz = 0;
-    for (const p of building.pts) {
-      cx += p[0];
-      cz += p[1];
-    }
-    const n = Math.max(1, building.pts.length);
-    best = Math.min(best, Math.hypot(cx / n - x, cz / n - z));
-  }
-  return best;
-}
-
-function scenicRoadPoint(
-  roads: RoadFeature[],
-  buildings: BuildingFeature[],
-  x: number,
-  z: number,
-  poiId: string,
-): { x: number; z: number } {
-  const driveable = new Set(["primary", "primary_link", "secondary", "tertiary", "residential", "unclassified", "living_street"]);
-  const preferredNames =
-    poiId === "antonius"
-      ? ["Odenthaler Straße", "Altenberger Straße", "Alte Schulstraße"]
-      : [];
-  const preferred = roads.filter((road) => driveable.has(road.type));
-  const named = preferred.filter((road) => preferredNames.includes(road.name ?? ""));
-  const pool = named.length > 0 ? named : preferred.length > 0 ? preferred : roads;
-  let best = { x, z, score: Number.NEGATIVE_INFINITY };
-  for (const road of pool) {
-    for (let i = 1; i < road.pts.length; i++) {
-      const a = road.pts[i - 1]!;
-      const b = road.pts[i]!;
-      const dx = b[0] - a[0];
-      const dz = b[1] - a[1];
-      const len = Math.hypot(dx, dz) || 1;
-      const steps = Math.max(1, Math.ceil(len / 4));
-      for (let s = 0; s <= steps; s++) {
-        const t = s / steps;
-        const px = a[0] + dx * t;
-        const pz = a[1] + dz * t;
-        const dist = Math.hypot(px - x, pz - z);
-        if (dist < 18 || dist > 62) continue;
-        const clearance = buildingClearance(buildings, px, pz);
-        if (clearance < 7) continue;
-        const namedBonus = preferredNames.includes(road.name ?? "") ? 8 : 0;
-        const score = namedBonus + clearance * 0.35 - Math.abs(dist - 36) * 0.12;
-        if (score > best.score) {
-          best = { x: px, z: pz, score };
-        }
-      }
-    }
-  }
-  if (best.score === Number.NEGATIVE_INFINITY) {
-    return nearestRoadPoint(roads, x, z);
-  }
-  return best;
-}
-
-function nearestRoadPoint(roads: RoadFeature[], x: number, z: number): { x: number; z: number } {
-  const driveable = new Set(["primary", "primary_link", "secondary", "tertiary", "residential", "unclassified", "living_street"]);
-  const preferred = roads.filter((road) => driveable.has(road.type));
-  const pool = preferred.length > 0 ? preferred : roads;
-  let best = { x, z, dist: Number.POSITIVE_INFINITY };
-  for (const road of pool) {
-    for (let i = 1; i < road.pts.length; i++) {
-      const a = road.pts[i - 1]!;
-      const b = road.pts[i]!;
-      const dx = b[0] - a[0];
-      const dz = b[1] - a[1];
-      const len2 = dx * dx + dz * dz || 1;
-      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / len2));
-      const px = a[0] + dx * t;
-      const pz = a[1] + dz * t;
-      const dist = Math.hypot(px - x, pz - z);
-      if (dist < best.dist) {
-        best = { x: px, z: pz, dist };
-      }
-    }
-  }
-  return best;
-}
